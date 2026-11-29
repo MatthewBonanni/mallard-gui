@@ -138,6 +138,8 @@ def main() -> None:
     fake = kind(check=check, view=not os.environ.get("MALLARD_GUI_TEST_NO_VIEW"))
     if os.environ.get("MALLARD_GUI_TEST_KEYS"):  # catalog entries in place of the captured ones, as JSON
         fake.key_entries = json.loads(os.environ["MALLARD_GUI_TEST_KEYS"])
+    if os.environ.get("MALLARD_GUI_TEST_EXPRESSION_ERRORS"):  # text in the input -> the setup error it raises
+        fake.expression_errors = json.loads(os.environ["MALLARD_GUI_TEST_EXPRESSION_ERRORS"])
     if os.environ.get("FAKE_MALLARD_EXE"):  # post jobs run this executable
         fake.executable = Path(os.environ["FAKE_MALLARD_EXE"])
     session = Session(project, fake)  # type: ignore[arg-type]

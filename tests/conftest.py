@@ -97,6 +97,7 @@ class FakeMallard:
         self.calls: list[list[str]] = []
         self.key_entries: dict[str, dict[str, Any]] = {}  # catalog entries in place of the captured ones
         self.setups: list[str] = []  # the commands that set the case up (its mesh), in order
+        self.expression_errors: dict[str, str] = {}  # text in the input -> the setup error it raises
 
     def data_dir(self) -> Path | None:
         return None
@@ -139,6 +140,10 @@ class FakeMallard:
         self.calls.append(self.extra)
         name = "cylinder_check_cost.json" if extra else self.check_fixture
         data = fixture_json(name)
+        for needle, error in self.expression_errors.items():
+            if needle in input_file.read_text(encoding="utf-8"):
+                data.setdefault("diagnostics", []).insert(0, {"severity": "error", "code": "E-SETUP", "message": error})
+                data["errors"] = data.get("errors", 0) + 1
         if "--ranks" in extra or "--memory" in extra:
             data = sized(data, extra)
         report = CheckReport.from_json(data, self.stderr)

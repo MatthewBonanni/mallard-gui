@@ -13,8 +13,9 @@ from typing import Any
 import pytest
 
 from .test_choices import mixture
+from .test_expressions import expression_mallard
 from .test_inspector import RIEMANN_MODELS, UNSET_KEYS
-from .test_ui import PAGES, open_app, pw  # noqa: F401  (fixtures)
+from .test_ui import PAGES, layout_problems, open_app, pw  # noqa: F401  (fixtures)
 from .test_vectors import PARTICLE_KEYS
 from .ui.world import eventually, make_world, serve
 
@@ -661,3 +662,58 @@ def test_a_model_from_the_literature_has_an_info_button_opening_its_theory(model
     pg.locator(".dd-pop .dd-item", has_text="HLL").first.click()  # a solver the catalog gives no section
     eventually(lambda: toml(pg), lambda t: 'riemann_solver = "HLL"' in t)
     eventually(lambda: row.locator("button.pinfo").count(), lambda n: n == 0)
+
+
+@pytest.fixture(scope="module")
+def expressions_page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("expressions"), runs=False)
+    fake = expression_mallard()
+    env = {
+        **env,
+        "MALLARD_GUI_TEST_KEYS": json.dumps(fake.key_entries),
+        "MALLARD_GUI_TEST_EXPRESSION_ERRORS": json.dumps(fake.expression_errors),
+    }
+    with serve(project, env) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg
+        browser.close()
+
+
+def test_every_expression_key_shows_f_x_in_its_field_with_its_variables(expressions_page: Any) -> None:
+    pg = expressions_page
+    select(pg, "Initial state")
+    for key in ("initialize.rho", "initialize.p", "initialize.u"):
+        row = pg.locator(".prow", has=pg.locator(f"[aria-label^='{key}']")).first
+        badge = row.locator("button.fxb")
+        assert badge.inner_text() == "f(x)", key
+        assert badge.get_attribute("title") == "Takes an expression of x, y, z. Click for the expressions guide."
+    assert pg.locator(".prow", has=pg.locator("[aria-label='initialize.type']")).locator(".fxb").count() == 0
+    rho = pg.locator("input[aria-label='initialize.rho']")
+    badge, field = pg.locator(".prow", has=rho).locator(".fxb").bounding_box(), rho.bounding_box()
+    assert badge and field and field["x"] <= badge["x"] and badge["x"] + badge["width"] <= field["x"] + field["width"]
+    for theme in ("dark", "light"):
+        pg.evaluate(f"document.documentElement.dataset.theme = '{theme}'")
+        problems = layout_problems(pg)
+        assert not problems, problems
+    pg.locator(".prow", has=rho).hover()
+    eventually(lambda: pg.locator(".key-help").inner_text(), lambda t: "takes an expression of x, y, z" in t)
+    pg.evaluate("() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; }")
+    pg.locator(".key-help .kh-expr button", has_text="Expressions guide").click()
+    eventually(
+        lambda: pg.evaluate("() => window.__opened"),
+        lambda o: o == ["https://matthewbonanni.github.io/mallard/docs/guide/expressions/"],
+    )
+
+
+def test_an_expression_is_checked_by_mallard_as_it_is_typed(expressions_page: Any) -> None:
+    pg = expressions_page
+    select(pg, "Initial state")
+    rho = pg.locator("input[aria-label='initialize.rho']")
+    row = pg.locator(".prow", has=rho)
+    rho.fill("1 + q")
+    eventually(lambda: row.locator(".perr").all_inner_texts(), lambda t: any("unknown symbol 'q'" in x for x in t))
+    assert "error" in (row.get_attribute("class") or "")
+    assert 'rho = "1.0"' in toml(pg)  # checked, not written
+    rho.fill("1 + x")
+    eventually(lambda: row.locator(".perr").count(), lambda n: n == 0)
+    rho.press("Escape")

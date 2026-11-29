@@ -73,6 +73,7 @@ class KeyInfo:
     description: str = ""  # one line, from catalogs that give one (#1256)
     when: str = ""  # when it applies, from catalogs that say (#1256)
     models: dict[str, ModelDoc] = field(default_factory=dict)  # values naming models from the literature
+    expression: list[str] | None = None  # the variables an expression of it may use; None: it takes none
 
     @property
     def section(self) -> str:
@@ -130,6 +131,16 @@ def site_url(docs: str) -> str:
     page = page.removesuffix(".md")
     page = page.removesuffix("index") if page.endswith("/index") else page + "/"
     return SITE + page + (f"#{anchor}" if anchor else "")
+
+
+EXPRESSIONS_GUIDE = site_url("docs/guide/expressions.md")
+
+
+def parse_expression(entry: Any) -> list[str] | None:
+    """A catalog entry's `expression`, `{"variables": ["x", "y", "z", "t"]}`: the variables it may use."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("variables"), list):
+        return None
+    return [str(v) for v in entry["variables"]]
 
 
 @dataclass(frozen=True)
@@ -225,6 +236,7 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
             description=str(entry.get("description") or entry.get("summary") or ""),
             when=str(entry.get("when") or entry.get("applies") or ""),
             models=parse_models(entry.get("models")),
+            expression=parse_expression(entry.get("expression")),
         )
     return out
 

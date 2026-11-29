@@ -50,7 +50,7 @@ from .fmt import grouped, local_time
 from .fmt import number as _fmt
 from .health_panel import HealthPanel
 from .icons import ICONS
-from .inspector import Inspector
+from .inspector import TYPING_EXPRESSION, Inspector
 from .monitor_plots import KEYS, MonitorPlots
 from .panes import BODY_STYLE, Panes, list_splitter, list_style, splitter
 from .paths import PathChooser
@@ -398,6 +398,7 @@ class App:
     # Editing
 
     def set_key(self, path: str, text: str, unit: str | None = None) -> None:
+        self.inspector.end_expression()
         try:
             self.session.set_value(path, str(text), unit)
         except (ValueError, KeyError) as e:
@@ -1637,7 +1638,8 @@ class App:
             classes=(
                 "['prow', r.severity, {set: r.set && !r.readonly && !!r.label, unset: !r.set && !r.readonly, "
                 "missing: r.required && !r.set && !r.readonly, odim: !!r.other_dim, link: !r.label, "
-                "comp: r.widget === 'composition', oneofrow: r.widget === 'oneof', nodefault: !!r.unset}]",
+                "comp: r.widget === 'composition', oneofrow: r.widget === 'oneof', nodefault: !!r.unset, "
+                "error: !!expr_err[r.path]}]",
             ),
             mouseenter="key_help = r.help",
             focusin="key_help = r.help",
@@ -1650,6 +1652,7 @@ class App:
                 click=(self.inspector.reveal, "[r.path]"),
             )
             with html.Div(classes="pval", style=("r.label ? '' : 'grid-column: 1 / 3'",)):
+                self.inspector.expression_badge()
                 html.Div(
                     "{{ r.value }}",
                     classes=("['ro', {link: !r.label}]",),
@@ -1705,6 +1708,7 @@ class App:
                     aria_label=("r.path",),
                     spellcheck="false",
                     change=(self.set_key, "[r.path, $event.target.value]"),
+                    input=TYPING_EXPRESSION,
                     keydown_enter="$event.target.blur()",
                 )
                 html.Span(
@@ -1743,7 +1747,8 @@ class App:
             self.inspector.oneof_body()
             self.inspector.vector_error()
             self.inspector.points_body()
-            message("r.error", "perr", v_if="r.error")
+            self.inspector.expression_error()
+            message("r.error", "perr", v_if="r.error && !(r.path in expr_err)")
 
     def _check_status(self) -> None:
         with html.Button(

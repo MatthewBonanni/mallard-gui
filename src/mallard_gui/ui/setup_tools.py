@@ -36,6 +36,7 @@ from .document_panel import COMMANDS, PAGES
 from .dropdown import dropdown
 from .empty import empty_state
 from .fmt import number
+from .inspector import TYPING_EXPRESSION
 from .paths import project_relative
 
 if TYPE_CHECKING:
@@ -641,6 +642,7 @@ class SetupTools:
             spellcheck="false",
             classes="qnum",
             change=(self.app.set_key, "[r.path, $event.target.value, r.unit_choice]"),
+            input=TYPING_EXPRESSION,
             keydown_enter="$event.target.blur()",
         )
         dropdown(
