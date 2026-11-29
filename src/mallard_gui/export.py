@@ -1,4 +1,4 @@
-"""Technical export: plots and probe series as CSV, figures as light/dark SVG pairs in the docs' style, an
+"""Technical export: plots and probe series as CSV, figures as SVG or PNG in the docs' style, an
 animation of the results view over time, and the snapshot series handed to ParaView.
 
 Heavy rendering is ParaView's: "Open in ParaView" writes a `.pvsm` state of the series with the view's field
@@ -18,11 +18,16 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .csvseries import CsvSeries
 from .plots import Curve
 from .viewer.colormaps import canonical, points
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
+    from .figstyle import Palette
 
 MAX_FRAMES = 240
 
@@ -93,21 +98,20 @@ def series_csv(c: CsvSeries) -> str:
     return out.getvalue()
 
 
-def svg_pair(spec: PlotSpec, stem: Path) -> list[Path]:
-    """The plot as `<stem>-light.svg` and `<stem>-dark.svg` in the style of Mallard's documentation figures."""
-    from .figstyle import CYCLE, Palette, save_pair
+def plot_image(spec: PlotSpec, path: Path, pixels: tuple[int, int], scale: float, themes: Sequence[str]) -> list[Path]:
+    """The plot in the style of Mallard's documentation figures, as `path` (SVG or PNG by its suffix) in one theme,
+    or as `<stem>-light` and `<stem>-dark` for both. A PNG is exactly `pixels`, its text `scale` times the size
+    of 96 dpi; an SVG has a transparent background and real text, at `pixels` / `scale` px."""
+    from .figstyle import CYCLE, THEMES, save_figure
 
-    def draw(P: Palette) -> Any:
-        import matplotlib.pyplot as plt
-
-        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    def draw(P: Palette, fig: Figure) -> None:
+        ax = fig.add_subplot()
         for i, c in enumerate(spec.curves):
-            color = P[CYCLE[i % len(CYCLE)]]
             style = spec.styles[i] if i < len(spec.styles) else ""
             if style == "points":
                 ax.plot(c.x, c.y, "o", ms=4, mfc="none", color=P["fg"], label=c.label)
             else:
-                ax.plot(c.x, c.y, color=color, label=c.label)
+                ax.plot(c.x, c.y, color=P[CYCLE[i % len(CYCLE)]], label=c.label)
         ax.set_xlabel(spec.xlabel)
         ax.set_ylabel(spec.ylabel)
         ax.grid(True, color=P["faint"], linewidth=0.8)
@@ -116,9 +120,13 @@ def svg_pair(spec: PlotSpec, stem: Path) -> list[Path]:
             ax.set_title(spec.title)
         if len(spec.curves) > 1:
             ax.legend()
-        return fig
 
-    return save_pair(stem, draw)
+    palettes = [P for P in THEMES if P["name"] in themes]
+    if len(palettes) == 1:
+        return [save_figure(path, palettes[0], draw, pixels, scale)]
+    return [
+        save_figure(path.with_name(f"{path.stem}-{P['name']}{path.suffix}"), P, draw, pixels, scale) for P in palettes
+    ]
 
 
 # Animation
