@@ -24,6 +24,12 @@ notifications, the mallard executables, and the recently opened inputs.
     [layout]
     case-left = 320         # a pane's size in px, by splitter (panes.js); absent: the page's default
     case-left-collapsed = true
+    [image-export.plot]     # the last image export of each kind of view (ui/image_export.py)
+    format = "svg"          # png or svg
+    scale = 2               # 1, 2 or 4 times the on-screen size; 0: width x height
+    width = 1600
+    height = 900
+    pair = false            # a plot in both themes, -light and -dark
 
 Unknown keys are kept, so an older GUI does not drop what a newer one wrote."""
 
@@ -148,6 +154,20 @@ class Settings:
         self.data["layout"] = pane_layout(layout)
         self.save()
 
+    # Image export
+
+    def image_choice(self, kind: str) -> dict[str, Any]:
+        stored = self.data.get("image-export")
+        choice = stored.get(kind) if isinstance(stored, dict) else None
+        return image_choice(choice) if isinstance(choice, dict) else {}
+
+    def set_image_choice(self, kind: str, choice: dict[str, Any]) -> None:
+        table = self.data.get("image-export")
+        if not isinstance(table, dict):
+            table = self.data["image-export"] = {}
+        table[kind] = image_choice(choice)
+        self.save()
+
     # Recent inputs
 
     def recent(self) -> list[Path]:
@@ -188,7 +208,7 @@ class Settings:
         if self.error:
             raise OSError(self.error)
         data = copy.deepcopy(self.data) | {"schema": SCHEMA, "version": VERSION}
-        for name in (*DEFAULTS, "layout"):
+        for name in (*DEFAULTS, "layout", "image-export"):
             if name in data and not data[name]:
                 del data[name]
         write_atomic(self.path, dumps_sorted(data, header=("Written by mallard-gui: the user's settings.",)))
@@ -241,4 +261,23 @@ def pane_layout(layout: dict[str, Any]) -> dict[str, int | bool]:
                 out[key] = True
         elif isinstance(value, int | float) and 0 < value <= PANE_MAX:
             out[key] = round(value)
+    return out
+
+
+IMAGE_SIDE = 16_384
+
+
+def image_choice(choice: dict[str, Any]) -> dict[str, Any]:
+    """An image export's format, scale, size and theme pair; anything else, or out of range, dropped."""
+    out: dict[str, Any] = {}
+    if choice.get("format") in ("png", "svg"):
+        out["format"] = choice["format"]
+    if choice.get("scale") in (0, 1, 2, 4) and not isinstance(choice.get("scale"), bool):
+        out["scale"] = int(choice["scale"])
+    for key in ("width", "height"):
+        v = choice.get(key)
+        if isinstance(v, int) and not isinstance(v, bool) and 16 <= v <= IMAGE_SIDE:
+            out[key] = v
+    if isinstance(choice.get("pair"), bool):
+        out["pair"] = choice["pair"]
     return out

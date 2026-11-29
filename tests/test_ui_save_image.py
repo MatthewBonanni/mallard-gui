@@ -1,10 +1,13 @@
-"""The camera button of the case view and of the results view (images and browser-drawn) saves the view as a PNG
-at the path the save dialog gives: of the pixels the view is drawn with, in the theme shown, with the picture
-the view shows. The button that frames a zone has another icon."""
+"""The image export of the case view, the results view (images and browser-drawn) and the plots: one dialog,
+then the file at the path the save dialog gives. A view's PNG is of the pixels it is drawn with by default (2x at
+pixel ratio 2), in the theme shown, with the picture the view shows; 1x and a width with the aspect ratio locked
+give those sizes; a 3D view offers no SVG and says why; a plot's SVG is valid vector output. The button that
+frames a zone has another icon."""
 
 from __future__ import annotations
 
 import io
+import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,6 +18,7 @@ from PIL import Image
 from playwright import sync_api
 
 from mallard_gui.ui.icons import ICONS
+from mallard_gui.ui.image_export import NO_SVG
 from mallard_gui.view.scene import THEMES
 
 from .test_ui_view_camera import drag, open_run
@@ -25,6 +29,12 @@ pytestmark = pytest.mark.ui
 
 # The desktop shell's save dialog, answering with the path the test set.
 SHELL = "window.mallardShell = {choosePath: (req) => { window.__asked = req; return Promise.resolve(window.__path); }}"
+VIEW_BUTTON = ".toolbar button[aria-label='Export as an image']:visible"
+DIALOG = ".image-export .modal"
+FILTERS = {
+    "png": [{"name": "PNG image", "extensions": ["png"]}],
+    "svg": [{"name": "SVG image", "extensions": ["svg"]}],
+}
 
 
 @pytest.fixture
@@ -41,25 +51,47 @@ def themed(pg: Any, theme: str) -> None:
         pg.wait_for_timeout(600)
 
 
-def saved(pg: Any, path: Path, view: str) -> np.ndarray[Any, Any]:
-    """Click the view's camera button; the PNG written, as (H, W, 3)."""
+def choose(pg: Any, name: str) -> None:
+    radio = pg.locator(DIALOG).get_by_role("radio", name=name, exact=True)
+    radio.click()
+    sync_api.expect(radio).to_have_attribute("aria-checked", "true")
+
+
+def exported(pg: Any, button: Any, path: Path, fmt: str = "png", *, scale: str = "", width: int = 0) -> Path:
+    """Click `button`, choose in the dialog and save: the file written at `path`."""
     path.unlink(missing_ok=True)
     pg.evaluate("p => { window.__path = p; window.__asked = null; }", str(path))
-    button = pg.locator(".toolbar button[title='Save the view as a PNG image']:visible")
     sync_api.expect(button).to_have_count(1)
     button.click()
+    sync_api.expect(pg.locator(DIALOG)).to_be_visible()
+    choose(pg, fmt.upper())
+    if scale:
+        choose(pg, scale)
+    if width:
+        choose(pg, "Custom")
+        field = pg.locator(DIALOG).get_by_label("width")
+        field.fill(str(width))
+        field.press("Tab")
+        sync_api.expect(field).to_have_value(str(width))
+    pg.locator(DIALOG).get_by_role("button", name="Save…").click()
+    sync_api.expect(pg.locator(DIALOG)).to_have_count(0)
     pg.wait_for_function("window.__asked !== null")
     asked = pg.evaluate("window.__asked")
-    assert asked["mode"] == "save" and asked["name"].endswith(".png")
-    assert asked["filters"] == [{"name": "PNG image", "extensions": ["png"]}]
+    assert asked["mode"] == "save" and asked["name"].endswith(f".{fmt}")
+    assert asked["filters"] == FILTERS[fmt]
     for _ in range(100):
         if path.exists() and path.stat().st_size:
             break
         pg.wait_for_timeout(100)
-    image = Image.open(path)
+    return path
+
+
+def saved(pg: Any, path: Path, view: str) -> np.ndarray[Any, Any]:
+    """The view's PNG at the dialog's default, as (H, W, 3): of the view's pixels, at ratio 2."""
+    image = Image.open(exported(pg, pg.locator(VIEW_BUTTON), path, scale="2x"))
     assert image.format == "PNG"
     box = pg.locator(view).first.bounding_box()
-    assert image.size == (round(2 * box["width"]), round(2 * box["height"]))  # the view's pixels, at ratio 2
+    assert image.size == (round(2 * box["width"]), round(2 * box["height"]))
     return np.asarray(image.convert("RGB")).astype(float)
 
 
@@ -111,10 +143,47 @@ def test_framing_a_zone_is_not_the_camera_button(pg: Any) -> None:
     """The camera icon framed the selection and saved nothing."""
     pg.click(".rail button[aria-label='Case setup']")
     frame = pg.locator(".toolbar button[aria-label='Frame the selected zone']:visible")
-    camera = pg.locator(".toolbar button[title='Save the view as a PNG image']:visible")
+    camera = pg.locator(VIEW_BUTTON)
     sync_api.expect(frame).to_have_count(1)
     sync_api.expect(camera).to_have_count(1)
     assert ICONS["frame"] != ICONS["camera"]
     assert pg.evaluate("e => e.querySelector('path').getAttribute('d')", frame.element_handle()) != pg.evaluate(
         "e => e.querySelector('path').getAttribute('d')", camera.element_handle()
     )
+
+
+def test_a_3d_view_exports_a_png_at_the_resolution_chosen_and_no_svg(pg: Any, shell: None, tmp_path: Path) -> None:
+    open_run(pg, "box-1", "images")
+    box = pg.locator(".results-view").first.bounding_box()
+    with Image.open(exported(pg, pg.locator(VIEW_BUTTON), tmp_path / "one.png", scale="1x")) as im:
+        assert im.size == (round(box["width"]), round(box["height"]))
+    with Image.open(exported(pg, pg.locator(VIEW_BUTTON), tmp_path / "wide.png", width=1000)) as im:
+        assert im.size == (1000, round(1000 * box["height"] / box["width"]))  # the aspect ratio locked
+    pg.locator(VIEW_BUTTON).click()
+    dialog = pg.locator(DIALOG)
+    svg = dialog.get_by_role("radio", name="SVG", exact=True)
+    sync_api.expect(svg).to_be_disabled()
+    sync_api.expect(dialog.locator(f"span[title='{NO_SVG}']")).to_have_count(1)
+    sync_api.expect(dialog.get_by_role("radio", name="Custom")).to_have_attribute("aria-checked", "true")
+    sync_api.expect(dialog.get_by_label("width")).to_have_value("1000")  # the last choice for this kind of view
+    dialog.get_by_role("button", name="Cancel").click()
+    sync_api.expect(dialog).to_have_count(0)
+
+
+def test_a_plot_exports_valid_svg_and_a_png_at_4x(pg: Any, shell: None, tmp_path: Path) -> None:
+    pg.click(".rail button[aria-label='Runs']")
+    pg.locator(".panel:has(> .panel-head > span:text-is('Runs')) .run-row", has_text="input-1").click()
+    drawn = "[0, 1, 2, 3].findIndex(i => (trame.state.get('m_chart_' + i) || {}).series?.length > 0)"
+    pg.wait_for_function(f"{drawn} >= 0", timeout=30_000)
+    i = pg.evaluate(drawn)
+    plot = pg.locator(".runs-plots .plot").nth(i)
+    button = plot.get_by_role("button", name="Image")
+    root = ET.parse(exported(pg, button, tmp_path / "plot.svg", "svg")).getroot()
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert (
+        root.find(".//{http://www.w3.org/2000/svg}image") is None
+        and root.find(".//{http://www.w3.org/2000/svg}path") is not None
+    )
+    box = pg.locator(f"#m_chart_{i}").bounding_box()
+    with Image.open(exported(pg, button, tmp_path / "plot.png", scale="4x")) as im:
+        assert im.format == "PNG" and im.size == (round(4 * box["width"]), round(4 * box["height"]))

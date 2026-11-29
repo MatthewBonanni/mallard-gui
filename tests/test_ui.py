@@ -692,7 +692,7 @@ def test_choosing_a_finished_runs_plot_quantity_redraws_that_plot(page: Any) -> 
 
 def test_a_small_window_keeps_run_figures_and_plot_heads_whole(page: Any) -> None:
     """At 1100x700 the run's figures ran into each other ("0.0083240.454"), the plot titles repeated their own
-    select as "Pr...", the plot heads clipped the SVG export button, Stop fell off the run head, and the plots
+    select as "Pr...", the plot heads clipped the image export button, Stop fell off the run head, and the plots
     were drawn over the status bar."""
     pg = page
     pg.set_viewport_size({"width": 1100, "height": 700})
@@ -705,8 +705,8 @@ def test_a_small_window_keeps_run_figures_and_plot_heads_whole(page: Any) -> Non
         assert pg.evaluate(SPILLED, spilled) == []
         heads = pg.locator(".runs-plots .plot-head:visible")
         for i in range(heads.count()):
-            sync_api.expect(heads.nth(i).get_by_role("button", name="SVG")).to_be_visible()
-            box, head = heads.nth(i).get_by_role("button", name="SVG").bounding_box(), heads.nth(i).bounding_box()
+            sync_api.expect(heads.nth(i).get_by_role("button", name="Image")).to_be_visible()
+            box, head = heads.nth(i).get_by_role("button", name="Image").bounding_box(), heads.nth(i).bounding_box()
             assert box["x"] + box["width"] <= head["x"] + head["width"] + 1
         center = pg.locator(".runs-center").bounding_box()
         for button in pg.locator(".run-head .btn").all():
