@@ -140,7 +140,7 @@ class ComparePage:
             styles.append("points")
         label = next((x["label"] for x in s.c_sources if x["id"] == s.c_source), s.c_source)
         unit = units.pop() if len(units) == 1 else ""
-        xlabel, ylabel = axis_label("t", ""), axis_label(label.split(" · ")[-1], unit)
+        xlabel, ylabel = axis_label("t", ""), axis_label(label.split(" · ")[-1], unit or "nd")
         s.c_plot = line_plot(curves, xlabel, ylabel, width=360, height=220, markers=[st == "points" for st in styles])
         self.app.exports.remember("compare", PlotSpec(curves, xlabel, ylabel, label, styles))
 

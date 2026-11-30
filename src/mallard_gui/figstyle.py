@@ -54,9 +54,25 @@ THEMES = (LIGHT, DARK)
 CYCLE = ("teal", "flame", "plum", "blue", "red", "green", "gold")
 
 
+SANS = ("Helvetica", "Arial", "DejaVu Sans")
+MONO = ("JetBrains Mono", "Menlo", "Consolas", "DejaVu Sans Mono")  # the GUI's mono font, then fallbacks
+
+
+def _installed(families: tuple[str, ...]) -> str:
+    from matplotlib import font_manager
+
+    names = {f.name for f in font_manager.fontManager.ttflist}
+    return next((f for f in families if f in names), families[-1])
+
+
 def rc(P: Palette) -> dict[str, Any]:
     return {
-        "font.family": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.family": list(SANS),
+        # Mathtext for labels (`plots.mpl_label`): literals in the mono font, units' exponents as superscripts
+        "mathtext.fontset": "custom",
+        "mathtext.rm": _installed(SANS),
+        "mathtext.tt": _installed(MONO),
+        "mathtext.default": "regular",
         "font.size": 13,
         "svg.fonttype": "none",
         "svg.hashsalt": "mallard",

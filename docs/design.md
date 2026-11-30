@@ -47,6 +47,8 @@ request gets the fallback.
 | key-catalog `models` | the (i) button and each model's source in the dropdown | no button |
 | key-catalog `form` | arrays of tables, named entries and tables in the tree and editor | guessed from types and `name`/`region` keys |
 | key-catalog `expression` (`{"variables": [...]}`, `expression_by_dim`) | which keys take expressions (vector components and number fields too), the `f(x)` badge and the variables it lists in the case's dimension; live checks of the text typed (a `check` of a scratch copy with it) | no badge; the expression is checked once entered |
+| `list expressions` | the expression builder's function and constant pickers | no pickers |
+| `expression eval` | the expression builder's preview, and the variables an expression uses (where its values change on a small grid) | the builder says it could not run |
 
 Where Mallard does not yet provide something, a `TODO(#issue)` in the source marks the workaround:
 

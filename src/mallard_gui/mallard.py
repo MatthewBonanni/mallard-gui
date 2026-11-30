@@ -434,6 +434,8 @@ def parse_version(text: str) -> str:
 # stdout, with schemas); until then they are one-shot commands, and their callers go through these helpers.
 USAGE_ERROR = 2  # exit status of an unknown command or option: what a `mallard` older than a command answers
 INSTALL_VERIFY_SCHEMA = "mallard-install-verify"
+EXPRESSIONS_SCHEMA = "mallard-expressions"
+EXPRESSION_EVAL_SCHEMA = "mallard-expression-eval"
 
 
 def install_verify_args() -> list[str]:
@@ -470,6 +472,7 @@ class Mallard:
         self.timeout = timeout
         self._version: str | None = None
         self._help: dict[str, str] = {}
+        self._expressions: dict[str, Any] | None = None
         self._commands: dict[str, bool] = {}
         self._services: dict[str, MallardService] = {}
         self.case_input: Path | None = None  # the case requests without one start their session with
@@ -662,6 +665,28 @@ class Mallard:
             out = self.run([command, "--help"], cwd=Path.cwd(), kokkos=False)
             self._help[command] = out.stdout if out.returncode == 0 else ""
         return self._help[command]
+
+    def list_expressions(self) -> dict[str, Any] | None:
+        """`mallard list expressions`: the expression language's functions and constants, each with a description;
+        None from builds without the command."""
+        if self._expressions is None:
+            out = self.run(["list", "expressions", "--format", "json"], cwd=Path.cwd(), kokkos=False)
+            data = json_reply(out.stdout) if out.returncode == 0 else None
+            self._expressions = data if data is not None and data.get("schema") == EXPRESSIONS_SCHEMA else {}
+        return self._expressions or None
+
+    def eval_expression(self, key: str, text: str, grid: Sequence[tuple[str, float, float, int]]) -> dict[str, Any]:
+        """`mallard expression eval`: `text` as key `key` reads it, by the solver's own evaluator, at every point of
+        the grid (per variable: start, stop, number of points; the first slowest); variables not on it are 0. In
+        the reply, `values` is None and `error` says why when the text does not compile."""
+        args = ["expression", "eval", "--key", key, "--expr", text, "--format", "json"]
+        for name, start, stop, n in grid:
+            args += ["--grid", f"{name}={start!r}:{stop!r}:{n}" if n > 1 else f"{name}={start!r}"]
+        out = self.run(args, cwd=Path.cwd())
+        data = json_reply(out.stdout)
+        if data is None or data.get("schema") != EXPRESSION_EVAL_SCHEMA:
+            raise MallardError(setup_error(out.stderr, out.returncode) or "mallard expression eval: no answer")
+        return data
 
     def service(self, input_file: Path | None = None) -> MallardService:
         """This build's resident `mallard session`, started on first use; `has(method)` says what it answers. With

@@ -6,6 +6,7 @@ Colors are CSS variables, so a plot follows the theme it is shown in.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from html import escape
@@ -13,6 +14,8 @@ from html import escape
 # Okabe-Ito, without black: the categorical palette of the design.
 OKABE_ITO = ("#56b4e9", "#e69f00", "#009e73", "#f0e442", "#0072b2", "#d55e00", "#cc79a7")
 MAX_POINTS = 2000
+LITERAL = re.compile(r"^[A-Za-z_][\w.\[\]]*$")  # a key or variable name, set in monospace
+EXPONENT = re.compile(r"\^(-?\d+(?:\.\d+)?|\{-?[\d./]+\})")
 
 
 @dataclass
@@ -207,11 +210,11 @@ def line_plot(
             f'<line class="m-mark" x1="{X:.1f}" y1="{top}" x2="{X:.1f}" y2="{top + ph}" stroke-dasharray="3 3"/>'
         )
     parts.append(
-        f'<text class="m-axis" x="{left + pw / 2}" y="{height - 3}" text-anchor="middle">{escape(xlabel)}</text>'
+        f'<text class="m-axis" x="{left + pw / 2}" y="{height - 3}" text-anchor="middle">{svg_label(xlabel)}</text>'
     )
     parts.append(
         f'<text class="m-axis" transform="translate(11 {top + ph / 2}) rotate(-90)" '
-        f'text-anchor="middle">{escape(ylabel)}</text>'
+        f'text-anchor="middle">{svg_label(ylabel)}</text>'
     )
     for i, (c, (x, row)) in enumerate(zip(curves, legend, strict=False)):
         color = OKABE_ITO[i % len(OKABE_ITO)]
@@ -223,4 +226,64 @@ def line_plot(
 
 
 def axis_label(name: str, unit: str) -> str:
-    return f"{name} ({unit or 'nd'})"
+    """`name (unit)`, or the name alone when its unit is not known: "nd" comes only from callers that know the
+    quantity is nondimensional."""
+    return f"{name} ({unit})" if unit else name
+
+
+def split_label(label: str) -> tuple[str, str]:
+    """An axis label's name and unit: `rho (kg/m^3)` -> ("rho", "kg/m^3"); a unit may hold parentheses."""
+    if not label.endswith(")"):
+        return label, ""
+    depth = 0
+    for i in range(len(label) - 1, 0, -1):
+        depth += {")": 1, "(": -1}.get(label[i], 0)
+        if depth == 0:
+            return (label[: i - 1], label[i + 1 : -1]) if label[i - 1] == " " else (label, "")
+    return label, ""
+
+
+def svg_label(label: str) -> str:
+    """An axis label as SVG text content: a literal name (a key, a variable) in monospace, the unit's exponents
+    as superscripts."""
+    name, unit = split_label(label)
+    out = f'<tspan class="m-lit">{escape(name)}</tspan>' if LITERAL.match(name) else escape(name)
+    if unit:
+        parts = EXPONENT.split(unit)  # text, exponent, text, ...
+        out += (
+            " ("
+            + "".join(
+                escape(s)
+                if i % 2 == 0
+                else f'<tspan class="m-sup" baseline-shift="super">{escape(s.strip("{}"))}</tspan>'
+                for i, s in enumerate(parts)
+            )
+            + ")"
+        )
+    return out
+
+
+def _mathtext_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("$", r"\$")
+
+
+def mpl_literal(text: str) -> str:
+    """`text` in matplotlib's monospace (`figstyle.rc` sets mathtext's tt to the GUI's mono font)."""
+    body = re.sub(r"([_#%&{}])", r"\\\1", text)
+    body = re.sub(r"([.,;!])", r"\1\\hspace{-0.2}", body)  # mathtext pads punctuation: undone, as in a monospace name
+    return r"$\mathtt{" + body + "}$"
+
+
+def mpl_title(title: str) -> str:
+    """A title as matplotlib mathtext: its leading literal (a key such as `initialize.rho`) in monospace."""
+    head, sep, rest = title.partition(" ")
+    return (mpl_literal(head) + sep + _mathtext_escape(rest)) if LITERAL.match(head) else _mathtext_escape(title)
+
+
+def mpl_label(label: str) -> str:
+    """An axis label as matplotlib mathtext, typeset as `svg_label` shows it on the page."""
+    name, unit = split_label(label)
+    out = mpl_literal(name) if LITERAL.match(name) else _mathtext_escape(name)
+    if unit:
+        out += " (" + EXPONENT.sub(lambda m: "$^{" + m[1].strip("{}") + "}$", _mathtext_escape(unit)) + ")"
+    return out

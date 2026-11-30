@@ -12,6 +12,8 @@ from mallard_gui.plots import (
     fmt,
     legend_entry_width,
     line_plot,
+    mpl_label,
+    mpl_title,
     nice_ticks,
 )
 
@@ -33,15 +35,29 @@ def test_fmt() -> None:
     assert fmt(2.5e6) == "2.50e6"
 
 
-def test_axis_label_nondimensional() -> None:
+def test_axis_label_says_nd_only_when_told() -> None:
     assert axis_label("dt", "s") == "dt (s)"
-    assert axis_label("cfl", "") == "cfl (nd)"
+    assert axis_label("cfl", "nd") == "cfl (nd)"
+    assert axis_label("x", "") == "x"  # a unit not known is not "nd"
+
+
+def test_labels_set_literals_in_mono_and_exponents_as_superscripts() -> None:
+    svg = line_plot([Curve("a", [0, 1], [0, 1])], "x (m)", "rho (kg/m^3)")
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    ylabel = [t for t in root.iter(f"{ns}text") if t.get("class") == "m-axis"][1]
+    assert "".join(ylabel.itertext()) == "rho (kg/m3)"
+    spans = {s.text: s for s in ylabel.iter(f"{ns}tspan")}
+    assert spans["rho"].get("class") == "m-lit" and spans["3"].get("baseline-shift") == "super"
+    assert mpl_label("rho (kg/(m^2 s^-1))") == r"$\mathtt{rho}$ (kg/(m$^{2}$ s$^{-1}$))"
+    assert mpl_label("drag coefficient (nd)") == "drag coefficient (nd)"
+    assert mpl_title("initialize.u[0] at t = 0") == r"$\mathtt{initialize.\hspace{-0.2}u[0]}$ at t = 0"
 
 
 def test_line_plot_has_labeled_axes_and_legend() -> None:
     svg = line_plot([Curve("a", [0, 1, 2], [1, 2, 3]), Curve("b", [0, 1, 2], [3, 2, 1])], "t (s)", "p (Pa)")
     root = ET.fromstring(svg)
-    texts = [t.text for t in root.iter("{http://www.w3.org/2000/svg}text")]
+    texts = ["".join(t.itertext()) for t in root.iter("{http://www.w3.org/2000/svg}text")]
     assert "t (s)" in texts and "p (Pa)" in texts
     assert "a" in texts and "b" in texts
     assert len(re.findall(r"<polyline", svg)) == 2

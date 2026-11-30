@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from mallard_gui.macos import hide_from_dock
@@ -25,6 +26,7 @@ from mallard_gui.mallard import (
     find_mallard,
     parse_catalog,
 )
+from mallard_gui.session import catalog_path
 
 FIXTURES = Path(__file__).parent / "fixtures"
 H2O2_SPECIES = ("H2", "H", "O", "O2", "OH", "H2O", "HO2", "H2O2", "AR", "N2")  # list species on the h2o2 mechanism
@@ -103,12 +105,41 @@ class FakeMallard:
         self.key_entries: dict[str, dict[str, Any]] = {}  # catalog entries in place of the captured ones
         self.setups: list[str] = []  # the commands that set the case up (its mesh), in order
         self.expression_errors: dict[str, str] = {}  # text in the input -> the setup error it raises
+        self.evals: list[tuple[str, str, list[str]]] = []  # expression evals: key, text, the grid's variables
 
     def data_dir(self) -> Path | None:
         return None
 
     def version(self) -> str:
         return "0.10.0-test"
+
+    def list_expressions(self) -> dict[str, Any] | None:
+        data: dict[str, Any] = fixture_json("expressions.json")
+        return data
+
+    def eval_expression(self, key: str, text: str, grid: Sequence[tuple[str, float, float, int]]) -> dict[str, Any]:
+        """`mallard expression eval` as a #1593 build answers it, by numpy on Python syntax (`^` a power)."""
+        self.evals.append((key, text, [g[0] for g in grid]))
+        entry = self._keys(None)["keys"].get(catalog_path(key), {})
+        variables = list(entry.get("expression", {}).get("variables", []))
+        axes = {name: np.linspace(a, b, n) if n > 1 else np.array([a]) for name, a, b, n in grid}
+        mesh = np.meshgrid(*axes.values(), indexing="ij") if axes else []
+        scope: dict[str, Any] = {n: getattr(np, n) for n in ("sin", "cos", "exp", "tanh", "sqrt", "pi", "abs")}
+        scope.update(dict.fromkeys(variables, 0.0))
+        scope.update(dict(zip(axes, mesh, strict=True)))
+        reply: dict[str, Any] = {"schema": "mallard-expression-eval", "version": 1, "key": key, "expression": text}
+        reply |= {"variables": variables, "grid": {k: v.tolist() for k, v in axes.items()}}
+        reply |= {"shape": [len(v) for v in axes.values()], "values": None, "error": None}
+        try:
+            value = eval(text.replace("^", "**"), {"__builtins__": {}}, scope)
+        except NameError as e:
+            symbol = str(e).split("'")[1]
+            message = f"\"{text}\": unknown symbol '{symbol}' (variables: {', '.join(variables)})"
+            return reply | {"error": {"key": key, "message": message}}
+        except SyntaxError:
+            return reply | {"error": {"key": key, "message": f'"{text}": syntax error'}}
+        values = np.broadcast_to(np.asarray(value, dtype=float), reply["shape"] or ()).ravel()
+        return reply | {"values": [None if not np.isfinite(v) else float(v) for v in values]}
 
     def list_keys(self, input_file: Path | None = None) -> tuple[dict[str, KeyInfo] | None, list[Diagnostic]]:
         if input_file is not None:

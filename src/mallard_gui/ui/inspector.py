@@ -15,7 +15,7 @@ from trame.widgets import html
 
 from ..fields import FieldCatalog
 from ..input_doc import format_path, parse_path
-from ..mallard import EXPRESSIONS_GUIDE, SITE, Mallard, MallardError, Superseded
+from ..mallard import SITE, Mallard, MallardError, Superseded
 from ..session import SECTIONS, catalog_path
 from .copy import message
 from .disclosure import disclosure
@@ -767,7 +767,7 @@ class Inspector:
                 classes=("['vcomp', {bad: (vec_err[r.path] || [])[i]}]",),
                 title=("(vec_err[r.path] || [])[i] ? lab + ': ' + vec_err[r.path][i] : lab",),
             ):
-                self.expression_badge("r.expression.variables", "r.path + ' ' + lab")
+                self.app.expression_builder.badge("r.expression.variables", "r.path + ' ' + lab", "i")
                 with html.Label(classes="vfield"):
                     html.Span("{{ lab }}", classes="vlab")
                     html.Input(
@@ -890,24 +890,6 @@ class Inspector:
             self._expr_task.cancel()
         self.session.mallard.supersede("expression")
         self.state.expr_err = {}
-
-    def expression_badge(
-        self, shown: str = "!r.readonly && r.expression.variables && r.widget !== 'vector'", field: str = "r.path"
-    ) -> None:
-        """f(x) in a field that takes an expression (a vector: in each component's box): hovering says of which
-        variables; a click opens the guide."""
-        html.Button(
-            "f(x)",
-            v_if=shown,
-            classes="fxb",
-            title=("'Takes ' + r.expression.of + '. Click for the expressions guide.'",),
-            aria_label=(f"{field} + ' takes ' + r.expression.of",),
-            click=(self.expression, "[r.path]"),
-        )
-
-    def expression(self, path: str) -> None:
-        """The badge's action: the expressions guide (the expression builder, #21, takes it over)."""
-        self.open_theory(EXPRESSIONS_GUIDE)
 
     def expression_error(self) -> None:
         """Mallard's word on the expression being typed, under its field as a unit's error is."""
