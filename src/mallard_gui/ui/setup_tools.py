@@ -33,7 +33,7 @@ from ..view.scene import label_of
 from .copy import COPY_PROPS, DOCS_BASE, copy_button, message
 from .disclosure import disclosure
 from .document_panel import COMMANDS, PAGES
-from .dropdown import dropdown
+from .dropdown import dropdown, unit_text
 from .empty import empty_state
 from .fmt import number
 from .inspector import TYPING_EXPRESSION
@@ -651,10 +651,11 @@ class SetupTools:
             (self.set_unit, "[r.path, r.number, r.unit_choice, $event.detail]"),
             ("r.path + ' unit'",),
             classes="qunit",
+            units=True,
             v_if="!r.readonly && r.widget === 'quantity' && r.unit_options.length",
         )
-        html.Span(
-            "{{ r.unit_choice }}",
+        unit_text(
+            "r.unit_choice",
             v_if="!r.readonly && r.widget === 'quantity' && !r.unit_options.length && r.unit_choice",
             classes="qsi mono",
             aria_label=("r.path + ' unit'",),

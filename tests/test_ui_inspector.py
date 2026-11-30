@@ -718,6 +718,7 @@ def test_a_number_field_that_takes_expressions_accepts_one_and_shows_its_si_unit
     p = pg.locator("input[aria-label='initialize.p']")
     row = pg.locator(".prow", has=p)
     assert row.locator(".dd[aria-label='initialize.p unit']").count() == 1  # a number: its unit selector
+    edges = p.evaluate("e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]")
     for text in ("1e5 + 10 * x", "2e5 - y"):
         p.fill(text)
         p.press("Enter")
@@ -727,6 +728,7 @@ def test_a_number_field_that_takes_expressions_accepts_one_and_shows_its_si_unit
         assert row.locator(".perr").count() == 0
     unit = row.locator(".qsi")
     assert unit.inner_text() == "Pa" and unit.get_attribute("title") == "An expression is in SI units: Pa"
+    assert p.evaluate("e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]") == edges
     assert row.locator(".dd[aria-label='initialize.p unit']").count() == 0
     assert row.locator("button.fxb").count() == 1
     p.fill("101325")
@@ -832,6 +834,13 @@ BADGE_GEOMETRY = """() => [...document.querySelectorAll('.panel.right .fxb')].fi
 })"""
 
 
+FIELD_EDGES = """() => [...document.querySelectorAll('.panel.right .pval')].filter(v => v.offsetParent).flatMap(v =>
+  [...v.querySelectorAll(':scope > input:not([type=checkbox], [type=range]), :scope > .kvec > .vcomp')].map(f => {
+    const r = f.getBoundingClientRect();
+    return {field: (f.querySelector('input') || f).getAttribute('aria-label'), left: r.left, right: r.right};
+  }))"""
+
+
 @pytest.fixture(scope="module")
 def si_badges(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
     project, env = make_world(tmp_path_factory.mktemp("badges"), runs=False)
@@ -843,7 +852,7 @@ def si_badges(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any
         browser.close()
 
 
-@pytest.mark.parametrize("width", [480, 340, 760])  # the properties pane's default, narrowest and widest
+@pytest.mark.parametrize("width", [500, 340, 760])  # the properties pane's default, narrowest and widest
 def test_f_x_sits_in_its_field_at_one_inset_and_one_gap_in_every_kind_of_field(si_badges: Any, width: int) -> None:
     """Text (a [[boundaries]] entry's `where`), number-with-unit (T, p, rho) and vector (u) fields alike."""
     pg = si_badges
@@ -861,6 +870,20 @@ def test_f_x_sits_in_its_field_at_one_inset_and_one_gap_in_every_kind_of_field(s
     for prop in ("gap", "w", "h", "left"):
         values = [b[prop] for b in seen]
         assert max(values) - min(values) <= 1, (prop, seen)
+
+
+@pytest.mark.parametrize("width", [500, 340, 760])
+def test_every_field_in_the_pane_shares_one_left_and_one_right_edge(si_badges: Any, width: int) -> None:
+    """With a unit or without (T, rho, `where`), with a reset button or without, scalar or vector component."""
+    pg = si_badges
+    pg.evaluate(f"document.querySelector('.body').style.setProperty('--case-right', '{width}px')")
+    for page in ("Initial state", "farfield"):
+        select(pg, page)
+        fields = eventually(lambda: pg.evaluate(FIELD_EDGES), lambda f: len(f) >= 7)
+        assert {"initialize.T", "initialize.u v", 'boundaries[name = "farfield"].walls'} & {f["field"] for f in fields}
+        for edge in ("left", "right"):
+            values = [f[edge] for f in fields]
+            assert max(values) - min(values) <= 1, (page, edge, fields)
 
 
 def test_a_vector_stacks_full_width_components_and_no_field_clips_a_double(si_badges: Any) -> None:
@@ -885,3 +908,15 @@ def test_a_vector_stacks_full_width_components_and_no_field_clips_a_double(si_ba
             lambda v: "e-05" in v[0],
         )
         assert sizes[1] <= sizes[2], (key, sizes)
+
+
+def test_a_unit_select_raises_its_exponents_on_the_button_and_in_the_list(si_badges: Any) -> None:
+    pg = si_badges
+    select(pg, "Initial state")
+    unit = pg.locator("button[aria-label='initialize.rho unit']")
+    assert eventually(lambda: unit.locator(".dd-text").evaluate("e => e.innerHTML"), lambda h: "m-sup" in h)
+    assert unit.locator(".dd-text .m-sup").inner_text() == "3" and "^" not in unit.inner_text()
+    unit.click()
+    labels = pg.locator(".dd-pop .dd-label")
+    assert labels.first.inner_text().replace("\n", "") == "kg/m3" and labels.first.locator(".m-sup").inner_text() == "3"
+    pg.keyboard.press("Escape")
