@@ -15,7 +15,51 @@
 3
 ],
 "required": true,
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
+]
+},
+"expression_by_dim": {
+"2": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+],
+"3": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
+]
+}
 },
 "boundaries.X": {
 "dims": [
@@ -108,7 +152,19 @@
 "dims": [
 2
 ],
-"type": "array"
+"type": "array",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+]
+}
 },
 "boundaries.data.coordinates": {
 "dims": [
@@ -183,14 +239,38 @@
 "dims": [
 2
 ],
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+]
+}
 },
 "boundaries.mdot": {
 "dimension": "mass flow (kg s^-1)",
 "dims": [
 2
 ],
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+]
+}
 },
 "boundaries.name": {
 "dims": [
@@ -254,12 +334,68 @@
 3
 ],
 "required": true,
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
+]
+},
+"expression_by_dim": {
+"2": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+],
+"3": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
+]
+}
 },
 "boundaries.profile": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
 ]
+}
 },
 "boundaries.q": {
 "dimension": "heat flux (kg s^-3)",
@@ -267,12 +403,36 @@
 2
 ],
 "required": true,
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+]
+}
 },
 "boundaries.rho": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
 ]
+}
 },
 "boundaries.toward": {
 "dims": [
@@ -307,12 +467,46 @@
 "dims": [
 3
 ],
-"type": "string"
+"type": "string",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
+]
+}
 },
 "boundaries.turbulence.reynolds_stress": {
 "dims": [
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
 ]
+}
 },
 "boundaries.turbulence.seed": {
 "dims": [
@@ -351,7 +545,51 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
 ]
+},
+"expression_by_dim": {
+"2": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m"
+],
+"3": [
+"x",
+"y",
+"z",
+"t",
+"n",
+"n_m",
+"u",
+"u_m",
+"v",
+"v_m",
+"r",
+"r_m",
+"theta"
+]
+}
 },
 "boundaries.wall_model": {
 "dims": [
@@ -429,7 +667,15 @@
 2,
 3
 ],
-"type": "string"
+"type": "string",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t"
+]
+}
 },
 "check": {
 "dims": [
@@ -597,7 +843,14 @@
 3
 ],
 "required": true,
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
+]
+}
 },
 "initialize.X": {
 "dims": [
@@ -623,7 +876,14 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
 ]
+}
 },
 "initialize.balance": {
 "dims": [
@@ -642,7 +902,14 @@
 "dims": [
 2
 ],
-"type": "array"
+"type": "array",
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
+]
+}
 },
 "initialize.data.coordinates": {
 "dims": [
@@ -820,7 +1087,14 @@
 3
 ],
 "required": true,
-"type": "number"
+"type": "number",
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
+]
+}
 },
 "initialize.periodic": {
 "dims": [
@@ -837,7 +1111,14 @@
 "initialize.regions.T": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
 ]
+}
 },
 "initialize.regions.X": {
 "dims": [
@@ -878,7 +1159,14 @@
 "initialize.regions.p": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
 ]
+}
 },
 "initialize.regions.priority": {
 "default": "0",
@@ -895,7 +1183,12 @@
 "initialize.regions.region.center": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "initialize.regions.region.edge": {
 "dims": [
@@ -927,12 +1220,22 @@
 "initialize.regions.region.point": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "initialize.regions.region.radius": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "initialize.regions.region.repeat": {
 "dims": [
@@ -947,7 +1250,12 @@
 "initialize.regions.region.rotate": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "initialize.regions.region.scale": {
 "dims": [
@@ -957,7 +1265,12 @@
 "initialize.regions.region.size": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "initialize.regions.region.translate": {
 "dims": [
@@ -999,7 +1312,14 @@
 "initialize.regions.rho": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
 ]
+}
 },
 "initialize.regions.turbulence": {
 "dims": [
@@ -1073,13 +1393,27 @@
 "initialize.regions.u": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
 ]
+}
 },
 "initialize.rho": {
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
 ]
+}
 },
 "initialize.turbulence": {
 "dims": [
@@ -1177,7 +1511,14 @@
 3
 ],
 "required": true,
-"type": "array"
+"type": "array",
+"expression": {
+"variables": [
+"x",
+"y",
+"z"
+]
+}
 },
 "integrals": {
 "dims": [
@@ -2570,7 +2911,24 @@
 2
 ],
 "required": true,
-"type": "string"
+"type": "string",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"RHO",
+"U_X",
+"U_Y",
+"P",
+"T",
+"MACH",
+"H",
+"VORTICITY",
+"Q_CRITERION"
+]
+}
 },
 "probes.region.filled": {
 "dims": [
@@ -2602,7 +2960,12 @@
 "probes.region.regions.center": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "probes.region.regions.filled": {
 "dims": [
@@ -2624,7 +2987,12 @@
 "probes.region.regions.radius": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "probes.region.regions.repeat": {
 "dims": [
@@ -2853,14 +3221,36 @@
 "regions.<name>.center": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "regions.<name>.condition": {
 "dims": [
 2
 ],
 "required": true,
-"type": "string"
+"type": "string",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"RHO",
+"U_X",
+"U_Y",
+"P",
+"T",
+"MACH",
+"H",
+"VORTICITY",
+"Q_CRITERION"
+]
+}
 },
 "regions.<name>.edge": {
 "dims": [
@@ -2882,7 +3272,12 @@
 "regions.<name>.inner_radius": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "regions.<name>.length": {
 "dims": [
@@ -2897,7 +3292,12 @@
 "regions.<name>.radius": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "regions.<name>.repeat": {
 "dims": [
@@ -2944,7 +3344,12 @@
 "regions.<name>.size": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "regions.<name>.translate": {
 "dims": [
@@ -3103,7 +3508,26 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhoE",
+"mean_ke",
+"copy"
 ]
+}
 },
 "source.rhoY": {
 "dims": [
@@ -3143,14 +3567,36 @@
 "sources.region.center": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "sources.region.condition": {
 "dims": [
 2
 ],
 "required": true,
-"type": "string"
+"type": "string",
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"RHO",
+"U_X",
+"U_Y",
+"P",
+"T",
+"MACH",
+"H",
+"VORTICITY",
+"Q_CRITERION"
+]
+}
 },
 "sources.region.edge": {
 "dims": [
@@ -3187,7 +3633,12 @@
 "sources.region.rotate": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "sources.region.scale": {
 "dims": [
@@ -3197,12 +3648,22 @@
 "sources.region.size": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "sources.region.translate": {
 "dims": [
 2
+],
+"expression": {
+"variables": [
+"t"
 ]
+}
 },
 "sources.region.type": {
 "dims": [
@@ -3246,7 +3707,66 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"u_z",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhou_z",
+"mean_rhoE",
+"mean_ke",
+"copy"
 ]
+},
+"expression_by_dim": {
+"2": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhoE",
+"mean_ke",
+"copy"
+],
+"3": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"u_z",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhou_z",
+"mean_rhoE",
+"mean_ke",
+"copy"
+]
+}
 },
 "sources.rhoY": {
 "dims": [
@@ -3258,7 +3778,66 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"u_z",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhou_z",
+"mean_rhoE",
+"mean_ke",
+"copy"
 ]
+},
+"expression_by_dim": {
+"2": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhoE",
+"mean_ke",
+"copy"
+],
+"3": [
+"x",
+"y",
+"z",
+"t",
+"rho",
+"u_x",
+"u_y",
+"u_z",
+"p",
+"T",
+"mean_rho",
+"mean_rhou_x",
+"mean_rhou_y",
+"mean_rhou_z",
+"mean_rhoE",
+"mean_ke",
+"copy"
+]
+}
 },
 "sources.total": {
 "default": "false",
@@ -3279,7 +3858,15 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t"
 ]
+}
 },
 "sponges.X": {
 "dims": [
@@ -3302,7 +3889,15 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t"
 ]
+}
 },
 "sponges.region": {
 "dims": [
@@ -3314,13 +3909,29 @@
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t"
 ]
+}
 },
 "sponges.u": {
 "dims": [
 2,
 3
+],
+"expression": {
+"variables": [
+"x",
+"y",
+"z",
+"t"
 ]
+}
 },
 "statistics": {
 "dims": [

@@ -904,7 +904,7 @@ class Session:
         component's problem is returned."""
         vec = vector_of(catalog_path(path), None, len(texts))
         info = self.info(path)
-        expressions = bool(vec and vec.expressions) or bool(info and info.expression is not None)
+        expressions = bool(info and info.expression is not None)
         integer = bool(vec and vec.integer)
         if all(not t.strip() for t in texts):
             if self.doc.has(path):
@@ -1295,8 +1295,9 @@ class Session:
                 "description": info.description,
                 "when": info.when,
             }
-            if info.expression is not None:
-                row.expression = {"variables": info.expression, "of": expression_of(info.expression)}
+            variables = info.variables_for(dim)
+            if variables is not None:
+                row.expression = {"variables": variables, "of": expression_of(variables)}
                 row.help = {**row.help, "expression": row.expression["of"], "guide": EXPRESSIONS_GUIDE}
         elif isinstance(value, (dict, list)):
             row.widget = "toml"
@@ -1379,7 +1380,6 @@ class Session:
                 "labels": list(vec.labels),
                 "values": values,
                 "placeholders": placeholders,
-                "expressions": vec.expressions,
                 "errors": [""] * len(vec.labels),
             }
         labels = point_list_of(catalog_path(path), value if set_ else None, self.case_dim or 0)
