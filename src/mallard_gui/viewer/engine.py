@@ -1380,7 +1380,7 @@ def cell_kinds(data: vtkDataSet) -> dict[str, int]:
     """A dataset's cells counted by kind, most first."""
     n = data.GetNumberOfCells()
     if isinstance(data, vtkUnstructuredGrid):
-        types = vtk_to_numpy(data.GetCellTypesArray())
+        types = vtk_to_numpy(data.GetCellTypes())
     else:
         types = np.fromiter((data.GetCellType(i) for i in range(n)), dtype=np.uint8, count=n)
     kinds: dict[str, int] = {}
