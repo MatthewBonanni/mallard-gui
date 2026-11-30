@@ -142,6 +142,13 @@ def one_render() -> Iterator[None]:
         AbstractElement._bind_annotated_methods = bind
 
 
+# A key name's tooltip: its catalog description, default (or what leaving it out means) and unit; none without one.
+KEY_TIP = (
+    "r.help && r.help.description ? [r.help.description, r.help.default ? 'default ' + r.help.default : "
+    "r.help.unset ? 'if left out: ' + r.help.unset : '', r.help.units].filter(Boolean).join(' · ') : null"
+)
+
+
 class App:
     def __init__(self, session: Session, server: Server | None = None) -> None:
         self.session = session
@@ -1754,8 +1761,8 @@ class App:
         ):
             html.Div(
                 "{{ r.label.replaceAll('_', '_\u200b') }}",
-                classes=("['plabel', {req: r.required}]",),
-                title=("r.path + (r.help && r.help.type ? '  (' + r.help.type + ')' : '')",),
+                classes=("['plabel', {req: r.required, hashelp: !!(r.help && r.help.description)}]",),
+                title=(KEY_TIP,),
                 v_if="r.label",
                 click=(self.inspector.reveal, "[r.path]"),
             )

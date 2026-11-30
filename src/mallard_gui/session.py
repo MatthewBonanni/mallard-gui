@@ -157,7 +157,7 @@ class Row:
     origin: str = ""  # "preset" (a preset fills it) or "override" (the input sets it over the preset)
     other_dim: str = ""  # "3D only" for a key the case's dimension does not read
     unset: str = ""  # "not set" (": no wall-clock limit"): an unset key with no default value
-    help: dict[str, str] = field(default_factory=dict)  # the key's catalog entry, for the key help
+    help: dict[str, Any] = field(default_factory=dict)  # the key's catalog entry, for the key help
     entry: str = ""  # a link row's array entry (`sponges[1]`), which it can duplicate and delete
     free: bool = False  # its dropdown also takes a value not listed (names the check may not know yet)
     file: bool = False  # it names a file, chosen with the file dialog
@@ -189,6 +189,7 @@ class Group:
     feature: dict[str, Any] = field(default_factory=dict)  # an optional feature's switch (features.py)
     models: dict[str, Any] = field(default_factory=dict)  # the gas models to choose from (`mallard list models`)
     hidden: bool = False  # under a feature that is off
+    help: dict[str, Any] = field(default_factory=dict)  # the table's catalog text, where it has some
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -202,6 +203,7 @@ class Group:
             "feature": self.feature,
             "models": self.models,
             "hidden": self.hidden,
+            "help": self.help,
             "rows": [r.to_dict() for r in self.rows],
         }
 
@@ -1283,6 +1285,13 @@ class Session:
             groups, path = self._region_groups(ident)
             title, subtitle = label_of(ident.removeprefix("regions.")), ident
         self._feature_switches(groups)
+        for g in groups:
+            try:
+                info = self.info(g.id) if g.id and g.id != g.title else None
+            except (KeyError, ValueError):
+                info = None
+            if info is not None and (info.description or info.when):
+                g.help = {"path": self.catalog_key(g.id), "description": info.description, "when": info.when}
         line = self.doc.line_of(path) if path else None
         return {
             "id": node_id,
@@ -1321,6 +1330,8 @@ class Session:
                 "dims": " & ".join(f"{d}D" for d in info.dims),
                 "description": info.description,
                 "when": info.when,
+                "unset": row.unset.removeprefix("not set: ") if row.unset != "not set" else "",
+                "notes": [f"{v}: {n.summary}" for v, n in info.value_notes.items() if n.summary],
             }
             variables = info.variables_for(dim)
             if variables is not None:
@@ -1336,8 +1347,11 @@ class Session:
                 "units": "",
                 "values": "",
                 "dims": "",
-                "description": "not in the key catalog: mallard check says whether this build reads it",
+                "description": "",
                 "when": "",
+                "unset": "",
+                "notes": [],
+                "uncataloged": True,
             }
         if preset:
             row.origin = preset.origin(self.catalog_key(path))
