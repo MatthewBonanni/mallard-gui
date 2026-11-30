@@ -29,6 +29,7 @@ POINTS = {
     "probes.region.regions.translate",
     "write_data.point",
     "regions.<name>.center",
+    "regions.<name>.size",
     "regions.<name>.pivot",
     "regions.<name>.translate",
     "regions.<name>.repeat.pivot",
@@ -69,8 +70,13 @@ VELOCITIES = {
 }
 COUNTS = {"particles.lattice.n"}  # an integer per direction
 POINT_LISTS = {"particles.points", "boundaries.corners"}  # points, one row of boxes each
-# Components may be expressions of x, y, z, t
-EXPRESSIONS = (VELOCITIES - {"particles.velocity"}) | {"boundaries.direction"}
+# Components may be expressions (of x, y, z, t; a named region's, of t: it moves)
+EXPRESSIONS = (VELOCITIES - {"particles.velocity"}) | {
+    "boundaries.direction",
+    "regions.<name>.center",
+    "regions.<name>.size",
+    "regions.<name>.translate",
+}
 NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
 

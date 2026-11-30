@@ -5,11 +5,12 @@ digit separators but `_`)."""
 
 from __future__ import annotations
 
+import datetime
 from typing import Any
 
 from ..grouping import grouped
 
-__all__ = ["bytes_text", "duration", "grouped", "number"]
+__all__ = ["bytes_text", "duration", "grouped", "local_time", "number"]
 
 
 def number(v: Any) -> str:
@@ -32,6 +33,8 @@ def duration(seconds: Any) -> str:
         return f"{s // 3600} h {s % 3600 // 60} min"
     if s >= 60:
         return f"{s // 60} min {s % 60} s"
+    if 0 < seconds < 1:
+        return f"{seconds:.2g} s"
     if seconds < 10 and seconds != s:
         return f"{seconds:.1f} s"
     return f"{s} s"
@@ -45,3 +48,12 @@ def bytes_text(n: Any) -> str:
             return f"{n:.3g} {unit}"
         n /= 1000
     return f"{n:.3g} PB"
+
+
+def local_time(iso: Any) -> str:
+    """A timestamp Mallard writes in UTC (`2026-11-24T00:25:15Z`) in this machine's time zone, to the minute."""
+    try:
+        t = datetime.datetime.fromisoformat(str(iso))
+    except ValueError:
+        return str(iso or "") or "–"
+    return t.astimezone().strftime("%Y-%m-%d %H:%M %Z").rstrip()
