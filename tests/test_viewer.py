@@ -163,7 +163,7 @@ def test_levels_of_detail_within_the_triangle_budgets(run: Path) -> None:
     moving = s.frame(400, 300, interactive=True)
     assert (moving["width"], moving["height"]) == (200, 150)
     assert s.layers["field"].level == 1
-    assert moving["triangles"] < s.info()["triangles"]
+    assert moving["triangles"] < levels[0]
     still = s.frame(400, 300)
     assert still["image"][:2] == JPEG and (still["width"], still["height"]) == (400, 300)
     assert s.layers["field"].level == 0
