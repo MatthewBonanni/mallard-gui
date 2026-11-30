@@ -47,7 +47,8 @@ KINDS = {
     "mesh": Kind(OPEN, "Choose the mesh", (("Mesh", MESH_EXTENSIONS),)),
     "mechanism": Kind(OPEN, "Choose the reaction mechanism", (("Cantera mechanism", ("yaml", "yml")),)),
     "reference": Kind(OPEN, "Choose reference data", (("CSV", ("csv", "txt", "dat")),)),
-    "image": Kind(SAVE, "Save the view as an image", (("PNG image", ("png",)),)),
+    "image_png": Kind(SAVE, "Export as PNG", (("PNG image", ("png",)),)),
+    "image_svg": Kind(SAVE, "Export as SVG", (("SVG image", ("svg",)),)),
     "executable": Kind(OPEN, "Choose a mallard executable", executable=True),
     "file": Kind(OPEN, "Choose a file", any_file=True),
 }

@@ -59,7 +59,7 @@ and layout kept.
 
 - Toolbar: view presets (+X … −Z, Iso), Ortho, 2D lock, Clip, X-ray (other zones translucent), Isolate, All,
   Pick (click a zone to select it), Inflow arrows (velocity on inflow faces as Mallard evaluates it; mass-flow
-  and stagnation inlets marked as estimates); on the right, mesh edges, frame (Shift+F), PNG and fit (F).
+  and stagnation inlets marked as estimates); on the right, mesh edges, frame (Shift+F), image export and fit (F).
 - Regions and probes have drag handles; the input changes on release. A point key can be picked on the view.
 - In 3D, the Zones list above Properties toggles each zone's visibility.
 - The browser draws up to 2 million surface triangles without a clip; beyond that the server renders images.
@@ -105,8 +105,13 @@ Select a run on the Runs page.
 - **Plots**: four live plots, each with a chosen source (dt, CFL, monitors, forces, probes, reductions). Wheel
   zooms (Shift for y), drag a box, pan; a zoom pauses following and loads full-resolution data, and a
   double-click resumes.
-- **CSV** and **SVG** on this and every other page's plots save to `exports/<run>/`: the plot's data (or a
-  probe file's every sample, with units), or a light and a dark figure in Mallard's documentation style.
+- **CSV** on this and every other page's plots saves the plot's data (or a probe file's every sample, with units)
+  to `exports/<run>/`.
+- **Image** on every plot, and the camera button of the case and results views, open one export dialog: SVG
+  (plots only: a 3D view is rendered surfaces) or PNG at 1x, 2x or 4x of the size shown, or at a width × height
+  with the aspect ratio locked. A plot is drawn in Mallard's documentation style, in the theme shown or as a
+  `-light`/`-dark` pair. The file is named after the case and the view, through the save dialog; the last choice
+  for each kind of view is kept in the settings.
 - **Events**: the run log (`mallard.jsonl`). **Log**: `stdout.txt`. **Control**: keys a running local run takes
   (CFL, output intervals, stop time), applied from the next step. **Outputs**: snapshots and restarts.
 
@@ -175,7 +180,7 @@ The Results page opens any snapshot of a run where the run is, without copying i
 
 - **Left**: runs, series, zone surfaces shown alongside, particles, the snapshot's details. Below: a time bar.
 - **Toolbar**: view presets, Ortho, 2D lock, Clip, Slice (computed where the data is), X-ray, Compare (a second
-  view, same camera, another field), Probe, Line, ParaView, frame, PNG, fit.
+  view, same camera, another field), Probe, Line, ParaView, frame, image export, fit.
 - **Field**: field, component, rendering (Cell values or Interpolated; probes, lines and statistics always use
   cell values), colormap (ParaView's presets, Fast by default), range (per snapshot or fixed in time).
 - **Statistics**: the field over the domain or slice, volume-weighted (area in 2D), with a histogram; click

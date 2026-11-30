@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from trame.widgets import client, html
 from trame.widgets import vtk as vtkw
 
-from ..export import PlotSpec, caption_frame
+from ..export import PlotSpec, caption_frame, safe_name
 from ..plots import Curve, axis_label, line_plot, nice_ticks
 from ..postjobs import PostJob, average_args, diff_args, extract_args, plane_region
 from ..spectra import welch
@@ -38,6 +38,7 @@ from .dropdown import dropdown
 from .empty import empty_state
 from .fmt import grouped, number
 from .geometry_view import GeometryScene, want_geometry
+from .image_export import ImageRequest, Target
 from .panes import list_splitter, list_style, splitter
 from .section import note_row, section_bar, section_state
 
@@ -737,46 +738,33 @@ class ResultsPage:
 
         self._schedule(run())
 
-    def save_image(self, camera: Any = None) -> None:
-        """The results view as a PNG file the user names, rendered by the viewer at the pixels the view is drawn
-        with (its size times the screen's pixel ratio), in the theme shown, with the time and the colorbar
-        written on it (the page's own are not in a rendered image)."""
+    def _image_name(self) -> tuple[Path, str]:
+        info = self.state.v_info or {}
+        root = self.app.session.project.root
+        series = str(info.get("series", "view")).rsplit("/", 1)[-1]
+        out = root / "exports" / str(self.state.v_run or "case")
+        stem = f"{safe_name(root.name)}-{self.state.v_run}-{series}-{info.get('step', 0)}"
+        return (out if out.is_dir() else root), safe_name(stem)
+
+    async def _write_image(self, req: ImageRequest) -> list[Path] | None:
+        """The results view rendered by the viewer at the pixels chosen, from where it looks, in the theme shown,
+        with the time and the colorbar written on it (the page's own are not in a rendered image)."""
         if self.viewer is None or self.batch is not None:
-            return
-        w, h = self._frame_size(False)
+            return None
         info = dict(self.state.v_info or {})
-        cam = _viewer_camera(camera)
-        record = self.app.session.project.run(self.state.v_run)
-        out = self.app.session.project.root / "exports" / record.name
-        name = f"{str(info.get('series', 'view')).rsplit('/', 1)[-1]}_{info.get('step', 0)}.png"
-
-        async def save(path: Path) -> None:
-            if cam:
-                await self._call("set_camera", **cam)
-            shot = await self._call("screenshot", width=w, height=h)
-            if shot is None:
-                return
-            rng = info.get("range") or [None, None]
-            t = info.get("t")
-            text = f"step {info.get('step')}" + (f" · t {number(t)}" if isinstance(t, (int, float)) else "")
-            image = caption_frame(
-                shot["image"], text, info.get("colormap", ""), rng[0], rng[1], self._field_label(info)
-            )
-            path = path if path.suffix.lower() == ".png" else path.with_name(path.name + ".png")
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(image)
-            except OSError as e:
-                with self.state:
-                    self.state.v_error = f"{path.name}: {e}"
-                return
-            with self.state:
-                self.state.v_geo_note = f"saved {path} · {shot['width']}×{shot['height']} px"
-
-        def chosen(path: Path) -> None:
-            self._schedule(save(path))
-
-        self.app.paths.choose("image", out if out.is_dir() else out.parent, name, chosen)
+        cam = _viewer_camera(req.extra)
+        if cam:
+            await self._call("set_camera", **cam)
+        shot = await self._call("screenshot", width=req.pixels[0], height=req.pixels[1])
+        if shot is None:
+            return None
+        rng = info.get("range") or [None, None]
+        t = info.get("t")
+        text = f"step {info.get('step')}" + (f" · t {number(t)}" if isinstance(t, (int, float)) else "")
+        image = caption_frame(shot["image"], text, info.get("colormap", ""), rng[0], rng[1], self._field_label(info))
+        req.path.parent.mkdir(parents=True, exist_ok=True)
+        req.path.write_bytes(image)
+        return [req.path]
 
     def _resized(self, v_size: Any = None, **_: Any) -> None:
         self._request("full")
@@ -1595,8 +1583,8 @@ class ResultsPage:
             empty_state(
                 "results",
                 "No results yet",
-                "Snapshots a run writes open here for analysis: fields, probes and lines over time. "
-                "Figures and movies are ParaView's job: Open in ParaView hands it the view.",
+                "Snapshots a run writes open here for analysis: fields, probes and lines over time, with images "
+                "and GIF or MP4 animations of the view. Open in ParaView hands it the view for heavier rendering.",
                 "!v_run && !runs.length",
                 ("Go to Case setup", "case", (self.app.set_page, "['case']")),
             )
@@ -1798,12 +1786,15 @@ class ResultsPage:
                 aria_label="Frame the zone surfaces shown",
                 disabled=("!v_zones.length",),
             )
-            html.Button(
-                v_html="icons.camera",
-                classes="icon-btn",
-                click=(self.save_image, "[window.mallardZoom.camera('geoview')]"),
-                title="Save the view as a PNG image",
-                disabled=("!v_info.count || v_batch",),
+            self.app.images.register(
+                "results-view", Target("results-view", "the results view", False, self._image_name, self._write_image)
+            )
+            self.app.images.button(
+                "results-view",
+                ".viewport.results-view",
+                extra="window.mallardZoom.camera('geoview')",
+                disabled="!v_info.count || v_batch",
+                icon=True,
             )
             html.Button(
                 v_html="icons.fit",
@@ -1855,8 +1846,8 @@ class ResultsPage:
                             click=(self.set_probe_kind, f"['{kind}']"),
                             title="The probe over time" if kind == "time" else "Its power spectral density (Welch)",
                         )
-                    self.app.exports.buttons("probe")
-                html.Div(v_html="v_probe_plot", v_if="v_probe_plot")
+                    self.app.exports.buttons("probe", "#v-probe-plot")
+                html.Div(v_html="v_probe_plot", v_if="v_probe_plot", id="v-probe-plot")
                 html.Div(
                     "Probe mode, then click the view; or type a point on the right.",
                     classes="notice",
@@ -1865,8 +1856,8 @@ class ResultsPage:
             with html.Div(classes="plot"):
                 with html.Div(classes="plot-head"):
                     html.Span("{{ v_line_text || 'Line over time' }}")
-                    self.app.exports.buttons("line")
-                html.Div(v_html="v_line_plot", v_if="v_line_plot")
+                    self.app.exports.buttons("line", "#v-line-plot")
+                html.Div(v_html="v_line_plot", v_if="v_line_plot", id="v-line-plot")
                 html.Div(
                     "Line mode, then click both ends; or type them on the right.",
                     classes="notice",

@@ -796,8 +796,8 @@ class AnalysisPage:
     # Export
 
     def export(self, key: str, fmt: str) -> None:
-        """CSV of every sample of the shown signals in the view, read from the run's files; SVG of a plot."""
-        from ..export import plot_csv, svg_pair
+        """CSV of every sample of the shown signals in the view, read from the run's files; else of the plot."""
+        from ..export import plot_csv
 
         spec = self._specs.get(key)
         out_dir = self.app.session.project.root / "exports" / (self.state.a_run or "case")
@@ -815,13 +815,9 @@ class AnalysisPage:
             if spec is None or not spec.curves:
                 self.app.health.toast("Nothing to export", "the plot has no data yet", INFO)
                 return
-            stem = out_dir / safe_name(spec.title or key)
-            if fmt == "csv":
-                path = stem.with_suffix(".csv")
-                path.write_text(plot_csv(spec), encoding="utf-8")
-            else:
-                path = svg_pair(spec, stem)[0]
-            self.app.health.toast(f"Exported {fmt.upper()}", str(path), INFO, path=str(path))
+            path = out_dir / f"{safe_name(spec.title or key)}.csv"
+            path.write_text(plot_csv(spec), encoding="utf-8")
+            self.app.health.toast("Exported CSV", str(path), INFO, path=str(path))
         except (OSError, ValueError) as e:
             self.app.health.toast("Export failed", str(e), CRITICAL)
 
@@ -834,15 +830,13 @@ class AnalysisPage:
     def _chart(self, key: str, height: str = "100%") -> None:
         html.Div(classes="m-chart", id=key, style=f"height: {height}")
 
-    def _export_buttons(self, key: str, csv_title: str = "The plot's data as CSV") -> None:
+    def _export_buttons(self, key: str, chart: str, csv_title: str = "The plot's data as CSV") -> None:
+        images = self.app.images
+        root = self.app.session.project.root
+        images.register_plot(key, lambda: self._specs.get(key), lambda: root / "exports" / (self.state.a_run or "case"))
         with html.Span(classes="export"):
             html.Button("CSV", classes="tb", click=(self.export, f"['{key}', 'csv']"), title=csv_title)
-            html.Button(
-                "SVG",
-                classes="tb",
-                click=(self.export, f"['{key}', 'svg']"),
-                title="The plot as a light and a dark SVG, in the style of Mallard's documentation figures",
-            )
+            images.button(key, f"#{chart}")
 
     def _text(self, label: str, var: str, title: str = "", placeholder: str = "") -> None:
         with html.Div(classes="prow", title=title):
@@ -961,7 +955,9 @@ class AnalysisPage:
             with html.Div(classes="plot-head"):
                 html.Span("{{ a_hist_sel.length }} signal{{ a_hist_sel.length === 1 ? '' : 's' }}")
                 self._export_buttons(
-                    "analysis-hist", "Every sample of these signals in the view, read from the run's files"
+                    "analysis-hist",
+                    "a_chart_hist",
+                    "Every sample of these signals in the view, read from the run's files",
                 )
             self._chart("a_chart_hist", "calc(100% - 32px)")
 
@@ -984,17 +980,17 @@ class AnalysisPage:
             with html.Div(classes="a-cell wide"):
                 with html.Div(classes="plot-head"):
                     html.Span("Signal, its running mean and 95 % interval over the window")
-                    self._export_buttons("analysis-signal")
+                    self._export_buttons("analysis-signal", "a_chart_sig")
                 self._chart("a_chart_sig", "calc(100% - 32px)")
             with html.Div(classes="a-cell"):
                 with html.Div(classes="plot-head"):
                     html.Span("Power spectral density (Welch)")
-                    self._export_buttons("analysis-psd")
+                    self._export_buttons("analysis-psd", "a_chart_psd")
                 self._chart("a_chart_psd", "calc(100% - 32px)")
             with html.Div(classes="a-cell"):
                 with html.Div(classes="plot-head"):
                     html.Span("Autocorrelation")
-                    self._export_buttons("analysis-acf")
+                    self._export_buttons("analysis-acf", "a_chart_acf")
                 self._chart("a_chart_acf", "calc(100% - 32px)")
 
     def _signal_right(self) -> None:
@@ -1048,7 +1044,7 @@ class AnalysisPage:
                         value=("f.id",),
                         selected=("f.id === a_force",),
                     )
-                self._export_buttons("analysis-coef")
+                self._export_buttons("analysis-coef", "a_chart_coef")
             self._chart("a_chart_coef", "calc(60% - 32px)")
             with html.Table(classes="a-table", v_if="a_coef.length"):
                 with html.Tr():
@@ -1173,7 +1169,7 @@ class AnalysisPage:
                         style="width: auto; height: auto; margin: 0",
                     )
                     html.Span("/ L")
-                self._export_buttons("analysis-line")
+                self._export_buttons("analysis-line", "a_chart_line")
             self._chart("a_chart_line", "calc(100% - 56px)")
             html.Div("{{ a_ex_note }}", classes="muted a-note")
 

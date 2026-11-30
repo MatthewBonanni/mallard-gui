@@ -1,5 +1,5 @@
 """The style of Mallard's documentation figures (`tools/docs/figstyle.py` at MatthewBonanni/mallard@1fa6e0b05):
-each figure drawn twice, for the light and the dark theme, as SVG with a transparent background and real text.
+a figure drawn for the light or the dark theme, as SVG with a transparent background and real text, or as PNG.
 """
 
 from __future__ import annotations
@@ -84,15 +84,21 @@ def rc(P: Palette) -> dict[str, Any]:
     }
 
 
-def save_pair(stem: Path, draw: Callable[[Palette], Figure]) -> list[Path]:
-    """`<stem>-light.svg` and `<stem>-dark.svg`, as the docs' figures are written."""
-    stem.parent.mkdir(parents=True, exist_ok=True)
-    out = []
-    for P in THEMES:
-        with plt.rc_context(rc(P)):  # type: ignore[arg-type]
-            fig = draw(P)
-            path = stem.parent / f"{stem.name}-{P['name']}.svg"
-            fig.savefig(path, format="svg", bbox_inches="tight", pad_inches=0.04, metadata={"Date": None}, dpi=150)
+def save_figure(
+    path: Path, P: Palette, draw: Callable[[Palette, Figure], None], pixels: tuple[int, int], scale: float
+) -> Path:
+    """One figure drawn in `P`'s theme, as SVG (transparent, real text) or PNG (the theme's background, exactly
+    `pixels`) by `path`'s suffix; the text is sized for 96 dpi times `scale`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    dpi = 96 * scale
+    with plt.rc_context(rc(P)):  # type: ignore[arg-type]
+        fig = plt.figure(figsize=(pixels[0] / dpi, pixels[1] / dpi), dpi=dpi, layout="constrained")
+        try:
+            draw(P, fig)
+            if path.suffix.lower() == ".svg":
+                fig.savefig(path, format="svg", metadata={"Date": None})
+            else:
+                fig.savefig(path, format="png", dpi=dpi, facecolor=P["bg"], transparent=False)
+        finally:
             plt.close(fig)
-            out.append(path)
-    return out
+    return path
