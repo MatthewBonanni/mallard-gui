@@ -882,7 +882,7 @@ class SetupTools:
                 html.Span("ESTIMATE")
                 html.Span("only affects the cost estimate", classes="note")
             with html.Div(classes="su-form"):
-                with html.Div(classes="prow"):
+                with html.Div(classes="prow stack"):
                     html.Div("size for", classes="plabel", title="mallard check --memory")
                     with (
                         html.Div(classes="pval"),

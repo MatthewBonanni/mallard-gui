@@ -290,6 +290,30 @@ def test_every_run_dialog_control_is_in_exactly_one_part(page: object) -> None:
     pg.get_by_role("button", name="Close").click()  # type: ignore[attr-defined]
 
 
+def test_the_run_dialog_shows_all_of_its_text_at_the_default_size(page: object) -> None:
+    """At 1440 px the scaling plot's subtitle ended in an ellipsis and the 'size for' choice showed 'this machine
+    (its GPU's memory' of its label: every text in the dialog, and every choice's label, is shown whole."""
+    pg: Any = page
+    pg.click(".rail button[aria-label='Case setup']")
+    pg.click(".runbtn")
+    pg.wait_for_selector(".su-dialog .su-chart-s", timeout=30_000)
+    cut = pg.evaluate(
+        """[...document.querySelectorAll('.su-dialog *')].filter((e) => e.offsetParent && !e.closest('svg')
+            && !e.matches('.su-col, .su-launch-body') && getComputedStyle(e).overflow !== 'visible'
+            && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => e.innerText)"""
+    )
+    assert not cut, cut
+    narrow = pg.evaluate(
+        """(() => { const sel = document.querySelector(".su-dialog select[aria-label='size for']");
+            const s = getComputedStyle(sel), ctx = document.createElement('canvas').getContext('2d');
+            ctx.font = s.font;
+            const room = sel.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+            return [...sel.options].map((o) => o.text).filter((t) => ctx.measureText(t).width > room); })()"""
+    )
+    assert not narrow, narrow
+    pg.get_by_role("button", name="Close").click()
+
+
 def test_a_click_on_a_sizing_plot_sets_the_runs_ranks(page: object) -> None:
     pg = page  # playwright Page
     pg.click(".rail button[aria-label='Case setup']")  # type: ignore[attr-defined]
