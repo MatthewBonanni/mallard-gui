@@ -117,6 +117,11 @@ uv run pytest                                  # tests marked `mallard` skip wit
 MALLARD=/path/to/mallard uv run pytest -m mallard
 ```
 
+- `tests/test_coverage.py` (marked `mallard`; needs Mallard's source tree: a build run in place, or
+  `MALLARD_DATA_DIR` naming the checkout) holds the GUI to Mallard: every catalog key has an inspector control,
+  every catalog input survives the GUI writing back what it shows and saving (against `mallard input resolve`),
+  and every Python tool of `tools/` maps to a GUI action. What is not exposed yet is in
+  `tests/coverage_allowlist.toml`, each with its reason; each check prints its coverage.
 - SSH is tested without a server: `tests/fixtures/fake-ssh` stands in for OpenSSH and runs the remote command
   with the local shell (`$MALLARD_GUI_SSH` selects the client). Transfers, interruptions and resumption run
   through it.

@@ -1250,3 +1250,8 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .vcomp .vlab { padding: 0 4px 0 6px; color: var(--m-text-muted); font-size: var(--m-small); font-family: var(--m-font-mono); }
 .vcomp input, .vcomp input:focus { flex: 1; min-width: 0; border: none; box-shadow: none; background: transparent; height: 100%;
   padding: 0 6px 0 0; outline: none; }
+.image-export .modal { width: min(460px, calc(100vw - 32px)); }
+.image-export .segmented .seg:disabled { opacity: 0.45; cursor: not-allowed; }
+.image-export .ix-size .pval { gap: 6px; padding: 0 6px; }
+.image-export .ix-size input[type=number] { width: 80px; padding: 0 4px 0 8px; }
+.image-export .ix-size .set-check { margin-left: 6px; }

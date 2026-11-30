@@ -229,7 +229,7 @@ class ComparePage:
             )
             with html.Div(classes="panel-head", v_show="c_a && c_b"):
                 html.Span("Overlay")
-                self.app.exports.buttons("compare")
+                self.app.exports.buttons("compare", "#c-plot")
             with html.Div(classes="scroll", v_show="c_a && c_b"):
                 with html.Div(classes="prow"):
                     html.Div("series", classes="plabel")
@@ -242,7 +242,7 @@ class ComparePage:
                                 value=("x.id",),
                                 selected=("x.id === c_source",),
                             )
-                html.Div(v_html="c_plot", classes="plot", v_if="c_plot", style="border-right: none")
+                html.Div(v_html="c_plot", classes="plot", v_if="c_plot", id="c-plot", style="border-right: none")
                 html.Div("No probe or force series in these runs.", classes="notice", v_if="!c_sources.length")
                 with html.Div(classes="group-head"):
                     html.Span("REFERENCE DATA")

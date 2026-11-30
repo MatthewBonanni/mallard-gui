@@ -4,6 +4,7 @@ import csv
 import io
 import re
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -21,10 +22,10 @@ from mallard_gui.export import (
     frame_indices,
     open_in_paraview,
     plot_csv,
+    plot_image,
     series_csv,
     series_files,
     state_script,
-    svg_pair,
 )
 from mallard_gui.figstyle import DARK, LIGHT
 from mallard_gui.plots import Curve
@@ -49,14 +50,29 @@ def test_series_csv_keeps_every_point_and_the_units() -> None:
     assert lines[2:] == ["0.1,0,10.0", "0.2,0,12.0", "0.1,1,11.0"]
 
 
-def test_svg_pair_in_each_themes_colors(tmp_path: Path) -> None:
+def test_plot_svg_is_valid_vector_output_in_each_themes_colors(tmp_path: Path) -> None:
     spec = PlotSpec([Curve("Cd", [0, 1, 2], [1.3, 1.4, 1.35])], "t (s)", "Cd", styles=[""])
-    light, dark = svg_pair(spec, tmp_path / "drag")
+    light, dark = plot_image(spec, tmp_path / "drag.svg", (640, 360), 1.0, ("light", "dark"))
     assert (light.name, dark.name) == ("drag-light.svg", "drag-dark.svg")
+    root = ET.parse(light).getroot()
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert root.find(".//{http://www.w3.org/2000/svg}image") is None  # vector, not a raster wrapped
     lt, dt = light.read_text(), dark.read_text()
     assert LIGHT["teal"] in lt and DARK["teal"] in dt
-    assert "<text" in lt or "Cd" in lt  # real text (svg.fonttype none), not paths
+    assert "<text" in lt  # real text (svg.fonttype none), not paths
     assert 'fill="#ffffff"' not in lt.split('<g id="axes_1">')[0]  # transparent figure background
+    (one,) = plot_image(spec, tmp_path / "shown.svg", (640, 360), 1.0, ("dark",))
+    assert one.name == "shown.svg" and DARK["teal"] in one.read_text()
+
+
+@pytest.mark.parametrize("pixels", [(1283, 722), (517, 1999), (3200, 1800)])
+def test_plot_png_is_exactly_the_pixels_chosen(tmp_path: Path, pixels: tuple[int, int]) -> None:
+    """Any width and height, on the theme's opaque background: the PNG export's resolution is exact."""
+    spec = PlotSpec([Curve("Cd", [0, 1, 2], [1.3, 1.4, 1.35])], "t (s)", "Cd")
+    (path,) = plot_image(spec, tmp_path / "drag.png", pixels, pixels[0] / 640, ("light",))
+    with Image.open(path) as im:
+        assert im.format == "PNG" and im.size == pixels
+        assert im.convert("RGB").getpixel((1, 1)) == (255, 255, 255)
 
 
 def test_gif_has_one_frame_per_snapshot_with_its_caption(tmp_path: Path) -> None:
