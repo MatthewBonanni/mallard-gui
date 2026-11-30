@@ -653,6 +653,13 @@ class SetupTools:
             classes="qunit",
             v_if="!r.readonly && r.widget === 'quantity' && r.unit_options.length",
         )
+        html.Span(
+            "{{ r.unit_choice }}",
+            v_if="!r.readonly && r.widget === 'quantity' && !r.unit_options.length && r.unit_choice",
+            classes="qsi mono",
+            aria_label=("r.path + ' unit'",),
+            title=("'An expression is in SI units: ' + r.unit_choice",),
+        )
         html.Button(
             "Pick",
             v_if="!r.readonly && r.widget === 'pick'",

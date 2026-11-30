@@ -47,12 +47,6 @@
 # Keys, by catalog path, whose value the GUI loses, changes, adds or refuses when it writes back what it shows
 # and saves (each a GUI bug to fix).
 [round_trip]
-"boundaries.T" = "a number key holding an expression is shown in a plain text field that refuses the expression on any edit (is not a valid number): GUI bug"
-"boundaries.mass_flux" = "a number key holding an expression is shown in a plain text field that refuses the expression on any edit (is not a valid number): GUI bug"
-"boundaries.p" = "a number key holding an expression is shown in a plain text field that refuses the expression on any edit (is not a valid number): GUI bug"
-"boundaries.q" = "a number key holding an expression is shown in a plain text field that refuses the expression on any edit (is not a valid number): GUI bug"
-"initialize.T" = "a number key holding an expression is shown in a plain text field that refuses the expression on any edit (is not a valid number): GUI bug"
-"initialize.p" = "a number key holding an expression is shown in a plain text field that refuses the expression on any edit (is not a valid number): GUI bug"
 
 # Python tools of Mallard's tools/ (each script, or `script command` for its subcommands).
 [cli.actions]

@@ -78,3 +78,28 @@ def test_mallards_parser_checks_an_expression_being_typed(real_mallard: Mallard,
     error = s.expression_error("initialize.rho", "1.0 + q")
     assert "initialize.rho" in error and "'q'" in error
     assert s.expression_error("initialize.rho", "1.0 + 0.1 * x") == ""
+
+
+@pytest.mark.parametrize("units", ["nondimensional", "si"])
+def test_a_number_key_that_takes_expressions_keeps_one_through_its_field(cylinder_project: Path, units: str) -> None:
+    """#27: a number key holding an expression showed a plain field that refused any edit ("is not a valid
+    number"), so writing back what it shows lost the expression."""
+    path = cylinder_project / "input.toml"
+    if units == "si":
+        path.write_text(path.read_text().replace('units = "nondimensional"\n', ""))
+    s = session(cylinder_project, expression_mallard())
+
+    def row() -> dict[str, Any]:
+        return next(r for r in all_rows(s) if r["path"] == "initialize.p")
+
+    s.set_value("initialize.p", "1e5 + 10 * x", row()["unit_choice"])
+    r = row()
+    assert (r["widget"], r["number"]) == ("quantity", "1e5 + 10 * x")
+    assert (r["unit_choice"], r["unit_options"]) == (("Pa", []) if units == "si" else ("", []))  # in SI, no selector
+    s.set_value("initialize.p", r["number"], r["unit_choice"])
+    s.set_value("initialize.p", "2e5 - y", r["unit_choice"])
+    assert s.doc.get("initialize.p") == "2e5 - y"
+    s.set_value('boundaries[name = "farfield"].T', "300 + t", None)  # a number field without its unit
+    assert s.doc.get('boundaries[name = "farfield"].T') == "300 + t"
+    with pytest.raises(ValueError, match="not a valid number"):
+        s.set_value("run.cfl", "1 + x", None)  # a number key that takes no expression

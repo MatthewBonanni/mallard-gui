@@ -877,7 +877,10 @@ class Session:
                 if isinstance(value, str) and info.type == "number" and value == text:
                     value = parse_value(text, None)  # an expression, as typed
             else:
-                value = parse_value(text, info.type if info else None)
+                type_ = info.type if info else None
+                if info is not None and info.expression is not None and type_ == "number":
+                    type_ = None  # a number or an expression, which Mallard's check validates
+                value = parse_value(text, type_)
             self.doc.set(path, value)
             segments = parse_path(path)
             where = choices.branch_of(catalog_path(format_path(segments[:-1])), str(segments[-1]))
@@ -1331,7 +1334,13 @@ class Session:
                 self.preferred_units,
                 self.shown_units.get(path, ""),
             )
-            if f is not None and not f.expression:
+            found = dimension_of(info.dimension)
+            if f is not None and f.expression and row.expression and found:
+                # an expression is in SI: the unit shows, without a selector to convert it
+                si = "" if self.nondimensional else si_unit(found[1])
+                row.widget, row.number, row.unit_choice, row.unit_options = "quantity", f.number, si, []
+                row.unit = ""
+            elif f is not None and not f.expression:
                 row.widget, row.number, row.unit_choice, row.unit_options = "quantity", f.number, f.unit, f.choices
                 row.unit = "" if self.nondimensional else row.unit
                 if not set_:

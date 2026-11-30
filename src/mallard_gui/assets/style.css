@@ -1038,6 +1038,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .pgroup .prow .pval:has(> .qunit) { gap: 0; }
 .prow .pval > .qnum:has(+ .qunit) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .prow .pval > .qnum + .qunit { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+.prow .qsi { flex: none; padding: 0 4px 0 6px; font-size: var(--m-small); color: var(--m-text-muted); cursor: help; }
 .dd-pop { position: fixed; z-index: 70; display: flex; flex-direction: column; max-width: min(420px, 90vw);
   background: var(--m-raised); border: 1px solid var(--m-border-strong); border-radius: var(--m-radius-lg);
   box-shadow: var(--m-shadow-2); overflow: hidden; }
