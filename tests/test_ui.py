@@ -286,7 +286,7 @@ def test_every_run_dialog_control_is_in_exactly_one_part(page: object) -> None:
     )
     assert all(len(owners) == 1 for _, owners in parts), parts
     by = {name: owners[0] for name, owners in parts}
-    assert by["ranks"] == by["Launch"] == "run"
+    assert by["ranks"] == by["Launch on this machine, 1 rank"] == "run"
     assert by["size for"] == by["throughput"] == by["measure for at most"] == by["Measure"] == "estimate"
     assert pg.locator(".su-launch-btn").inner_text().strip() == "Launch on this machine, 1 rank"  # type: ignore[attr-defined]
     pg.get_by_role("button", name="Close").click()  # type: ignore[attr-defined]
@@ -764,3 +764,20 @@ def test_every_select_draws_the_apps_chevron(page: Any, title: str) -> None:
         pg.locator(".tree-row", has_text="Boundaries").first.click()
         pg.wait_for_selector(".toolbar")
     assert pg.evaluate(NATIVE_SELECTS) == []
+
+
+def test_the_run_dialogs_controls_are_named_by_what_they_read(page: object) -> None:
+    """The Launch button read 'Launch on this machine, 1 rank' but was named 'Launch' (WCAG 2.5.3, label in
+    name: a speech user says what they see). A control showing text is named by a name that contains it."""
+    pg: Any = page
+    pg.click(".rail button[aria-label='Case setup']")
+    pg.click(".runbtn")
+    pg.wait_for_selector(".su-dialog input[aria-label='ranks']")
+    mismatched = pg.evaluate(
+        """[...document.querySelectorAll('.su-dialog :is(button, [role=button], a)[aria-label]')]
+            .map((c) => [c.getAttribute('aria-label'), c.innerText.replace(/\\s+/g, ' ').trim()])
+            .filter(([name, text]) => text && !name.toLowerCase().includes(text.toLowerCase()))"""
+    )
+    assert not mismatched, mismatched
+    assert pg.get_by_role("button", name="Launch on this machine, 1 rank", exact=True).count() == 1
+    pg.get_by_role("button", name="Close").click()
