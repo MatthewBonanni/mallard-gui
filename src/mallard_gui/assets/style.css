@@ -1291,10 +1291,19 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .pgroup .prow.vecrow .pext { align-items: flex-start; padding-top: calc(2px + (var(--field-h) - 22px) / 2); }
 .vcomp:focus-within { border-color: var(--m-accent); }
 .vcomp.bad { border-color: var(--m-danger); }
-.kpts { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px;
-  padding: 0 2px 4px calc(var(--m-pad) + var(--indent, 0px)); }
-.kpt { display: flex; align-items: center; gap: 4px; }
-.kpt .icon-btn { flex: none; }
+/* A list of points: each point a stacked vector in the value column, its remove button in the reset column */
+.kpts { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 8px; padding: 2px 0 6px; }
+.kpt { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; }
+.kpt > .kpt-lab { padding: 0 var(--m-pad) 0 calc(var(--m-space-5) + var(--indent, 0px)); line-height: var(--field-h);
+  color: var(--m-text-muted); font-size: var(--m-small); white-space: nowrap; }
+.kpt > .kvec.vstack { padding-right: var(--m-space-3); }
+.kpt > .icon-btn { justify-self: end; margin: calc((var(--field-h) - 22px) / 2) 4px 0 0; }
+.kpts > .perr { grid-column: 1 / -1; }
+.pgroup .prow .pval > .kadd { flex: none; height: var(--field-h); padding: 0 var(--m-space-4) 0 var(--m-space-3); gap: 4px;
+  font-size: var(--m-small); border-radius: var(--m-radius-sm); box-shadow: none; }
+.kadd > span:first-child { display: inline-flex; color: var(--m-text-muted); }
+.kadd svg { width: 16px; height: 16px; }
+.pgroup .prow .pval > .kadd + .qunit { margin-left: auto; }
 .vcomp .vlab { padding: 0 4px 0 6px; color: var(--m-text-muted); font-size: var(--m-small); font-family: var(--m-font-mono); }
 .vcomp input, .vcomp input:focus { flex: 1; min-width: 0; border: none; box-shadow: none; background: transparent; height: 100%;
   padding: 0 6px 0 0; outline: none; }

@@ -1838,12 +1838,7 @@ class App:
                     title=("'Unit not known from the key alone: ' + r.unit_unknown + '. Write it in SI.'",),
                 )
                 self.inspector.vector_cell()
-                html.Span(
-                    "{{ r.points.rows.length ? r.points.rows.length + (r.points.rows.length === 1 ? ' point' : "
-                    "' points') : 'none' }}",
-                    classes="muted",
-                    v_if="r.widget === 'points'",
-                )
+                self.inspector.points_add()
                 dropdown(
                     "r.points.unit",
                     "r.points.units",
