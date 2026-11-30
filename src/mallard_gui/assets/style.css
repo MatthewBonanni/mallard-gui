@@ -305,6 +305,7 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 .pill.failed, .pill.diverged, .pill.error { background: color-mix(in srgb, var(--m-danger) 14%, transparent); color: var(--m-danger); }
 .pill.done, .pill.finished, .pill.stopped { background: var(--m-surface-2); color: var(--m-text-muted); }
 .pill.finished { background: color-mix(in srgb, var(--m-success) 14%, transparent); color: var(--m-success); }
+.pill.stalled { background: color-mix(in srgb, var(--m-warning) 14%, transparent); color: var(--m-warning); }
 .progress { height: 4px; background: var(--m-surface-2); margin: 0; border-radius: 0; overflow: hidden; flex: none; }
 .progress > div { height: 100%; background: var(--m-accent); transition: width .2s; }
 .progress-text { padding: var(--m-space-3) var(--m-space-5); font-family: var(--m-font-mono); font-size: var(--m-small);
