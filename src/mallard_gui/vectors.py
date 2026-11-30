@@ -70,20 +70,12 @@ VELOCITIES = {
 }
 COUNTS = {"particles.lattice.n"}  # an integer per direction
 POINT_LISTS = {"particles.points", "boundaries.corners"}  # points, one row of boxes each
-# Components may be expressions (of x, y, z, t; a named region's, of t: it moves)
-EXPRESSIONS = (VELOCITIES - {"particles.velocity"}) | {
-    "boundaries.direction",
-    "regions.<name>.center",
-    "regions.<name>.size",
-    "regions.<name>.translate",
-}
 NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
 
 @dataclass(frozen=True)
 class Vector:
     labels: tuple[str, ...]
-    expressions: bool
     integer: bool = False
 
 
@@ -100,7 +92,7 @@ def vector_of(catalog_path: str, value: Any, dim: int, array_with_dimension: boo
     if n not in (2, 3):
         return None
     names = VELOCITY if catalog_path in VELOCITIES else SPACE
-    return Vector(names[:n], catalog_path in EXPRESSIONS, catalog_path in COUNTS)
+    return Vector(names[:n], catalog_path in COUNTS)
 
 
 def point_list_of(catalog_path: str, value: Any, dim: int) -> tuple[str, ...] | None:

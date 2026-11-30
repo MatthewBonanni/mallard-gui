@@ -48,7 +48,14 @@ and layout kept.
   cost beside it.
 - **Units**: a dimensional key takes a number in the selected unit, or a quantity such as `1 cm`, which also
   sets the selector. The input stores the SI number; the selector changes only how it is shown. A unit of the
-  wrong dimension is an error. Nondimensional cases take plain numbers.
+  wrong dimension is an error. Nondimensional cases take plain numbers. Units are written with raised
+  exponents (kg/m³), in the selector and its list. Every field starts and ends at the same place: units sit in
+  one column after the fields, and the reset button in one column after that, kept empty where a key has none.
+- **Vectors**: one full-width box per component, stacked and labeled with the component's name; the unit
+  selector sits beside the first.
+- **Expressions**: a key that takes an expression has `f(x)` in its field (in each of a vector's boxes); hovering the key says of which
+  variables (x, y, z, t or fewer) and links to Mallard's expressions guide. While you type, Mallard checks the
+  expression and shows a syntax error or an unknown variable under the field, before anything is written.
 - **Presets**: a section with a `preset` key shows the preset in effect, the keys it fills, and what switching
   would change, as `mallard input resolve` reports them.
 - **Boundaries**: zones without a condition show "no condition"; choose one in Properties.

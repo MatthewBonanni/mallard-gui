@@ -35,6 +35,7 @@ from .grouping import grouped
 from .input_doc import InputDocument, display_value, format_path, parse_path, parse_value
 from .live import CONTROL_FILE_INTERVAL
 from .mallard import (
+    EXPRESSIONS_GUIDE,
     CheckReport,
     Diagnostic,
     KeyInfo,
@@ -167,6 +168,7 @@ class Row:
     unit_unknown: str = ""  # why the key's unit is not known from the key alone (`unit_keys.UNKNOWN`)
     points: dict[str, Any] = field(default_factory=dict)  # a list of points: labels, and rows of components
     models: dict[str, dict[str, str]] = field(default_factory=dict)  # value -> its theory page: url, tip, cite
+    expression: dict[str, Any] = field(default_factory=dict)  # it takes an expression: variables, what of, guide
     notes: dict[str, dict[str, str]] = field(default_factory=dict)  # value -> what it does: summary, cost, why
     checks: list[dict[str, Any]] = field(default_factory=list)  # a set of choices' boxes: value, on, unknown
 
@@ -483,6 +485,30 @@ class Session:
             self.structure = self.report
         self.refresh_boundary_values()
         return self.report
+
+    def expression_error(self, path: str, typed: str | list[str]) -> str:
+        """What `mallard check` says of the key at `path` with the text being typed into its field (a vector: its
+        components), the input left as it is: Mallard's parser on an expression before it is entered. '' when
+        it says nothing of the key, or the text is a number."""
+        texts = [typed] if isinstance(typed, str) else typed
+        values = [parse_value(t.strip(), None) if t.strip() else 0 for t in texts]
+        if not any(isinstance(v, str) for v in values):
+            return ""
+        scratch = InputDocument(self.input_path, text=self.doc.text)
+        scratch.set(path, values[0] if isinstance(typed, str) else values)
+        report, name = self._scratch_runner(lambda p: (self.mallard.check(p), p.name))(scratch.text)
+        self.link_diagnostics(report)
+        want = scratch.resolve(path)
+        found = []
+        for d in report.diagnostics:
+            try:
+                got = scratch.resolve(d.key) if d.key else None
+            except (KeyError, ValueError):
+                continue
+            if got is not None and got[: len(want)] == want and d.severity in ("error", "warning"):
+                found.append(d)
+        found.sort(key=lambda d: d.severity != "error")
+        return f"{found[0].code}: {found[0].message.replace(name, self.input_path.name)}" if found else ""
 
     # Mallard's own answers, from builds that give them (capability detection: `initialize`'s methods)
 
@@ -896,13 +922,14 @@ class Session:
         in SI: the TOML array once every one is valid (all empty: the key goes); else nothing is written and each
         component's problem is returned."""
         vec = vector_of(self.catalog_key(path), None, len(texts))
-        expressions, integer = bool(vec and vec.expressions), bool(vec and vec.integer)
+        info = self.info(path)
+        expressions = bool(info and info.expression is not None)
+        integer = bool(vec and vec.integer)
         if all(not t.strip() for t in texts):
             if self.doc.has(path):
                 self.doc.delete(path)
                 self.doc.commit()
             return [""] * len(texts)
-        info = self.info(path)
         if unit and not integer and info is not None and info.dimension and not self.nondimensional:
             parsed = [self._si_component(path, t, unit, info.dimension, expressions) for t in texts]
         else:
@@ -1292,6 +1319,10 @@ class Session:
                 "description": info.description,
                 "when": info.when,
             }
+            variables = info.variables_for(dim)
+            if variables is not None:
+                row.expression = {"variables": variables, "of": expression_of(variables)}
+                row.help = {**row.help, "expression": row.expression["of"], "guide": EXPRESSIONS_GUIDE}
         elif isinstance(value, (dict, list)):
             row.widget = "toml"
         if not row.help:
@@ -1373,7 +1404,6 @@ class Session:
                 "labels": list(vec.labels),
                 "values": values,
                 "placeholders": placeholders,
-                "expressions": vec.expressions,
                 "errors": [""] * len(vec.labels),
             }
         labels = point_list_of(self.catalog_key(path), value if set_ else None, self.case_dim or 0)
@@ -2510,6 +2540,13 @@ class Session:
     def checkpoint_run(self, name: str) -> None:
         run = self.active[name]
         (run.backend or self.backend).checkpoint(run.job)
+
+
+def expression_of(variables: list[str]) -> str:
+    """What an expression key's badge says it takes: "an expression of x, y, z, t", "of t only"."""
+    if not variables:
+        return "an expression of constants only"
+    return "an expression of " + ", ".join(variables) + (" only" if len(variables) == 1 else "")
 
 
 def _summary(data: dict[str, Any], tables: tuple[str, ...], n_elements: int) -> str:

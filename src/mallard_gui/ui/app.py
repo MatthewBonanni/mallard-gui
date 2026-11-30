@@ -41,7 +41,7 @@ from .copy import COPY_PROPS, DOCS_BASE, copy_button, message
 from .data_page import DataPage
 from .disclosure import disclosure
 from .document_panel import PAGES, DocumentPanel
-from .dropdown import dropdown
+from .dropdown import dropdown, unit_text
 from .empty import empty_state
 from .export_panel import ExportPanel
 from .file_watch import FileWatch
@@ -52,7 +52,7 @@ from .fmt import number as _fmt
 from .health_panel import HealthPanel
 from .icons import ICONS
 from .image_export import ImageExport, ImageRequest, Target
-from .inspector import Inspector
+from .inspector import TYPING_EXPRESSION, Inspector
 from .monitor_plots import KEYS, MonitorPlots
 from .panes import BODY_STYLE, Panes, list_splitter, list_style, splitter
 from .paths import PathChooser
@@ -407,6 +407,7 @@ class App:
     # Editing
 
     def set_key(self, path: str, text: str, unit: str | None = None) -> None:
+        self.inspector.end_expression()
         try:
             self.session.set_value(path, str(text), unit)
         except (ValueError, KeyError) as e:
@@ -1742,7 +1743,8 @@ class App:
             classes=(
                 "['prow', r.severity, {set: r.set && !r.readonly && !!r.label, unset: !r.set && !r.readonly, "
                 "missing: r.required && !r.set && !r.readonly, odim: !!r.other_dim, link: !r.label, "
-                "comp: r.widget === 'composition', oneofrow: r.widget === 'oneof', nodefault: !!r.unset}]",
+                "comp: r.widget === 'composition', oneofrow: r.widget === 'oneof', nodefault: !!r.unset, "
+                "vecrow: !r.readonly && r.widget === 'vector', error: !!expr_err[r.path]}]",
             ),
             mouseenter="key_help = r.help",
             focusin="key_help = r.help",
@@ -1755,6 +1757,7 @@ class App:
                 click=(self.inspector.reveal, "[r.path]"),
             )
             with html.Div(classes="pval", style=("r.label ? '' : 'grid-column: 1 / 3'",)):
+                self.inspector.expression_badge()
                 html.Div(
                     "{{ r.value }}",
                     classes=("['ro', {link: !r.label}]",),
@@ -1812,10 +1815,11 @@ class App:
                     aria_label=("r.path",),
                     spellcheck="false",
                     change=(self.set_key, "[r.path, $event.target.value]"),
+                    input=TYPING_EXPRESSION,
                     keydown_enter="$event.target.blur()",
                 )
-                html.Span(
-                    "{{ r.unit }}",
+                unit_text(
+                    "r.unit",
                     classes="unit",
                     v_if="r.unit && !r.readonly && !['quantity', 'pick', 'composition', 'fields'].includes(r.widget)",
                     title=("r.unit + ': the unit Mallard reads this number in'",),
@@ -1839,6 +1843,7 @@ class App:
                     (self.inspector.show_unit, "[r.path, $event.detail]"),
                     ("r.path + ' unit'",),
                     classes="qunit",
+                    units=True,
                     v_if="!r.readonly && r.widget === 'points' && r.points.units && r.points.units.length",
                 )
                 self.inspector.file_button()
@@ -1852,7 +1857,8 @@ class App:
             self.inspector.vector_error()
             self.inspector.points_body()
             self.inspector.checks_body()
-            message("r.error", "perr", v_if="r.error")
+            self.inspector.expression_error()
+            message("r.error", "perr", v_if="r.error && !(r.path in expr_err)")
 
     def _check_status(self) -> None:
         with html.Button(

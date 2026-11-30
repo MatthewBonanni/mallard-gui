@@ -15,7 +15,7 @@ from trame.widgets import html
 
 from ..fields import FieldCatalog
 from ..input_doc import format_path, parse_path
-from ..mallard import SITE, MallardError
+from ..mallard import EXPRESSIONS_GUIDE, SITE, Mallard, MallardError, Superseded
 from ..session import SECTIONS, catalog_path
 from .copy import message
 from .disclosure import disclosure
@@ -25,6 +25,8 @@ from .paths import kind_for, project_relative
 if TYPE_CHECKING:
     from .app import App
 
+EXPRESSION_DEBOUNCE = 0.3  # s of no typing before an expression is checked
+TYPING_EXPRESSION = "r.expression.variables && trigger('insp_expr', [r.path, $event.target.value])"
 GROUP_OPEN = "(g.collapsed === prop_toggled.includes(g.id))"
 PARENTS_OPEN = "g.parents.every(a => a.collapsed === prop_toggled.includes(a.id))"
 
@@ -54,6 +56,8 @@ class Inspector:
         s.fpick_groups = []
         s.fpick_q = ""
         s.feature_confirm = ""  # a feature with settings of the user's, asked before it is turned off
+        s.expr_err = {}  # what Mallard says of the expression being typed, by key, until it is entered
+        self._expr_task: asyncio.Future[None] | None = None
         server = app.server
         for name, fn in (
             ("insp_add", self.add),
@@ -82,6 +86,7 @@ class Inspector:
             ("fields_drop", self.fields_drop),
             ("fields_apply", self.fields_apply),
             ("fields_remove", self.fields_remove),
+            ("insp_expr", self.typing_expression),
         ):
             server.trigger(name)(fn)
 
@@ -747,6 +752,7 @@ class Inspector:
     def vector(self, path: str, texts: list[str], unit: str = "") -> None:
         """A vector's components as typed (numbers in `unit`): written once all are valid, else each problem shown
         at its box."""
+        self.end_expression()
         errors = self.session.set_vector(path, [str(t) for t in texts], str(unit or ""))
         self.state.vec_err = {path: errors, "texts": [str(t) for t in texts]} if any(errors) else {}
         if not any(errors):
@@ -754,32 +760,39 @@ class Inspector:
 
     def vector_cell(self) -> None:
         """A vector key's boxes, one per component, inside its row's value cell."""
-        with html.Div(v_if="!r.readonly && r.widget === 'vector'", classes="kvec"):
-            with html.Label(
+        with html.Div(v_if="!r.readonly && r.widget === 'vector'", classes="kvec vstack"):
+            with html.Div(
                 v_for="(lab, i) in r.vector.labels",
                 key="lab",
                 classes=("['vcomp', {bad: (vec_err[r.path] || [])[i]}]",),
                 title=("(vec_err[r.path] || [])[i] ? lab + ': ' + vec_err[r.path][i] : lab",),
             ):
-                html.Span("{{ lab }}", classes="vlab")
-                html.Input(
-                    value=("vec_err[r.path] ? vec_err.texts[i] : r.vector.values[i]",),
-                    placeholder=("r.vector.placeholders[i]",),
-                    aria_label=("r.path + ' ' + lab",),
-                    spellcheck="false",
-                    change=(
-                        self.vector,
-                        "[r.path, [...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value),"
-                        " r.vector.unit]",
-                    ),
-                    keydown_enter="$event.target.blur()",
-                )
+                self.expression_badge("r.expression.variables", "r.path + ' ' + lab")
+                with html.Label(classes="vfield"):
+                    html.Span("{{ lab }}", classes="vlab")
+                    html.Input(
+                        value=("vec_err[r.path] ? vec_err.texts[i] : r.vector.values[i]",),
+                        placeholder=("r.vector.placeholders[i]",),
+                        aria_label=("r.path + ' ' + lab",),
+                        spellcheck="false",
+                        change=(
+                            self.vector,
+                            "[r.path, [...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value),"
+                            " r.vector.unit]",
+                        ),
+                        input=(
+                            "r.expression.variables && trigger('insp_expr', [r.path, "
+                            "[...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value)])"
+                        ),
+                        keydown_enter="$event.target.blur()",
+                    )
             dropdown(
                 "r.vector.unit",
                 "r.vector.units",
                 (self.show_unit, "[r.path, $event.detail]"),
                 ("r.path + ' unit'",),
                 classes="qunit",
+                units=True,
                 v_if="r.vector.units && r.vector.units.length",
             )
 
@@ -852,6 +865,53 @@ class Inspector:
             "perr",
             v_if="r.widget === 'vector' && (vec_err[r.path] || []).some(Boolean)",
         )
+
+    def typing_expression(self, path: str, typed: str | list[str]) -> None:
+        """An expression field's text as it is typed: checked by Mallard once typing pauses, the last check of
+        the field superseded."""
+        self.end_expression()
+        self._expr_task = asyncio.ensure_future(self._check_expression(path, typed))
+
+    async def _check_expression(self, path: str, typed: str | list[str]) -> None:
+        await asyncio.sleep(EXPRESSION_DEBOUNCE)
+        Mallard.group("expression")
+        try:
+            error = await asyncio.to_thread(self.session.expression_error, path, typed)
+        except Superseded:
+            return
+        except (MallardError, OSError, ValueError, KeyError) as e:
+            error = f"mallard check could not run: {e}"
+        with self.state:
+            self.state.expr_err = {path: error}
+
+    def end_expression(self) -> None:
+        """The field's text entered or left: the input's own check speaks for it from here."""
+        if self._expr_task and not self._expr_task.done():
+            self._expr_task.cancel()
+        self.session.mallard.supersede("expression")
+        self.state.expr_err = {}
+
+    def expression_badge(
+        self, shown: str = "!r.readonly && r.expression.variables && r.widget !== 'vector'", field: str = "r.path"
+    ) -> None:
+        """f(x) in a field that takes an expression (a vector: in each component's box): hovering says of which
+        variables; a click opens the guide."""
+        html.Button(
+            "f(x)",
+            v_if=shown,
+            classes="fxb",
+            title=("'Takes ' + r.expression.of + '. Click for the expressions guide.'",),
+            aria_label=(f"{field} + ' takes ' + r.expression.of",),
+            click=(self.expression, "[r.path]"),
+        )
+
+    def expression(self, path: str) -> None:
+        """The badge's action: the expressions guide (the expression builder, #21, takes it over)."""
+        self.open_theory(EXPRESSIONS_GUIDE)
+
+    def expression_error(self) -> None:
+        """Mallard's word on the expression being typed, under its field as a unit's error is."""
+        message("expr_err[r.path]", "perr", v_if="r.path in expr_err && expr_err[r.path]")
 
     def set_choice(self, path: str, choice: str, on: bool) -> None:
         self._comp(self.session.set_choice, path, choice, bool(on))
@@ -1132,6 +1192,13 @@ class Inspector:
             html.Div("one of: {{ key_help.values }}", v_if="key_help.values", classes="kh-meta mono")
             html.Div("{{ key_help.description }}", v_if="key_help.description", classes="kh-desc")
             html.Div("applies {{ key_help.when }}", v_if="key_help.when", classes="kh-desc muted")
+            with html.Div(v_if="key_help.expression", classes="kh-desc kh-expr"):
+                html.Span("takes {{ key_help.expression }}")
+                html.Button(
+                    "Expressions guide",
+                    classes="linkbtn",
+                    click=(self.open_theory, "[key_help.guide]"),
+                )
             html.Div("preset {{ key_help.preset }}", v_if="key_help.preset", classes="kh-meta mono")
 
     def _key_help_and_menu(self) -> None:

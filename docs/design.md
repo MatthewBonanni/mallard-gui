@@ -46,6 +46,7 @@ request gets the fallback.
 | `case.files` | the Files tab | the tab says the build does not list them |
 | key-catalog `models` | the (i) button and each model's source in the dropdown | no button |
 | key-catalog `form` | arrays of tables, named entries and tables in the tree and editor | guessed from types and `name`/`region` keys |
+| key-catalog `expression` (`{"variables": [...]}`, `expression_by_dim`) | which keys take expressions (vector components and number fields too), the `f(x)` badge and the variables it lists in the case's dimension; live checks of the text typed (a `check` of a scratch copy with it) | no badge; the expression is checked once entered |
 
 Where Mallard does not yet provide something, a `TODO(#issue)` in the source marks the workaround:
 

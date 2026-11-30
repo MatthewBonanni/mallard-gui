@@ -17,6 +17,7 @@ def row(s: Session, node: str, path: str) -> dict[str, Any]:
 
 def test_a_velocity_is_a_box_per_component_and_writes_the_array(cylinder_project: Path) -> None:
     s = Session(cylinder_project, FakeMallard())
+    s.refresh_catalog()  # which keys take expressions
     u = row(s, "zone:farfield", 'boundaries[name = "farfield"].u')
     assert u["widget"] == "vector" and u["vector"]["labels"] == ["u", "v"]  # a 2D case
     assert u["vector"]["values"] == ["0.2", "0.0"]

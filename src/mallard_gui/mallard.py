@@ -73,6 +73,8 @@ class KeyInfo:
     description: str = ""  # one line, from catalogs that give one (#1256)
     when: str = ""  # when it applies, from catalogs that say (#1256)
     models: dict[str, ModelDoc] = field(default_factory=dict)  # values naming models from the literature
+    expression: list[str] | None = None  # the variables an expression of it may use; None: it takes none
+    expression_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where they differ by dimension
     value_notes: dict[str, ValueNote] = field(default_factory=dict)  # what each value does, and its cost
 
     @property
@@ -110,6 +112,12 @@ class KeyInfo:
             return self.defaults_by_dim[str(dim)]
         return self.default
 
+    def variables_for(self, dim: int | None) -> list[str] | None:
+        """The variables an expression of it may use in `dim`, or None: it takes no expression."""
+        if self.expression is None:
+            return None
+        return self.expression_by_dim.get(str(dim), self.expression) if dim is not None else self.expression
+
     def applies_in(self, dim: int | None) -> bool:
         return dim is None or not self.dims or dim in self.dims
 
@@ -131,6 +139,16 @@ def site_url(docs: str) -> str:
     page = page.removesuffix(".md")
     page = page.removesuffix("index") if page.endswith("/index") else page + "/"
     return SITE + page + (f"#{anchor}" if anchor else "")
+
+
+EXPRESSIONS_GUIDE = site_url("docs/guide/expressions.md")
+
+
+def parse_expression(entry: Any) -> list[str] | None:
+    """A catalog entry's `expression`, `{"variables": ["x", "y", "z", "t"]}`: the variables it may use."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("variables"), list):
+        return None
+    return [str(v) for v in entry["variables"]]
 
 
 @dataclass(frozen=True)
@@ -251,6 +269,12 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
             description=str(entry.get("description") or entry.get("summary") or ""),
             when=str(entry.get("when") or entry.get("applies") or ""),
             models=parse_models(entry.get("models")),
+            expression=parse_expression(entry.get("expression")),
+            expression_by_dim={
+                str(d): [str(v) for v in vs]
+                for d, vs in (entry.get("expression_by_dim") or {}).items()
+                if isinstance(vs, list)
+            },
             value_notes=parse_value_notes(entry.get("value_notes")),
         )
     return out

@@ -26,7 +26,7 @@ PAGES = {
     "Compare runs": {"compare-left", "compare-right"},
     "Remotes": {"remotes-left", "remotes-probe", "remotes-right"},
 }
-DEFAULTS = {"case-left": 275, "case-right": 390, "case-problems": 140}
+DEFAULTS = {"case-left": 275, "case-right": 500, "case-problems": 140}
 
 SIZE = """name => { const s = document.querySelector(`.splitter[data-split="${name}"]`);
   const p = s.dataset.pane === 'prev' ? s.previousElementSibling : s.parentElement; const r = p.getBoundingClientRect();
@@ -156,15 +156,15 @@ def test_keyboard_resizes_and_collapses(page: Any) -> None:
     assert s.get_attribute("aria-valuenow") == "255"
     pg.keyboard.press("Home")
     assert size(pg, "case-left") == pytest.approx(180, abs=1)
-    pg.keyboard.press("End")
-    assert size(pg, "case-left") == pytest.approx(640, abs=1)
+    pg.keyboard.press("End")  # its 640 px maximum, held to what the 1440 px window leaves the view (360 px)
+    assert size(pg, "case-left") == pytest.approx(1440 - 48 - DEFAULTS["case-right"] - 360, abs=1)
     pg.keyboard.press("ArrowRight")  # at its maximum
-    assert size(pg, "case-left") == pytest.approx(640, abs=1)
+    assert size(pg, "case-left") == pytest.approx(1440 - 48 - DEFAULTS["case-right"] - 360, abs=1)
     pg.keyboard.press("Home")
     # The right pane grows to the left; the problems panel up.
     pg.locator(".splitter[data-split='case-right']").focus()
     pg.keyboard.press("ArrowLeft")
-    assert size(pg, "case-right") == pytest.approx(400, abs=1)
+    assert size(pg, "case-right") == pytest.approx(DEFAULTS["case-right"] + 10, abs=1)
     pg.locator(".splitter[data-split='case-problems']").focus()
     pg.keyboard.press("ArrowUp")
     assert size(pg, "case-problems") == pytest.approx(150, abs=1)
@@ -205,16 +205,16 @@ def test_sizes_persist_across_a_reload_and_a_restart(page: Any, world: tuple[Pat
     drag(pg, "case-right", 50)
     pg.locator(".splitter[data-split='case-problems']").focus()
     pg.keyboard.press("Enter")
-    stored = {"case-left": 335, "case-right": 440, "case-problems-collapsed": True}
+    stored = {"case-left": 335, "case-right": 550, "case-problems-collapsed": True}
     eventually(lambda: settings(world).get("layout"), lambda v: v == stored)
     pg.reload()
     pg.wait_for_selector(".tree-row", timeout=30_000)
-    assert (size(pg, "case-left"), size(pg, "case-right"), size(pg, "case-problems")) == (335, 440, 12)
+    assert (size(pg, "case-left"), size(pg, "case-right"), size(pg, "case-problems")) == (335, 550, 12)
     with serve(*world) as again:  # a new server reads them from settings.toml
         browser, pg2 = fresh(pw, again, layout=False)
         try:
             assert pg2.evaluate("trame.state.get('pane_layout')") == stored
-            assert (size(pg2, "case-left"), size(pg2, "case-right"), size(pg2, "case-problems")) == (335, 440, 12)
+            assert (size(pg2, "case-left"), size(pg2, "case-right"), size(pg2, "case-problems")) == (335, 550, 12)
         finally:
             browser.close()
 
@@ -234,11 +234,11 @@ def test_the_case_view_redraws_at_its_new_size_with_its_camera(page: Any) -> Non
     pg.wait_for_function("window.mallardZoom.framed()", timeout=10_000)  # the view has the server's framing
     pg.wait_for_timeout(500)
     before = pg.evaluate(CANVAS)
-    drag(pg, "case-left", 200)
+    drag(pg, "case-left", 110)  # the view 507 px wide, as before the properties pane opened wider
     drag(pg, "case-problems", 150)
     pg.wait_for_function(
         f"(() => {{ const v = ({CANVAS})(); return v.w === Math.round(v.cw * v.dpr) && v.h === Math.round(v.ch * v.dpr)"
-        f" && v.cw < {before['cw'] - 150}; }})()",
+        f" && v.cw < {before['cw'] - 100}; }})()",
         timeout=20_000,
     )
     after = pg.evaluate(CANVAS)
