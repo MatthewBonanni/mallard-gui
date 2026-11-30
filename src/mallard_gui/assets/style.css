@@ -334,7 +334,6 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 .m-plot .m-tick { fill: var(--m-text-muted); font-family: var(--m-font-sans); font-size: 9.5px; font-variant-numeric: tabular-nums; }
 .m-plot .m-axis { fill: var(--m-text-muted); font-family: var(--m-font-sans); font-size: 10px; }
 .m-plot .m-lit { font-family: var(--m-font-mono); }
-.m-plot .m-sup { font-size: 70%; }
 .m-plot .m-legend { fill: var(--m-text); font-family: var(--m-font-sans); font-size: 10px; }
 .m-plot .m-plot-empty { fill: var(--m-text-muted); font-size: 11px; }
 .events-row { display: grid; grid-template-columns: 70px 90px 1fr; height: var(--m-row); align-items: center; gap: var(--m-space-4);
