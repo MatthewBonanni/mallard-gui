@@ -24,7 +24,27 @@ from typing import Any
 import numpy as np
 from vtkmodules.util.numpy_support import vtk_to_numpy
 from vtkmodules.vtkCommonCore import vtkLookupTable, vtkPoints
-from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkDataSet, vtkPolyData, vtkStaticCellLocator
+from vtkmodules.vtkCommonDataModel import (
+    VTK_HEXAHEDRON,
+    VTK_LINE,
+    VTK_PIXEL,
+    VTK_POLY_LINE,
+    VTK_POLY_VERTEX,
+    VTK_POLYGON,
+    VTK_POLYHEDRON,
+    VTK_PYRAMID,
+    VTK_QUAD,
+    VTK_TETRA,
+    VTK_TRIANGLE,
+    VTK_VERTEX,
+    VTK_VOXEL,
+    VTK_WEDGE,
+    vtkCellArray,
+    vtkDataSet,
+    vtkPolyData,
+    vtkStaticCellLocator,
+    vtkUnstructuredGrid,
+)
 from vtkmodules.vtkFiltersCore import (
     vtkAppendPolyData,
     vtkCellCenters,
@@ -53,6 +73,22 @@ from .stats import field_stats
 COMPONENTS = ("magnitude", "x", "y", "z")
 # Each cell flat in its value, or the values averaged to the points and interpolated linearly between them
 INTERPOLATIONS = ("cells", "linear")
+CELL_KINDS = {
+    VTK_VERTEX: "vertices",
+    VTK_POLY_VERTEX: "vertices",
+    VTK_LINE: "lines",
+    VTK_POLY_LINE: "polylines",
+    VTK_TRIANGLE: "triangles",
+    VTK_QUAD: "quads",
+    VTK_PIXEL: "quads",
+    VTK_POLYGON: "polygons",
+    VTK_TETRA: "tetrahedra",
+    VTK_HEXAHEDRON: "hexahedra",
+    VTK_VOXEL: "hexahedra",
+    VTK_WEDGE: "prisms",
+    VTK_PYRAMID: "pyramids",
+    VTK_POLYHEDRON: "polyhedra",
+}
 VIEWABLE_EXT = {".vtu": "vtu", ".vtp": "vtp", ".vtkhdf": "vtkhdf", ".hdf": "vtkhdf"}
 
 
@@ -113,6 +149,8 @@ class ResultScene(CaseScene):
         self.range: tuple[float, float] | None = None  # None: the current snapshot's range
         self.notice = ""
         self.over_budget = 0  # cells of the volume shown as zone surfaces only, as it is over the budget
+        self.cells: int | None = None  # the primary snapshot's own
+        self.cell_kinds: dict[str, int] = {}
         self.interactive = False
         self._cache: OrderedDict[tuple[str, int], tuple[vtkDataSet, int]] = OrderedDict()
         self._surfaces: dict[tuple[str, int], list[vtkPolyData]] = {}  # a cached snapshot's levels, with it
@@ -287,6 +325,7 @@ class ResultScene(CaseScene):
         for zid in self.zone_ids:
             wanted[f"zone:{zid}"] = (zid, self.index_at(zid, snap.step, snap.t), "zone")
         self._sync_blocks(wanted)
+        self._count_cells(series, index)
         self._sync_particles(snap)
         if not self.field or self.field not in self.field_names():
             self.field = _default_field(self.field_names(), s.fields)
@@ -344,6 +383,20 @@ class ResultScene(CaseScene):
                 colors += 1
             self.layers[name] = Layer(sid, snap, data, levels)
         self._outline()
+
+    def _count_cells(self, series: str, index: int) -> None:
+        """The primary snapshot's cells, by kind when it is read here: never the zone surfaces drawn with it."""
+        field = self.layers.get("field")
+        self.cell_kinds = {}
+        if field is not None and "field" not in self.lods:
+            self.cells = field.data.GetNumberOfCells()
+            self.cell_kinds = cell_kinds(field.data)
+        elif self.over_budget:
+            self.cells = self.over_budget
+        elif self.series[series].format != "vtkhdf":
+            self.cells = snapshot_header(self._file(self.series[series].snapshots[index]))["cells"]
+        else:
+            self.cells = None
 
     def _sync_particles(self, snap: Snapshot) -> None:
         """The particles of each shown particle series at the snapshot nearest the primary's time."""
@@ -1303,8 +1356,8 @@ class ResultScene(CaseScene):
             "auto_range": self.range is None,
             "fields": self.fields(),
             "blocks": [b.info() for b in self.blocks.values() if b.kind != "mesh"],
-            "cells": sum(lay.data.GetNumberOfCells() for n, lay in self.layers.items() if n != "slice"),
-            "triangles": sum(lay.levels[0].GetNumberOfCells() for lay in self.layers.values()),
+            "cells": self.cells,
+            "cell_kinds": self.cell_kinds,
             "levels": {n: [lv.GetNumberOfCells() for lv in lay.levels] for n, lay in self.layers.items()},
             "cached_bytes": self._cached_bytes,
             "budget": asdict(self.budget),
@@ -1321,6 +1374,20 @@ class ResultScene(CaseScene):
 
 
 # Helpers
+
+
+def cell_kinds(data: vtkDataSet) -> dict[str, int]:
+    """A dataset's cells counted by kind, most first."""
+    n = data.GetNumberOfCells()
+    if isinstance(data, vtkUnstructuredGrid):
+        types = vtk_to_numpy(data.GetCellTypes())
+    else:
+        types = np.fromiter((data.GetCellType(i) for i in range(n)), dtype=np.uint8, count=n)
+    kinds: dict[str, int] = {}
+    for t, count in zip(*np.unique(types, return_counts=True), strict=True):
+        name = CELL_KINDS.get(int(t), "other cells")
+        kinds[name] = kinds.get(name, 0) + int(count)
+    return dict(sorted(kinds.items(), key=lambda kv: -kv[1]))
 
 
 def _piece_files(pvtu: Path) -> list[Path]:

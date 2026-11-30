@@ -178,3 +178,16 @@ def test_cell_values_or_interpolated_redraws_and_is_kept_with_a_saved_view(page:
     )
     cells.click()
     pg.wait_for_function("document.querySelector(\".interp .seg.on\").innerText === 'Cell values'")
+
+
+def test_the_snapshot_summary_counts_its_own_cells_by_kind(page: object) -> None:  # noqa: F811
+    """The summary added the zone surfaces drawn with a snapshot to its cells and called every drawn cell a
+    triangle: the 216-hexahedron box with its 36-quad inlet shown read 'cells 252, triangles 252' (a 2D run of
+    1,536 quads with its wall's polyline, 'cells 1,537, triangles 1,537')."""
+    pg: Any = page
+    results(pg)
+    pg.wait_for_function("trame.state.get('v_zones').length > 0 && trame.state.get('v_info').cells != null")
+    rows = pg.locator(".panel-head:has(> span:text-is('Snapshot')) + .scroll .prow")
+    summary = dict(zip(rows.locator(".plabel").all_inner_texts(), rows.locator(".pval").all_inner_texts(), strict=True))
+    assert summary["cells"] == "216" and summary["hexahedra"] == "216"
+    assert "triangles" not in summary

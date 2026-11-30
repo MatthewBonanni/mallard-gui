@@ -49,6 +49,7 @@ request gets the fallback.
 | key-catalog `expression` (`{"variables": [...]}`, `expression_by_dim`) | which keys take expressions (vector components and number fields too), the `f(x)` badge and the variables it lists in the case's dimension; live checks of the text typed (a `check` of a scratch copy with it) | no badge; the expression is checked once entered |
 | `list expressions` | the expression builder's function and constant pickers | no pickers |
 | `expression eval` | the expression builder's preview, and the variables an expression uses (where its values change on a small grid) | the builder says it could not run |
+| run log `warning` (`W-HEALTH-*`: `step`, `t`, `values`, `docs`), health `event`s, `heartbeat` | health alerts; stalled runs (resolved `[output] heartbeat_interval`, the start record's `start_time` plus the records' `wall`) | the GUI's checks of the numbers (`health.py`), for run logs without `heartbeat_interval` |
 
 Where Mallard does not yet provide something, a `TODO(#issue)` in the source marks the workaround:
 
