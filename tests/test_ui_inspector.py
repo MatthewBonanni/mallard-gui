@@ -546,6 +546,35 @@ def test_a_vector_is_a_box_per_component_and_a_bad_one_writes_nothing(page: Any)
     eventually(lambda: toml(pg), lambda t: "point = [2.5, 0.0]" in t)
 
 
+@pytest.fixture(scope="module")
+def region_page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("region"), runs=False)
+    path = project / "input.toml"
+    path.write_text(path.read_text() + '\n[regions.box]\ntype = "rectangle"\ncenter = [1.0, 0.5]\nsize = [0.4, 0.2]\n')
+    with serve(project, env) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg
+        browser.close()
+
+
+def test_a_named_regions_page_edits_its_vectors_and_offers_every_key(region_page: Any) -> None:
+    pg = region_page
+    select(pg, "box")
+    assert pg.locator("input[aria-label='regions.box.size y']").input_value() == "0.2"
+    x = pg.locator("input[aria-label='regions.box.center x']")
+    assert x.input_value() == "1.0"
+    x.fill("1.0 + 0.5 * t")  # a moving region
+    x.press("Enter")
+    eventually(lambda: toml(pg), lambda t: 'center = ["1.0 + 0.5 * t", 0.5]' in t)
+    pg.locator("input[type=checkbox][aria-label='regions.box.flip']").check()
+    eventually(lambda: toml(pg), lambda t: "flip = true" in t)
+    pg.evaluate(OPEN_ALL)
+    count = pg.locator("input[aria-label='regions.box.repeat.count']")
+    count.fill("3")
+    count.press("Enter")
+    eventually(lambda: toml(pg), lambda t: "repeat.count = 3" in t)
+
+
 def test_an_empty_list_offers_add_and_no_switch(page: Any) -> None:
     pg = page
     select(pg, "Probes")
