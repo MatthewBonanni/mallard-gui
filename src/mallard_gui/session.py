@@ -1406,7 +1406,7 @@ class Session:
         known = set(species)
         s = choices.total(fractions)
         key = f"{path}.{basis}"
-        row = self._row(key, fractions or None, bool(given))
+        row = self._row(key, fractions if given else None, bool(given))
         row.label, row.widget, row.value, row.placeholder = "composition", "composition", "", ""
         row.comp = {
             "table": path,
