@@ -735,7 +735,7 @@ def test_every_expression_key_shows_f_x_in_its_field_with_its_variables(expressi
     select(pg, "Initial state")
     for key in ("initialize.rho", "initialize.p", "initialize.u"):
         row = pg.locator(".prow", has=pg.locator(f"[aria-label^='{key}']")).first
-        badge = row.locator("button.fxb")
+        badge = row.locator("button.fxb").first
         assert badge.inner_text() == "f(x)", key
         assert badge.get_attribute("title") == "Takes an expression of x, y, z. Click for the expressions guide."
     assert pg.locator(".prow", has=pg.locator("[aria-label='initialize.type']")).locator(".fxb").count() == 0
@@ -768,3 +768,70 @@ def test_an_expression_is_checked_by_mallard_as_it_is_typed(expressions_page: An
     rho.fill("1 + x")
     eventually(lambda: row.locator(".perr").count(), lambda n: n == 0)
     rho.press("Escape")
+
+
+LONG_DOUBLE = "-1.2345678901234567e-05"
+BADGE_GEOMETRY = """() => [...document.querySelectorAll('.panel.right .fxb')].filter(b => b.offsetParent).map(b => {
+  const comp = b.closest('.vcomp');
+  const field = comp || b.parentElement.querySelector(':scope > input');
+  const text = comp ? comp.querySelector('.vlab') : field;
+  const f = field.getBoundingClientRect(), r = b.getBoundingClientRect(), s = getComputedStyle(text);
+  const start = text.getBoundingClientRect().x + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+  return {field: text.getAttribute('aria-label') || comp.querySelector('input').getAttribute('aria-label'),
+    left: r.x - f.x, top: r.y - f.y, bottom: f.bottom - r.bottom, gap: start - r.right, w: r.width, h: r.height};
+})"""
+
+
+@pytest.fixture(scope="module")
+def si_badges(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("badges"), runs=False)
+    path = project / "input.toml"
+    path.write_text(path.read_text().replace('units = "nondimensional"\n', ""))
+    with serve(project, env) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg
+        browser.close()
+
+
+@pytest.mark.parametrize("width", [480, 340, 760])  # the properties pane's default, narrowest and widest
+def test_f_x_sits_in_its_field_at_one_inset_and_one_gap_in_every_kind_of_field(si_badges: Any, width: int) -> None:
+    """Text (a [[boundaries]] entry's `where`), number-with-unit (T, p, rho) and vector (u) fields alike."""
+    pg = si_badges
+    pg.evaluate(f"document.querySelector('.body').style.setProperty('--case-right', '{width}px')")
+    seen = []
+    for page in ("Initial state", "farfield"):
+        select(pg, page)
+        badges = eventually(lambda: pg.evaluate(BADGE_GEOMETRY), lambda b: len(b) >= 5)
+        for b in badges:
+            assert abs(b["top"] - b["bottom"]) <= 1 and abs(b["left"] - b["top"]) <= 1, b
+        seen += badges
+    assert {"initialize.T", "initialize.rho", "initialize.u u", 'boundaries[name = "farfield"].where'} <= {
+        b["field"] for b in seen
+    }
+    for prop in ("gap", "w", "h", "left"):
+        values = [b[prop] for b in seen]
+        assert max(values) - min(values) <= 1, (prop, seen)
+
+
+def test_a_vector_stacks_full_width_components_and_no_field_clips_a_double(si_badges: Any) -> None:
+    pg = si_badges
+    pg.evaluate("document.querySelector('.body').style.removeProperty('--case-right')")
+    select(pg, "Initial state")
+    comps = pg.locator(".prow", has=pg.locator("input[aria-label='initialize.u u']")).locator(".vcomp")
+    boxes = [comps.nth(i).bounding_box() for i in range(comps.count())]
+    assert len(boxes) == 2
+    (a, b) = boxes
+    assert a["x"] == b["x"] and a["width"] == b["width"] and b["y"] >= a["y"] + a["height"]
+    rho = pg.locator("input[aria-label='initialize.rho']").bounding_box()
+    assert rho and a["width"] >= 0.8 * rho["width"]  # the value column's width, not a share of it
+    for key in ("initialize.T", "initialize.rho", "initialize.u u", "initialize.u v"):
+        box = pg.locator(f"input[aria-label='{key}']")
+        box.fill(LONG_DOUBLE)
+        box.press("Enter")
+        eventually(lambda: toml(pg), lambda t: "e-05" in t)
+        box = pg.locator(f"input[aria-label='{key}']")
+        sizes = eventually(
+            lambda: box.evaluate("e => [e.value, e.scrollWidth, e.clientWidth]"),  # noqa: B023
+            lambda v: "e-05" in v[0],
+        )
+        assert sizes[1] <= sizes[2], (key, sizes)
