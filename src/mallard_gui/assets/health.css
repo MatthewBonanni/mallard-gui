@@ -10,16 +10,30 @@
   border-radius: var(--m-radius); font-size: 11px; height: 20px; max-width: 260px; min-width: 0; }
 .health-title { font-weight: 600; }
 .health-count { font-size: 11px; }
-.health-list { max-height: 96px; overflow: auto; border-top: 1px solid var(--m-border); }
-.alert { display: grid; grid-template-columns: 16px 170px 1fr auto auto 22px; gap: 8px; align-items: center; height: var(--m-row);
-  padding: 0 var(--m-space-5); border-bottom: 1px solid var(--m-divider); font-size: 12px; white-space: nowrap; }
+.health-list { max-height: 152px; overflow: auto; border-top: 1px solid var(--m-border); }
+.alert { display: grid; grid-template-columns: 16px minmax(0, 170px) minmax(0, 1fr) auto auto auto auto 22px; column-gap: 8px;
+  align-items: center; min-height: var(--m-row); padding: 0 var(--m-space-5); border-bottom: 1px solid var(--m-divider); font-size: 12px;
+  white-space: nowrap; }
+.alert.two { grid-template-rows: 22px 20px; padding: 3px var(--m-space-5) 4px; }
+.alert-icon { grid-column: 1; grid-row: 1; }
+.alert-title { grid-column: 2; grid-row: 1; }
+.alert.two .alert-title { grid-column: 2 / 4; }
+.alert-count { grid-column: 4; grid-row: 1; }
+.alert-where { grid-column: 5; grid-row: 1; }
+.alert-source { grid-column: 6; grid-row: 1; }
+.alert-docs { grid-column: 7; grid-row: 1; }
+.alert .copy-btn { grid-column: 8; grid-row: 1; }
 .alert.critical { background: color-mix(in srgb, var(--m-danger) 9%, transparent); }
 .alert.critical .alert-icon, .alert.critical .alert-title { color: var(--m-danger); }
 .alert.warning .alert-icon, .alert.warning .alert-title { color: var(--m-warning); }
 .alert.info .alert-icon { color: var(--m-text-muted); }
 .alert-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.alert-text { overflow: hidden; text-overflow: ellipsis; color: var(--m-text); }
-.alert-source, .alert-where { font-size: 11px; color: var(--m-text-muted); }
+.alert-detail { grid-row: 1; grid-column: 3; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.alert.two .alert-detail { grid-row: 2; grid-column: 2 / -1; }
+.alert-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--m-text); }
+.alert-source, .alert-where, .alert-values, .alert-count { font-size: 11px; color: var(--m-text-muted); }
+.alert-values { flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; color: var(--m-text); }
+.alert-docs { display: inline-flex; align-items: center; gap: 2px; padding: 0; font-size: 11px; }
 
 .toasts { position: fixed; right: 14px; bottom: 76px; z-index: 50; display: flex; flex-direction: column; gap: 8px;
   width: 360px; pointer-events: none; }
