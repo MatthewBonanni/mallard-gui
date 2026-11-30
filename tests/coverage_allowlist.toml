@@ -59,7 +59,7 @@
 # tool = "module:attribute" of the GUI that does what it does
 "mesh/plot_mesh_quality.py" = "mallard_gui.ui.analysis_panel:AnalysisPanel._show_quality"
 "post/animate.py" = "mallard_gui.ui.export_panel:ExportPanel.animate"
-"post/plot_vtu.py" = "mallard_gui.ui.results_page:ResultsPage.save_image"
+"post/plot_vtu.py" = "mallard_gui.ui.image_export:ImageExport.save"
 
 [cli.excused]
 "mesh/make_annulus_mesh.py" = "makes a Gmsh mesh: the GUI opens meshes, it makes none"
