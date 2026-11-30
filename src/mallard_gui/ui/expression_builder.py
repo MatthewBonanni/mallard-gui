@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -18,7 +19,7 @@ from ..export import PlotSpec
 from ..figstyle import THEMES, save_figure
 from ..input_doc import display_value
 from ..mallard import Mallard, MallardError, Superseded
-from ..plots import Curve, fmt
+from ..plots import Curve, axis_label, fmt
 from ..session import catalog_path
 from ..units import dimension_of, si_unit
 from .dropdown import dropdown
@@ -29,8 +30,9 @@ if TYPE_CHECKING:
 
 DEBOUNCE = 0.3  # s of no typing before the preview is evaluated
 GROUP = "expression-preview"
-UNITS = {"x": "m", "y": "m", "z": "m", "t": "s"}
 CLOSED: dict[str, Any] = {"open": False}
+ARGS = ("x", "y", "z")
+SIGNATURE = re.compile(r"^\s*(\w+)\(([^)]*)\)\s*:")  # a description that opens with its own signature
 
 
 class ExpressionBuilder:
@@ -287,8 +289,11 @@ class ExpressionBuilder:
         reply = mallard.eval_expression(path, text, xp.plot_grid(preview, self._ranges))
         if reply.get("error"):
             return {"error": str(reply["error"].get("message") or reply["error"])}
-        label = f"{xb['leaf']} ({xb['unit']})" if xb["unit"] else xb["leaf"]
-        units = {} if self.session.nondimensional else UNITS
+        # Mallard gives a key's dimension but not its variables' units: those axes say "nd" only in a
+        # nondimensional case and carry no unit otherwise.
+        nd = self.session.nondimensional
+        units = dict.fromkeys(xb["variables"], "nd") if nd else {}
+        label = axis_label(xb["leaf"], "nd" if nd else xb["unit"])
         self._plot = xp.plot_of(reply, preview, units, label, self._title(xb, preview))
         return {
             "error": "",
@@ -531,9 +536,17 @@ KINDS = {
 
 
 def _function(f: dict[str, Any]) -> dict[str, str]:
+    """A function as the list shows it: its arguments as its description names them (`atan2(y, x): ...`), else
+    x, y, z in order, with `…` where it takes any number."""
+    name, description = str(f["name"]), str(f.get("description", ""))
     lo, hi = int(f.get("min_args") or 0), f.get("max_args")
-    args = ", ".join(f"a{i + 1}" for i in range(lo)) + (", …" if hi is None else "")
-    return {"name": str(f["name"]), "signature": f"{f['name']}({args})", "description": str(f.get("description", ""))}
+    own = SIGNATURE.match(description)
+    if own and own[1] == name:
+        args = own[2].strip()
+    else:
+        n = max(lo, 2) if hi is None else lo
+        args = ", ".join(ARGS[i] if i < len(ARGS) else f"x{i + 1}" for i in range(n)) + (", …" if hi is None else "")
+    return {"name": name, "signature": f"{name}({args})", "description": description}
 
 
 def _constant(c: dict[str, Any]) -> dict[str, str]:

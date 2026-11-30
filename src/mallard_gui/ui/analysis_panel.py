@@ -534,7 +534,7 @@ def _colorbar(name: str, unit: str, colormap: str, lo: float, hi: float) -> dict
     span = (hi - lo) or 1.0
     return {
         "css": css_gradient(colormap),
-        "label": axis_label(name, unit),
+        "label": axis_label(name, unit or "nd"),
         "ticks": [{"pos": round(100 * (t - lo) / span, 2), "text": number(t)} for t in ticks],
     }
 
@@ -571,7 +571,7 @@ def _histogram_row(h: Histogram) -> dict[str, Any]:
                 "title": f"{n} cells in [{number(lo)}, {number(hi)}]",
             }
         )
-    unit = "" if h.units == "dimensionless" else h.units
+    unit = "nd" if h.units == "dimensionless" else h.units
     return {
         "metric": h.metric,
         "label": axis_label(h.name, unit),

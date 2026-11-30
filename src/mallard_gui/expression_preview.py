@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .plots import axis_label, fmt
+from .plots import axis_label, fmt, mpl_label, mpl_title
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -170,12 +170,12 @@ def draw(plot: Plot, P: Palette, fig: Figure) -> None:
         else:
             mesh = ax.pcolormesh(X, Y, z, cmap=cmap, shading="auto", rasterized=True)
             bar = fig.colorbar(mesh, ax=ax)
-        bar.set_label(plot.value_label)
+        bar.set_label(mpl_label(plot.value_label))
         bar.outline.set_edgecolor(P["muted"])
-    ax.set_xlabel(plot.xlabel)
-    ax.set_ylabel(plot.ylabel)
+    ax.set_xlabel(mpl_label(plot.xlabel))
+    ax.set_ylabel(mpl_label(plot.ylabel))
     if plot.title:
-        ax.set_title(plot.title)
+        ax.set_title(mpl_title(plot.title))
 
 
 def svg(plot: Plot, P: Palette, size: tuple[int, int] = (520, 380)) -> str:

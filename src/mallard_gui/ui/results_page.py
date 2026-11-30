@@ -517,7 +517,7 @@ class ResultsPage:
         ticks = [t for t in nice_ticks(lo, hi, 5) if lo <= t <= hi]
         return {
             "css": css_gradient(info["colormap"]),
-            "label": axis_label(name, meta.get("units", "")),
+            "label": axis_label(name, meta.get("units") or "nd"),
             "ticks": [{"pos": round(100 * (t - lo) / (hi - lo), 2), "text": number(t)} for t in ticks],
         }
 
@@ -1197,7 +1197,9 @@ class ResultsPage:
                 return
             units = next((f.get("units", "") for f in info.get("fields", []) if f["name"] == field), "")
             per_hz = "" if self._nondimensional else "Hz⁻¹"
-            ylabel = axis_label(f"PSD of {field}", f"({units})² {per_hz}".strip() if units else per_hz)
+            ylabel = axis_label(
+                f"PSD of {field}", (f"({units})² {per_hz}".strip() if units else per_hz) or self._unit("")
+            )
             s.v_probe_plot = line_plot(
                 [Curve(field, sp.f, sp.psd)],
                 axis_label("f", self._unit("Hz")),
@@ -1412,7 +1414,7 @@ class ResultsPage:
         name = info.get("field", "")
         if meta.get("components", 1) > 1 and info.get("component") != "magnitude":
             name += f"_{str(info.get('component', '')).upper()}"
-        return axis_label(name, meta.get("units", ""))
+        return axis_label(name, meta.get("units") or "nd")
 
     def _run_nondimensional(self, where: str, run_dir: str) -> bool:
         """Whether the run's own input is nondimensional: its probe files' units line says s and m whatever the
@@ -1427,7 +1429,7 @@ class ResultsPage:
         return (data.get("physics") or {}).get("units") == "nondimensional"
 
     def _unit(self, unit: str) -> str:
-        return "" if self._nondimensional else unit
+        return "nd" if self._nondimensional else unit
 
     def _t_label(self) -> str:
         return axis_label("t", self._unit("s"))

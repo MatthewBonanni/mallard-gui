@@ -58,8 +58,10 @@ and layout kept.
   evaluator. The preview follows the variables the expression uses: a number, a line, a color map, then a color map
   over two of them (spatial ones first; choose others) with a slider for each of the rest. x, y and z range over the
   mesh, t over [0, t_stop], the rest over [0, 1]; every range is editable. An error shows under the expression and
-  keeps the last plot. The camera button exports the plot (SVG or PNG); Apply writes the expression to the field,
-  one component at a time for a vector.
+  keeps the last plot. Axes carry the key's unit (`nd` on every axis in a nondimensional case); names are set in
+  monospace and units with true superscripts, in the GUI's plots and their exports alike. The camera button
+  exports the plot (SVG or PNG); Apply writes the expression to the field, one component at a time for a vector
+  (a component's own `f(x)` opens the builder on it).
 - **Presets**: a section with a `preset` key shows the preset in effect, the keys it fills, and what switching
   would change, as `mallard input resolve` reports them.
 - **Boundaries**: zones without a condition show "no condition"; choose one in Properties.

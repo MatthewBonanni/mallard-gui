@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .csvseries import CsvSeries
-from .plots import Curve
+from .plots import Curve, mpl_label
 from .viewer.colormaps import canonical, points
 
 if TYPE_CHECKING:
@@ -112,8 +112,8 @@ def plot_image(spec: PlotSpec, path: Path, pixels: tuple[int, int], scale: float
                 ax.plot(c.x, c.y, "o", ms=4, mfc="none", color=P["fg"], label=c.label)
             else:
                 ax.plot(c.x, c.y, color=P[CYCLE[i % len(CYCLE)]], label=c.label)
-        ax.set_xlabel(spec.xlabel)
-        ax.set_ylabel(spec.ylabel)
+        ax.set_xlabel(mpl_label(spec.xlabel))
+        ax.set_ylabel(mpl_label(spec.ylabel))
         ax.grid(True, color=P["faint"], linewidth=0.8)
         ax.set_axisbelow(True)
         if spec.title:

@@ -333,6 +333,8 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 .m-plot .m-mark { stroke: var(--m-accent); stroke-width: 1; }
 .m-plot .m-tick { fill: var(--m-text-muted); font-family: var(--m-font-sans); font-size: 9.5px; font-variant-numeric: tabular-nums; }
 .m-plot .m-axis { fill: var(--m-text-muted); font-family: var(--m-font-sans); font-size: 10px; }
+.m-plot .m-lit { font-family: var(--m-font-mono); }
+.m-plot .m-sup { font-size: 70%; }
 .m-plot .m-legend { fill: var(--m-text); font-family: var(--m-font-sans); font-size: 10px; }
 .m-plot .m-plot-empty { fill: var(--m-text-muted); font-size: 11px; }
 .events-row { display: grid; grid-template-columns: 70px 90px 1fr; height: var(--m-row); align-items: center; gap: var(--m-space-4);
@@ -1319,7 +1321,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .xb-axis { min-width: 72px; }
 .xb-slider input[type=range] { flex: 1; min-width: 0; max-width: 360px; accent-color: var(--m-accent); }
 .xb-sval { min-width: 64px; font-size: var(--m-small); }
-.xb-range input { width: 96px; height: calc(var(--m-control) - 4px); padding: 0 6px; border: 1px solid var(--m-field-border);
+.xb-range input { width: 168px; min-width: 0; flex: 0 1 168px; height: calc(var(--m-control) - 4px); padding: 0 6px; border: 1px solid var(--m-field-border);
   border-radius: var(--m-radius); background: var(--m-field); color: var(--m-text); font-size: var(--m-small); outline: none; }
 .xb-range input:focus { border-color: var(--m-accent); }
 .xb-note { font-size: var(--m-small); }

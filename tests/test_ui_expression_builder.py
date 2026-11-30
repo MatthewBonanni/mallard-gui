@@ -47,6 +47,29 @@ def open_builder(pg: Any, node: str, path: str) -> Any:
     return dialog
 
 
+TEXTS = """svg => [...svg.querySelectorAll('text')].map(e => {
+  const spans = [...e.querySelectorAll('tspan')];
+  return (spans.length ? spans.map(s => s.textContent).join('') : e.textContent).replaceAll('\u00a0', ' ').trim();
+})"""
+AXIS_LABELS = """svg => Object.fromEntries(['x', 'y'].map(a => {
+  const e = svg.querySelector(`[id="matplotlib.axis_${a === 'x' ? 1 : 2}"] > g:last-of-type text`);
+  if (!e) return [a, ''];
+  const spans = [...e.querySelectorAll('tspan')];
+  const text = spans.length ? spans.map(s => s.textContent).join('') : e.textContent;
+  return [a, text.replaceAll('\u00a0', ' ').trim()];
+}))"""
+
+
+def axis_labels(plot: Any) -> dict[str, str]:
+    """The preview's axis labels as text: matplotlib draws the last text of each axis group as its label."""
+    return dict(plot.evaluate(AXIS_LABELS))
+
+
+def texts(plot: Any) -> str:
+    """Every text of the preview, each as it reads (mathtext draws a label as one tspan per glyph)."""
+    return "\n".join(plot.evaluate(TEXTS))
+
+
 def typed(dialog: Any, text: str, kind: str) -> None:
     dialog.locator("textarea").fill(text)
     eventually(lambda: dialog.locator(".xb-kind").inner_text(), lambda k: k == kind)
@@ -68,7 +91,8 @@ def test_the_preview_follows_the_variables_the_expression_uses(page: Any) -> Non
 
     typed(dialog, "1 + 0.1 * x", "A line over its variable")
     plot = dialog.locator(".xb-plot svg")
-    assert "x (nd)" in plot.text_content()  # a nondimensional case: labeled axes without SI units
+    labels = axis_labels(plot)
+    assert labels["x"] == "x (nd)" and labels["y"] == "rho (nd)"  # a nondimensional case: "nd" on every axis
     assert dialog.locator(".xb-slider").count() == 0
     x_range = [dialog.locator(f"input[aria-label='x {end}']").input_value() for end in ("from", "to")]
     lo, hi = (float(v) for v in x_range)
@@ -97,16 +121,16 @@ def test_time_is_a_slider_over_zero_to_t_stop_and_axes_can_be_swapped(page: Any)
     assert slider.locator(".xb-label").all_inner_texts() == ["t", "u"]  # spatial axes, the rest on sliders
     assert dialog.locator(".xb-axes .dd").count() == 2
     assert [dialog.locator(f"input[aria-label='t {end}']").input_value() for end in ("from", "to")] == ["0", "160"]
-    title = dialog.locator(".xb-plot svg").text_content()
+    title = texts(dialog.locator(".xb-plot svg"))
     assert "at t = 0, u = 0.5" in title
     dialog.locator("input[aria-label='t slider']").fill("80")
-    eventually(lambda: dialog.locator(".xb-plot svg").text_content(), lambda t: "at t = 80, u = 0.5" in t)
+    eventually(lambda: texts(dialog.locator(".xb-plot svg")), lambda t: "at t = 80, u = 0.5" in t)
     shot(pg, "3-map-slider")
 
     dialog.locator(".dd[aria-label='vertical axis']").click()
     pg.locator(".dd-pop .dd-item", has_text=re.compile(r"^t$")).click()
     eventually(lambda: slider.locator(".xb-label").all_inner_texts(), lambda v: v == ["y", "u"])
-    eventually(lambda: dialog.locator(".xb-plot svg").text_content(), lambda t: "t (nd)" in t)
+    eventually(lambda: axis_labels(dialog.locator(".xb-plot svg"))["y"], lambda t: t == "t (nd)")
     dialog.locator("button", has_text="Cancel").click()
 
 
@@ -131,8 +155,8 @@ def test_pickers_insert_at_the_cursor_and_apply_writes_back(page: Any) -> None:
     text.press("End")
     dialog.locator(".xb-q").fill("sine")
     items = dialog.locator(".xb-item")
-    assert "sin(a1)" in items.locator(".xb-name").all_inner_texts()
-    items.filter(has_text=re.compile(r"^sin\(a1\)")).first.click()
+    assert "sin(x)" in items.locator(".xb-name").all_inner_texts()
+    items.filter(has_text=re.compile(r"^sin\(x\)")).first.click()
     dialog.locator(".xb-chips .chip", has_text="x").click()
     text.press("End")
     text.type(")")
@@ -175,4 +199,49 @@ def test_the_preview_exports_through_the_shared_image_dialog(page: Any) -> None:
     shot(pg, "5-export")
     export.locator("button", has_text="Cancel").click()
     eventually(lambda: pg.locator(".image-export .modal").count(), lambda n: n == 0)
+    dialog.locator("button", has_text="Cancel").click()
+
+
+def test_functions_name_their_arguments_as_their_descriptions_do(page: Any) -> None:
+    pg = page
+    dialog = open_builder(pg, "Initial state", "initialize.rho")
+    names = dialog.locator(".xb-item .xb-name").all_inner_texts()
+    assert {"abs(x)", "atan2(y, x)", "pow(x, y)", "min(x, y, …)"} <= set(names)
+    shot(pg, "6-functions")
+    dialog.locator("button", has_text="Cancel").click()
+
+
+LABEL_GLYPHS = """svg => [...svg.querySelectorAll('[id="matplotlib.axis_2"] > g:last-of-type tspan')].map(t => ({
+  text: t.textContent.replaceAll('\u00a0', ' '), y: parseFloat(t.getAttribute('y')),
+  size: parseFloat(t.style.fontSize), family: t.style.fontFamily}))"""
+
+
+@pytest.fixture(scope="module")
+def si_page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("builder-si"), runs=False)
+    path = project / "input.toml"
+    path.write_text(path.read_text().replace('units = "nondimensional"\n', ""))
+    with serve(project, env) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg
+        browser.close()
+
+
+def test_a_dimensional_case_labels_the_key_in_its_unit_with_a_true_superscript(si_page: Any) -> None:
+    pg = si_page
+    dialog = open_builder(pg, "Initial state", "initialize.rho")
+    typed(dialog, "1 + 0.1 * x", "A line over its variable")
+    plot = dialog.locator(".xb-plot svg")
+    assert axis_labels(plot)["x"] == "x"  # Mallard gives no unit for the variables (nor "nd": the case has units)
+    glyphs = plot.evaluate(LABEL_GLYPHS)
+    assert "".join(g["text"] for g in glyphs) == "rho (kg/m)3"
+    base, sup = glyphs[0], glyphs[-1]
+    assert sup["text"] == "3" and sup["size"] < base["size"] and sup["y"] < base["y"]  # raised and smaller
+    literal = {g["family"] for g in glyphs[:3]}
+    assert len(literal) == 1 and literal != {glyphs[4]["family"]}  # "rho" in the mono font, the unit not
+    assert "Menlo" in next(iter(literal)) or "Mono" in next(iter(literal))
+    for theme in ("light", "dark"):
+        pg.evaluate(f"window.trame.state.set('theme', '{theme}')")
+        eventually(lambda: plot.inner_html(), lambda h, t=theme: ("#ece4e7" in h) == (t == "dark"))  # redrawn
+        shot(pg, f"7-dimensional-{theme}")
     dialog.locator("button", has_text="Cancel").click()
