@@ -946,7 +946,8 @@ class App:
         try:
             rows = await asyncio.to_thread(self.session.restarts, name)
         except (KeyError, OSError) as e:
-            self.state.restart_pick = {"run": name, "rows": [], "error": str(e)}
+            with self.state:
+                self.state.restart_pick = {"run": name, "rows": [], "error": str(e)}
             return
         path = path or (rows[0]["path"] if rows else str(self.session.project.run(name).last_restart.get("path", "")))
         shown = [
