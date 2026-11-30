@@ -1175,20 +1175,17 @@ class Inspector:
             v_if="key_help && key_help.path",
             aria_live="polite",
         ):
-            with html.Div(classes="kh-head"):
+            toggle = (
+                f"pane_layout = {collapsed} ? Object.fromEntries(Object.entries(pane_layout)"
+                ".filter(([k]) => k !== 'key-help-collapsed')) : {...pane_layout, 'key-help-collapsed': true}"
+            )
+            with disclosure(
+                f"!{collapsed}",
+                toggle,
+                classes="kh-head",
+                aria_label=(f"({collapsed} ? 'Show the help on ' : 'Hide the help on ') + key_help.path",),
+            ):
                 html.Div("{{ key_help.path }}", classes="kh-path mono")
-                html.Button(
-                    v_html=f"icons[{collapsed} ? 'up' : 'down']",
-                    classes="icon-btn kh-toggle",
-                    title=(f"{collapsed} ? 'Show the help' : 'Hide the help'",),
-                    aria_label=(f"{collapsed} ? 'Show the help' : 'Hide the help'",),
-                    __properties=[("aria_expanded", "aria-expanded")],
-                    aria_expanded=(f"String(!{collapsed})",),
-                    click=(
-                        f"pane_layout = {collapsed} ? Object.fromEntries(Object.entries(pane_layout)"
-                        ".filter(([k]) => k !== 'key-help-collapsed')) : {...pane_layout, 'key-help-collapsed': true}"
-                    ),
-                )
             with html.Div(classes="kh-body", v_if=f"!{collapsed}"):
                 self._key_help_body()
 
