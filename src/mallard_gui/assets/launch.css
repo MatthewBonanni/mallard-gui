@@ -65,7 +65,7 @@
 .su-chart { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--m-border); background: var(--m-bg); }
 .su-chart:last-child { border-right: none; }
 .su-chart-t { padding: 6px var(--m-space-5) 0; font-size: var(--m-body); font-weight: 600; color: var(--m-text); }
-.su-chart .m-chart { height: 170px; flex: none; }
+.su-chart .m-chart { height: 170px; flex: none; margin-top: auto; }
 .su-chart-s { padding: 0 var(--m-space-5); font-size: var(--m-small); line-height: 15px; }
 .su-chart.secondary .su-chart-t { font-weight: 400; color: var(--m-text-muted); }
 .su-chart .m-chart .tb, .su-chart .m-chart-bar { display: none; }
