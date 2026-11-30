@@ -42,6 +42,7 @@ from .mallard import (
     Mallard,
     MallardError,
     Species,
+    Superseded,
     bare_literal,
     read_catalog,
     site_url,
@@ -484,7 +485,14 @@ class Session:
         else:
             report = self.mallard.check(self.checked_path, self.view_dir, self.launch.args())
         self.report = report
-        self.gas_models = self.mallard.gas_models(self.checked_path)
+        try:
+            self.gas_models = self.mallard.gas_models(self.checked_path)
+        except Superseded:
+            raise
+        except MallardError as e:
+            self.gas_models = None
+            note = f"{e}, so Physics shows the gas keys in place of the gas model choice"
+            self.report.diagnostics.append(Diagnostic("warning", "", note, source="gui"))
         self.report.diagnostics = self._named_as_input(self.report.diagnostics)
         read, shown = self.checked_path.name, self.input_path.name
         for d in self.report.data.get("diagnostics") or []:

@@ -869,7 +869,6 @@ class SetupTools:
                     classes="btn primary su-launch-btn",
                     click=self.start,
                     disabled=("!!run_blocked || !!su_launch.busy",),
-                    aria_label="Launch",
                 ):
                     html.Span(v_html="icons.play")
                     html.Span(
@@ -882,7 +881,7 @@ class SetupTools:
                 html.Span("ESTIMATE")
                 html.Span("only affects the cost estimate", classes="note")
             with html.Div(classes="su-form"):
-                with html.Div(classes="prow"):
+                with html.Div(classes="prow stack"):
                     html.Div("size for", classes="plabel", title="mallard check --memory")
                     with (
                         html.Div(classes="pval"),

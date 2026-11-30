@@ -256,7 +256,7 @@ class Driver:
             "fields": self._fields(),
             "blocks": [],
             "cells": int(data.GetNumberOfCells()) if data is not None else 0,
-            "triangles": 0,
+            "cell_kinds": {},
             "levels": {},
             "cached_bytes": 0,
             "budget": {},

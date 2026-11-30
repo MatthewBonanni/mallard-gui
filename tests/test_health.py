@@ -176,3 +176,128 @@ def test_a_fresh_run_state_starts_over() -> None:
     st.add(START)
     mon.update(st, 0.0)
     assert mon.alerts == []
+
+
+# A Mallard that judges its own course: its resolved input has `[output] heartbeat_interval`.
+JUDGED: dict[str, Any] = {
+    **START,
+    "provenance": {
+        "run": {"start_time": "2026-11-30T12:00:00Z"},
+        "input": {"resolved": "[run]\nt_wall_stop = 100.0\n\n[output]\nheartbeat_interval = 60.0\n"},
+    },
+}
+T0 = 1_796_040_000.0  # 2026-11-30T12:00:00Z
+CFL_SPIKE_RECORD = {  # as Mallard's docs give it (docs/guide/output.md, run health events)
+    "type": "warning",
+    "code": "W-HEALTH-CFL-SPIKE",
+    "message": "CFL 2.31 at step 1,204 is 2.62 times its median 0.88 over the last 20 progress rows",
+    "docs": "docs/guide/output.md#w-health-cfl-spike",
+    "step": 1204,
+    "t": 0.0182,
+    "values": {"cfl": 2.31, "median": 0.88, "dt": 2e-05, "dt_cfl1": 8.66e-06},
+}
+
+
+def test_a_health_warning_is_where_and_what_mallard_judged_not_the_latest_row() -> None:
+    """The warning's own step, time and values: read in one pass with later rows, it is not placed at the last."""
+    mon, _, _ = feed([JUDGED, progress(1200), CFL_SPIKE_RECORD, progress(1300)])
+    (a,) = mon.alerts
+    assert (a.code, a.step, a.t) == ("W-HEALTH-CFL-SPIKE", 1204, 0.0182)
+    assert a.docs == "docs/guide/output.md#w-health-cfl-spike"
+    assert a.values == CFL_SPIKE_RECORD["values"]
+
+
+def test_a_repeated_health_warning_is_announced_again_and_counted() -> None:
+    again = {**CFL_SPIKE_RECORD, "step": 2400, "t": 0.04}
+    mon, _, keys = feed([JUDGED, CFL_SPIKE_RECORD, progress(2000), again])
+    assert keys == ["mallard:W-HEALTH-CFL-SPIKE"] * 2
+    (a,) = mon.alerts
+    assert (a.count, a.step) == (2, 2400)
+
+
+def test_where_mallard_judges_the_gui_checks_of_the_numbers_are_off() -> None:
+    records = [JUDGED, *(progress(i) for i in range(1, 11)), progress(11, cfl=1.5, dt=1e-5, wall=95.0)]
+    records.append(progress(12, monitors={"min_rho": None}))
+    mon = HealthMonitor()
+    st = RunState()
+    for i, r in enumerate(records):
+        st.add(r)
+        mon.update(st, now=float(i), epoch=T0 + float(i))
+    assert mon.alerts == []
+
+
+def test_a_health_event_is_information_with_its_values() -> None:
+    converged = {
+        "type": "event",
+        "step": 52000,
+        "t": 0.418,
+        "kind": "converged",
+        "text": "every residual is below steady_residual = 1e-08 (largest: energy, 9.7e-09)",
+        "values": {"rho": 4.1e-09, "momentum": 6.3e-09, "energy": 9.7e-09, "steady_residual": 1e-08},
+    }
+    mon, _, keys = feed([JUDGED, converged])
+    assert keys == ["mallard:event:converged"]
+    assert (mon.alerts[0].severity, mon.alerts[0].values["steady_residual"]) == (INFO, 1e-08)
+
+
+def heartbeat(step: int, wall: float) -> dict[str, Any]:
+    return {"type": "heartbeat", "step": step, "t": 0.01 * step, "wall": wall, "steps": 10}
+
+
+def test_a_run_followed_live_is_stalled_when_its_heartbeats_stop_and_steps_again_when_one_comes() -> None:
+    mon = HealthMonitor()
+    st = RunState()
+    for r in (JUDGED, progress(1, wall=1.0), heartbeat(100, 60.0)):
+        st.add(r)
+    assert mon.update(st, 0.0, epoch=T0 + 60.0) == []
+    assert mon.update(st, 0.0, epoch=T0 + 60.0 + 179.0) == []  # under three intervals
+    (a,) = mon.update(st, 0.0, epoch=T0 + 60.0 + 181.0)
+    assert (a.kind, a.severity, a.step) == ("stalled", WARNING, 100) and mon.stalled
+    st.add(heartbeat(200, 245.0))
+    assert mon.update(st, 0.0, epoch=T0 + 250.0) == [] and not mon.stalled
+
+
+def test_a_lagging_copy_of_a_live_run_log_is_judged_by_when_it_arrived() -> None:
+    mon = HealthMonitor()
+    st = RunState()
+    for r in (JUDGED, heartbeat(100, 60.0)):
+        st.add(r)
+    mon.update(st, 0.0, epoch=T0 + 1000.0)  # read 940 s after Mallard wrote it
+    assert not mon.stalled
+    mon.update(st, 0.0, epoch=T0 + 1181.0)
+    assert mon.stalled
+
+
+def test_a_run_not_followed_is_stalled_by_the_times_of_its_records_and_never_once_ended() -> None:
+    records = [JUDGED, heartbeat(100, 60.0)]
+    mon = HealthMonitor()
+    st = RunState()
+    for r in records:
+        st.add(r)
+    mon.update(st, 0.0, running=False, epoch=T0 + 3600.0)
+    assert mon.stalled and "59 min" in mon.alerts[0].text
+    st.add({"type": "end", "outcome": "signal", "step": 100})
+    mon.update(st, 0.0, running=False, epoch=T0 + 3600.0)
+    assert not mon.stalled
+
+
+def test_a_step_longer_than_the_interval_is_slow_not_stalled() -> None:
+    mon = HealthMonitor()
+    st = RunState()
+    for r in (JUDGED, progress(1, wall=600.0, wall_per_step=600.0), heartbeat(1, 600.0)):
+        st.add(r)
+    mon.update(st, 0.0, running=False, epoch=T0 + 600.0 + 1700.0)
+    assert not mon.stalled
+
+
+def test_a_recorded_run_of_a_mallard_that_judges_has_its_warnings_and_no_gui_checks() -> None:
+    """Recorded from Mallard's main: a fixed dt above SSPRK3's limit, a steady residual that stalls, a Slurm job
+    ending first. The GUI's own CFL check would also flag every row; Mallard's one warning stands for it."""
+    records = [json.loads(line) for line in (FIXTURES / "health_run.jsonl").read_text().splitlines()]
+    mon, _, keys = feed(records)
+    warnings = {r["code"]: r for r in records if r["type"] == "warning"}
+    assert keys[: len(warnings)] == [f"mallard:{code}" for code in warnings]
+    assert not any(a.source == "gui" for a in mon.alerts)
+    for a in mon.alerts:
+        if a.code in warnings:
+            assert (a.step, a.values) == (warnings[a.code]["step"], warnings[a.code]["values"])

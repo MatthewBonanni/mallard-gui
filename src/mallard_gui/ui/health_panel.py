@@ -121,8 +121,10 @@ class HealthPanel:
         if not live:
             mon.update(st, time.monotonic(), running=False)
         s = self.state
+        t_unit = st.unit("run", "t")
         s.h_alerts = [
-            a.to_dict() | {"where": _where(a)} for a in sorted(mon.alerts, key=lambda a: -_RANK.get(a.severity, 0))
+            a.to_dict() | {"where": _where(a, t_unit), "judged": _values(a.values)}
+            for a in sorted(mon.alerts, key=lambda a: -_RANK.get(a.severity, 0))
         ]
         s.h_worst = mon.worst if any(a.severity != INFO for a in mon.alerts) else ""
         s.h_settings = self.settings.get(self._key(name))
@@ -155,6 +157,10 @@ class HealthPanel:
         name = self.state.run_sel
         if name:
             self.state.h_settings = self.settings.set(self._key(name), notify=bool(value))
+
+    def open_docs(self, path: str) -> None:
+        if path:
+            self.app.document._shell("openUrl", [DOCS_BASE + path])
 
     def set_channel(self, detected: str) -> None:
         self.state.h_route, self.state.h_perm = notify.parse(detected)
@@ -240,12 +246,13 @@ class HealthPanel:
                 with html.Div(
                     v_for="a in h_alerts",
                     key="a.key",
-                    classes=("['alert', a.severity]",),
+                    classes=("['alert', a.severity, a.judged ? 'two' : 'one']",),
                     tabindex="0",
                     __properties=COPY_PROPS,
                     data_copy=(
                         "[a.severity + (a.code ? ' ' + a.code : '') + ': ' + a.title, a.text, a.where && 'at: ' + "
-                        f"a.where, a.docs && 'docs: {DOCS_BASE}' + a.docs].filter(Boolean).join('\\n')",
+                        "a.where, a.judged && 'values: ' + a.judged, a.count > 1 && 'warned ' + a.count + ' times', "
+                        f"a.docs && 'docs: {DOCS_BASE}' + a.docs].filter(Boolean).join('\\n')",
                     ),
                 ):
                     html.Span(
@@ -254,17 +261,33 @@ class HealthPanel:
                         classes="alert-icon",
                     )
                     html.Span("{{ a.title }}", classes="alert-title")
-                    html.Span("{{ a.text }}", classes="alert-text", title=("a.text",))
                     html.Span(
-                        "{{ a.source === 'mallard' ? (a.code || 'run log') : 'GUI check' }}",
-                        classes="alert-source mono",
-                        title=(
-                            "a.source === 'mallard' ? 'From the run log (mallard.jsonl)' + "
-                            "(a.docs ? ': ' + a.docs : '') : 'A heuristic of this GUI on the run log numbers'",
-                        ),
+                        "{{ a.count > 1 ? '×' + a.count : '' }}",
+                        classes="alert-count mono",
+                        title=("a.count > 1 ? 'Mallard warned so ' + a.count + ' times; the latest is shown' : ''",),
                     )
                     html.Span("{{ a.where }}", classes="alert-where mono")
+                    html.Span(
+                        "{{ a.source === 'mallard' ? 'Mallard' : 'GUI' }}",
+                        classes="alert-source",
+                        title=(
+                            "a.source === 'mallard' ? 'From the run log (mallard.jsonl)' : "
+                            "'Judged by this GUI from the run log'",
+                        ),
+                    )
+                    with html.Button(
+                        v_if="a.docs",
+                        classes="linkbtn docs alert-docs",
+                        title=("'Open ' + a.docs",),
+                        click=(self.open_docs, "[a.docs]"),
+                    ):
+                        html.Span("docs")
+                        html.Span(v_html="icons.external")
+                    html.Span(v_else=True, classes="alert-docs")
                     copy_button()
+                    with html.Div(classes="alert-detail"):
+                        html.Span("{{ a.text }}", classes="alert-text", title=("a.text",))
+                        html.Span("{{ a.judged }}", classes="alert-values mono", title=("a.judged",))
 
     def layout_toasts(self) -> None:
         with html.Div(classes="toasts", aria_live="polite"):
@@ -293,10 +316,25 @@ class HealthPanel:
                     )
 
 
-def _where(a: Alert) -> str:
+def _where(a: Alert, t_unit: str = "") -> str:
     parts = []
     if a.step is not None:
-        parts.append(f"step {a.step}")
+        parts.append(f"step {a.step:,}")
     if a.t is not None:
-        parts.append(f"t {a.t:.4g}")
+        parts.append(f"t {a.t:.4g}" + (f" {t_unit}" if t_unit else ""))
+    return " · ".join(parts)
+
+
+def _values(values: dict[str, Any]) -> str:
+    """The numbers Mallard judged, as its record names them: `cfl 1.43 · cfl_limit 1.2 · dt 2e-05`."""
+    parts = []
+    for k, v in values.items():
+        if isinstance(v, bool) or v is None:
+            parts.append(f"{k} {'–' if v is None else str(v).lower()}")
+        elif isinstance(v, int):
+            parts.append(f"{k} {v:,}")
+        elif isinstance(v, float):
+            parts.append(f"{k} {v:.3g}")
+        elif isinstance(v, str):
+            parts.append(f"{k} {v}")
     return " · ".join(parts)

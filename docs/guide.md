@@ -141,8 +141,20 @@ Select a run on the Runs page.
 - **Events**: the run log (`mallard.jsonl`). **Log**: `stdout.txt`. **Control**: keys a running local run takes
   (CFL, output intervals, stop time), applied from the next step. **Outputs**: snapshots and restarts.
 
-**Health** lists alerts as they occur: Mallard's own warnings (such as `W-HEALTH-MARGIN`), its divergence report
-and end record, then the GUI's checks:
+**Health** lists alerts as they occur, each with when (step and time), what it judged and, for Mallard's own, a
+link to the docs that explain its code:
+
+- Mallard's run health warnings (`W-HEALTH-CFL-LIMIT`, `W-HEALTH-STALL`, ...), with the values it compared (such as
+  `cfl` and `cfl_limit`); a warning Mallard repeats is counted (×2). Its other warnings, its health events
+  (`converged`, `wall_time`), its divergence report and end record.
+- **Stalled**: a run with no heartbeat (Mallard writes one every `[output] heartbeat_interval` of wall time)
+  for 3 intervals, or 3 steps when a step is longer. Its status shows `stalled` until the next heartbeat. A run
+  log with no end record is judged by when Mallard wrote its last heartbeat, so a run killed or hung while the
+  GUI was closed shows stalled too.
+- **Diverging**: a `max_*` monitor or the conservation-ledger residual grows 100× over 6 rows.
+
+A run log of a Mallard before its health events (no `heartbeat_interval` in the run's resolved input) gets the
+GUI's checks of the numbers instead:
 
 | Alert | Condition |
 |---|---|
@@ -150,7 +162,6 @@ and end record, then the GUI's checks:
 | CFL | above the time integrator's limit, or above 2× its recent median |
 | dt collapse | below 0.1× its recent median |
 | stalled | no progress record for 10× the usual interval (at least 2 min) while the job runs |
-| diverging | a `max_*` monitor or the conservation-ledger residual grows 100× over 6 rows |
 | wall time | past 90 % of `[run] t_wall_stop` (or the job's limit), or the ETA beyond it |
 
 A GUI alert repeats only after its condition has been clear for 5 rows. Alerts show as toasts and, with
