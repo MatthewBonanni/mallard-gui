@@ -736,7 +736,7 @@ class Inspector:
                             v_if="m.name !== g.models.current && (m.changes.length || m.missing.length)",
                         )
                 with html.Div(v_if="!g.rows.length && g.add && g.add.path", classes="prop-empty list-empty"):
-                    html.Span("None yet: the case has no {{ g.add.path }} until you add one.")
+                    html.Span("{{ g.empty || 'None yet.' }}")
                     html.Button(
                         "Add",
                         classes="btn",
