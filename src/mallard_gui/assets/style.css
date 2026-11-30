@@ -82,7 +82,7 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 /* A page's side panes take their splitters' sizes (--<page>-left, --<page>-right: panes.js); a window too narrow
    for them shrinks both alike down to a floor, keeping the center's minimum. Panes are separated by a seam of the
    chrome border, so each reads as its own card. */
-.body { --left: var(--case-left, 275px); --right: var(--case-right, 480px); --center-min: 360px; --inspector-min: 280px;
+.body { --left: var(--case-left, 275px); --right: var(--case-right, 500px); --center-min: 360px; --inspector-min: 280px;
   display: grid; min-height: 0; background: var(--m-chrome);
   grid-template-columns: var(--m-rail) minmax(min(var(--left), 180px), var(--left))
   minmax(min(var(--center-min), 100%), 1fr) minmax(min(var(--right), var(--inspector-min)), var(--right)); }
@@ -953,17 +953,24 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 /* The property inspector: every key of a table, set (bright, a left rule) or not (dimmed as the tree's "not set",
    its default or preset value as the placeholder); labels wrap rather than clip; units, tags and buttons never
    shrink; nested tables step 16 px right. */
-.pgroup .prow { grid-template-columns: minmax(72px, min(30%, 140px)) minmax(0, 1fr) auto; }
+.pgroup .prow { --unit-w: 88px; grid-template-columns: minmax(72px, min(30%, 140px)) minmax(0, 1fr) auto; }
 .pgroup .prow .plabel { padding: 3px var(--m-pad) 3px calc(var(--m-space-5) + var(--indent, 0px)); white-space: normal;
   overflow-wrap: anywhere; line-height: 14px; text-overflow: clip; cursor: pointer; }
 .pgroup .prow .pval { gap: 4px; }
 .pgroup .prow .pval > input, .pgroup .prow .pval > select { flex: 1; min-width: 0; padding-right: 8px; }
-.pgroup .prow .unit { position: static; flex: none; max-width: none; padding-right: 4px; }
+.pgroup .prow .unit { position: static; flex: none; box-sizing: border-box; width: calc(var(--unit-w) - 1px); max-width: none;
+  padding: 0 4px 0 6px; overflow: hidden; text-overflow: ellipsis; }
+.pgroup .prow .pval:has(> .unit) { gap: 0; }
+.m-sup { font-size: 70%; vertical-align: super; line-height: 0; }
+/* Every row's inputs share one right edge: a row with no unit keeps the unit column empty */
+.pgroup .prow .pval:has(> input, > select, > .dd):not(:has(> .qunit, > .unit, > .pickbtn)) {
+  padding-right: calc(var(--m-space-3) + var(--unit-w) - 1px); }
+.pgroup .prow .pval > .pickbtn { order: 1; box-sizing: border-box; width: calc(var(--unit-w) - 5px); margin-right: 0; }
 .prow .unit.unknown { color: var(--m-warning); cursor: help; }
 .pgroup .prow .ro { overflow-wrap: anywhere; line-height: 15px; padding-top: 4px; padding-bottom: 4px; }
 .pgroup .prow .perr { grid-column: 1 / -1; }
-.pgroup .prow .pext { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
-.pgroup .prow .pext:empty { padding: 0; }
+.pgroup .prow .pext { display: flex; align-items: center; gap: 2px; padding-right: 4px; min-width: calc(var(--m-control) + 4px);
+  box-sizing: border-box; }
 .pgroup .prow.set .plabel { color: var(--m-text); box-shadow: inset 2px 0 0 var(--m-accent); }
 .pgroup .prow.set input, .pgroup .prow.set select { font-weight: 600; }
 .pgroup .prow.unset .plabel { opacity: .7; }
@@ -1033,7 +1040,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .prow .dd:focus-visible, .prow .dd[aria-expanded] { border-color: var(--m-accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-accent) 22%, transparent); }
 .prow.error .dd { border-color: var(--m-danger); }
-.prow .dd.qunit { flex: none; width: auto; max-width: 104px; font-family: var(--m-font-mono); font-size: var(--m-small);
+.prow .dd.qunit { flex: none; width: var(--unit-w); max-width: none; font-family: var(--m-font-mono); font-size: var(--m-small);
   color: var(--m-text-muted); padding: 0 2px 0 6px; background: var(--m-surface); }
 .pgroup .prow .pval:has(> .qunit) { gap: 0; }
 .prow .pval > .qnum:has(+ .qunit) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -1271,9 +1278,10 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .vcomp { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0; height: var(--m-control);
   border: 1px solid var(--m-field-border); border-radius: var(--m-radius-sm); background: var(--m-field); }
 /* A vector key: its components stacked, one full-width box each, its unit beside the first */
-.kvec.vstack { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding: 0; }
+.kvec.vstack { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--unit-w) - 1px); gap: 4px 0; padding: 0; }
 .kvec.vstack > .vcomp { grid-column: 1; height: var(--field-h); }
-.kvec.vstack > .qunit { grid-column: 2; grid-row: 1; }
+.kvec.vstack > .qunit { grid-column: 2; grid-row: 1; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.kvec.vstack > .vcomp:first-child:has(~ .qunit) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .pgroup .prow.vecrow .plabel { align-items: flex-start; padding-top: calc(2px + (var(--field-h) - 14px) / 2); }
 .pgroup .prow.vecrow .pext { align-items: flex-start; padding-top: calc(2px + (var(--field-h) - 22px) / 2); }
 .vcomp:focus-within { border-color: var(--m-accent); }

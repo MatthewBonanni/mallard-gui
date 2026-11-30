@@ -651,6 +651,7 @@ class SetupTools:
             (self.set_unit, "[r.path, r.number, r.unit_choice, $event.detail]"),
             ("r.path + ' unit'",),
             classes="qunit",
+            units=True,
             v_if="!r.readonly && r.widget === 'quantity' && r.unit_options.length",
         )
         html.Span(
