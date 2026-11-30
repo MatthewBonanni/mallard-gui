@@ -199,14 +199,16 @@ def test_remotes_page_upgrades_after_confirming_and_verifying(page: object, root
 
 def test_theme_button_switches_the_document_theme(page: object) -> None:
     pg = page  # playwright Page
-    theme = "document.documentElement.dataset.theme"
     background = "getComputedStyle(document.body).backgroundColor"
-    pg.click("button[title='Light or dark theme']")  # type: ignore[attr-defined]
-    pg.wait_for_function(f"['light', 'dark'].includes({theme})")  # type: ignore[attr-defined]
-    first, bg = pg.evaluate(f"[{theme}, {background}]")  # type: ignore[attr-defined]
-    pg.click("button[title='Light or dark theme']")  # type: ignore[attr-defined]
-    pg.wait_for_function(f"{theme} !== '{first}'")  # type: ignore[attr-defined]
-    assert pg.evaluate(background) != bg  # type: ignore[attr-defined]
+    bgs = []
+    for _ in range(2):  # other tests set the document's theme directly: each click waits for the app's own
+        was = pg.evaluate("trame.state.get('theme')")  # type: ignore[attr-defined]
+        pg.click("button[title='Light or dark theme']")  # type: ignore[attr-defined]
+        pg.wait_for_function(  # type: ignore[attr-defined]
+            f"(t => t !== '{was}' && document.documentElement.dataset.theme === t)(trame.state.get('theme'))"
+        )
+        bgs.append(pg.evaluate(background))  # type: ignore[attr-defined]
+    assert bgs[0] != bgs[1], bgs
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
@@ -485,6 +487,8 @@ def test_a_feature_is_off_without_its_table_and_its_switch_turns_it_on_and_off(p
     pg.wait_for_selector(".feature-off >> text=Finite-rate chemistry")
     les = pg.locator(".tree-row", has_text="LES").first
     les.click()
+    # until LES shows, Turn on is chemistry's, which opens the mechanism's file picker over the page
+    pg.wait_for_selector(".feature-off >> text=Finite-rate chemistry", state="detached")
     pg.locator(".feature-off button", has_text="Turn on").click()
     pg.wait_for_selector(".group-head .fswitch[aria-checked='true']")
     pg.wait_for_function("document.querySelector('.tree-row.sel .tval').textContent === 'on'")
