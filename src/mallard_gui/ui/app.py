@@ -930,6 +930,8 @@ class App:
         for r in reversed(self.session.project.runs()):
             active = self.session.active.get(r.name)
             status = "running" if active and active.state.active else (r.outcome or "–")
+            if status == "running" and r.name in self.health.monitors and self.health.monitors[r.name].stalled:
+                status = "stalled"
             out.append({"name": r.name, "status": status, "remote": r.home.get("remote", "local")})
         return out
 
@@ -1116,6 +1118,9 @@ class App:
         record = self.session.project.run(name)
         active = self.session.active.get(name)
         status = "running" if active and active.state.active and (st.end is None or not active.started) else st.status
+        self.health.show(name, st)
+        if status == "running" and self.health.monitor(name).stalled:
+            status = "stalled"
         live = bool(active and active.state.active)
         last = st.last
         s.run = {
@@ -1191,7 +1196,6 @@ class App:
         directory = self.session.project.root / record.home.get("directory", "")
         s.run_log = _tail(directory / "stdout.txt")
         self.setup.refresh_live(name)
-        self.health.show(name, st)
 
     # Layout
 
@@ -1910,7 +1914,7 @@ class App:
                 ):
                     html.Span(
                         "{{ r.status === 'running' ? '▷' : r.status === 'finished' ? '✓' : "
-                        "r.status === 'stopped' ? '□' : '·' }}"
+                        "r.status === 'stopped' ? '□' : r.status === 'stalled' ? '!' : '·' }}"
                     )
                     html.Span("{{ r.name }}")
                     html.Span("{{ r.status }}", classes="rv")

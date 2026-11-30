@@ -56,6 +56,7 @@ class RunState:
     csv: dict[str, CsvSeries] = field(default_factory=dict)
     starts: int = 0  # start records: a run continued from restarts has one per part
     divergence: dict[str, Any] | None = None  # the divergence report of a run that diverged
+    heartbeat: dict[str, Any] | None = None  # the latest heartbeat record of this part of the run
 
     @property
     def status(self) -> str:
@@ -102,6 +103,8 @@ class RunState:
             self.outputs.append(record)
         elif kind == "divergence":
             self.divergence = record
+        elif kind == "heartbeat":
+            self.heartbeat = record
 
     def _start(self, record: dict[str, Any]) -> None:
         schema, version = record.get("schema"), record.get("version")
@@ -114,7 +117,7 @@ class RunState:
         self.version = version if isinstance(version, int) else None
         self.run_id = str(record.get("run_id", ""))
         self.start = record
-        self.end = self.divergence = None
+        self.end = self.divergence = self.heartbeat = None
         self.units = dict(record.get("units") or {})
         self.events.append(
             {
