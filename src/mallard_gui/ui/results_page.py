@@ -1661,13 +1661,17 @@ class ResultsPage:
                 for k, v in (
                     ("step", "{{ v_info.step }}"),
                     ("t", "{{ typeof v_info.t === 'number' ? +v_info.t.toPrecision(6) : '–' }}"),
-                    ("cells", "{{ (v_info.cells || 0).toLocaleString('en-US') }}"),
-                    ("triangles", "{{ (v_info.triangles || 0).toLocaleString('en-US') }}"),
-                    ("in memory", "{{ ((v_info.cached_bytes || 0) / 1048576).toFixed(1) }} MB"),
+                    ("cells", "{{ v_info.cells == null ? '–' : v_info.cells.toLocaleString('en-US') }}"),
                 ):
                     with html.Div(classes="prow"):
                         html.Div(k, classes="plabel")
                         html.Div(v, classes="pval ro")
+                with html.Div(classes="prow", v_for="(n, kind) in v_info.cell_kinds || {}", key="kind"):
+                    html.Div("{{ kind }}", classes="plabel")
+                    html.Div("{{ n.toLocaleString('en-US') }}", classes="pval ro")
+                with html.Div(classes="prow"):
+                    html.Div("in memory", classes="plabel")
+                    html.Div("{{ ((v_info.cached_bytes || 0) / 1048576).toFixed(1) }} MB", classes="pval ro")
 
     def _particles_list(self) -> None:
         shown = "v_info.particles && v_series.some(x => x.kind === 'particles')"

@@ -199,14 +199,16 @@ def test_remotes_page_upgrades_after_confirming_and_verifying(page: object, root
 
 def test_theme_button_switches_the_document_theme(page: object) -> None:
     pg = page  # playwright Page
-    theme = "document.documentElement.dataset.theme"
     background = "getComputedStyle(document.body).backgroundColor"
-    pg.click("button[title='Light or dark theme']")  # type: ignore[attr-defined]
-    pg.wait_for_function(f"['light', 'dark'].includes({theme})")  # type: ignore[attr-defined]
-    first, bg = pg.evaluate(f"[{theme}, {background}]")  # type: ignore[attr-defined]
-    pg.click("button[title='Light or dark theme']")  # type: ignore[attr-defined]
-    pg.wait_for_function(f"{theme} !== '{first}'")  # type: ignore[attr-defined]
-    assert pg.evaluate(background) != bg  # type: ignore[attr-defined]
+    bgs = []
+    for _ in range(2):  # other tests set the document's theme directly: each click waits for the app's own
+        was = pg.evaluate("trame.state.get('theme')")  # type: ignore[attr-defined]
+        pg.click("button[title='Light or dark theme']")  # type: ignore[attr-defined]
+        pg.wait_for_function(  # type: ignore[attr-defined]
+            f"(t => t !== '{was}' && document.documentElement.dataset.theme === t)(trame.state.get('theme'))"
+        )
+        bgs.append(pg.evaluate(background))  # type: ignore[attr-defined]
+    assert bgs[0] != bgs[1], bgs
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
@@ -288,6 +290,30 @@ def test_every_run_dialog_control_is_in_exactly_one_part(page: object) -> None:
     assert by["size for"] == by["throughput"] == by["measure for at most"] == by["Measure"] == "estimate"
     assert pg.locator(".su-launch-btn").inner_text().strip() == "Launch on this machine, 1 rank"  # type: ignore[attr-defined]
     pg.get_by_role("button", name="Close").click()  # type: ignore[attr-defined]
+
+
+def test_the_run_dialog_shows_all_of_its_text_at_the_default_size(page: object) -> None:
+    """At 1440 px the scaling plot's subtitle ended in an ellipsis and the 'size for' choice showed 'this machine
+    (its GPU's memory' of its label: every text in the dialog, and every choice's label, is shown whole."""
+    pg: Any = page
+    pg.click(".rail button[aria-label='Case setup']")
+    pg.click(".runbtn")
+    pg.wait_for_selector(".su-dialog .su-chart-s", timeout=30_000)
+    cut = pg.evaluate(
+        """[...document.querySelectorAll('.su-dialog *')].filter((e) => e.offsetParent && !e.closest('svg')
+            && !e.matches('.su-col, .su-launch-body') && getComputedStyle(e).overflow !== 'visible'
+            && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)).map((e) => e.innerText)"""
+    )
+    assert not cut, cut
+    narrow = pg.evaluate(
+        """(() => { const sel = document.querySelector(".su-dialog select[aria-label='size for']");
+            const s = getComputedStyle(sel), ctx = document.createElement('canvas').getContext('2d');
+            ctx.font = s.font;
+            const room = sel.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+            return [...sel.options].map((o) => o.text).filter((t) => ctx.measureText(t).width > room); })()"""
+    )
+    assert not narrow, narrow
+    pg.get_by_role("button", name="Close").click()
 
 
 def test_a_click_on_a_sizing_plot_sets_the_runs_ranks(page: object) -> None:
@@ -461,6 +487,8 @@ def test_a_feature_is_off_without_its_table_and_its_switch_turns_it_on_and_off(p
     pg.wait_for_selector(".feature-off >> text=Finite-rate chemistry")
     les = pg.locator(".tree-row", has_text="LES").first
     les.click()
+    # until LES shows, Turn on is chemistry's, which opens the mechanism's file picker over the page
+    pg.wait_for_selector(".feature-off >> text=Finite-rate chemistry", state="detached")
     pg.locator(".feature-off button", has_text="Turn on").click()
     pg.wait_for_selector(".group-head .fswitch[aria-checked='true']")
     pg.wait_for_function("document.querySelector('.tree-row.sel .tval').textContent === 'on'")
