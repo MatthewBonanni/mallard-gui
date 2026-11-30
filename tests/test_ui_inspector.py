@@ -629,11 +629,14 @@ def test_a_list_of_points_adds_a_row_per_point_and_removes_one(particles_page: A
     pg = particles_page
     select(pg, "Particles")
     box = "input[aria-label='particles.points {} {}']"
+    add = pg.locator("button[aria-label='add a point to particles.points']")
+    add.click()
     pg.fill(box.format(1, "x"), "0.1")
     pg.fill(box.format(1, "y"), "0.2")
     pg.press(box.format(1, "y"), "Enter")
     eventually(lambda: toml(pg), lambda t: "points = [[0.1, 0.2]]" in t)
-    pg.fill(box.format(2, "x"), "0.3")  # the blank row after the last point adds one
+    add.click()
+    pg.fill(box.format(2, "x"), "0.3")
     pg.fill(box.format(2, "y"), "oops")
     pg.press(box.format(2, "y"), "Enter")
     pg.wait_for_selector(".kpts .vcomp.bad")
@@ -908,6 +911,42 @@ def test_a_vector_stacks_full_width_components_and_no_field_clips_a_double(si_ba
             lambda v: "e-05" in v[0],
         )
         assert sizes[1] <= sizes[2], (key, sizes)
+
+
+@pytest.mark.parametrize("width", [340, 760])
+def test_a_list_of_points_stacks_each_point_like_a_vector_in_the_value_column(si_badges: Any, width: int) -> None:
+    pg = si_badges
+    pg.evaluate(f"document.querySelector('.body').style.setProperty('--case-right', '{width}px')")
+    select(pg, "farfield")
+    key = 'boundaries[name = "farfield"].corners'
+    row = pg.locator(".prow", has=pg.locator(f"button[aria-label='add a point to {key}']"))
+    assert row.locator(".kpts").count() == 0 and "none" not in row.locator(".pval").inner_text()
+    for j, (x, y) in enumerate((("-20", "-20"), ("20", LONG_DOUBLE)), 1):
+        row.get_by_role("button", name=f"add a point to {key}").click()
+        first = row.locator(f"input[aria-label='{key} {j} x']")
+        eventually(lambda: first.evaluate("e => e === document.activeElement"), bool)  # noqa: B023
+        first.fill(x)
+        row.locator(f"input[aria-label='{key} {j} y']").fill(y)
+        row.locator(f"input[aria-label='{key} {j} y']").press("Enter")
+        written = re.compile(rf"corners = \[(\[[^]]*\](, )?){{{j}}}\]")
+        eventually(lambda: toml(pg), lambda t: bool(written.search(t)))  # noqa: B023
+    u = [pg.locator(f"input[aria-label='boundaries[name = \"farfield\"].u {c}']") for c in "uv"]
+    vec = [b.locator("xpath=ancestor::*[contains(@class, 'vcomp')][1]").bounding_box() for b in u]
+    reset = row.locator(f"button[aria-label='Reset {key}']").bounding_box()
+    for j in (1, 2):
+        x, y = (row.locator(f"input[aria-label='{key} {j} {c}']") for c in "xy")
+        bx, by = (b.locator("xpath=ancestor::*[contains(@class, 'vcomp')][1]").bounding_box() for b in (x, y))
+        assert by["y"] >= bx["y"] + bx["height"], (j, bx, by)
+        for box in (bx, by):
+            assert abs(box["x"] - vec[0]["x"]) <= 1 and abs(box["width"] - vec[1]["width"]) <= 1, (j, box, vec)
+            assert box["height"] == vec[1]["height"]
+        remove = row.locator(f"button[aria-label='remove point {j}']").bounding_box()
+        assert abs(remove["x"] - reset["x"]) <= 1 and remove["width"] == reset["width"]
+        assert abs(remove["y"] + remove["height"] / 2 - (bx["y"] + bx["height"] / 2)) <= 1
+    for _ in (1, 2):
+        row.locator("button[aria-label='remove point 1']").click()
+        pg.wait_for_timeout(300)
+    eventually(lambda: toml(pg), lambda t: "corners" not in t)
 
 
 def test_a_unit_select_raises_its_exponents_on_the_button_and_in_the_list(si_badges: Any) -> None:
