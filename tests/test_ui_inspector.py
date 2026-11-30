@@ -718,6 +718,7 @@ def test_a_number_field_that_takes_expressions_accepts_one_and_shows_its_si_unit
     p = pg.locator("input[aria-label='initialize.p']")
     row = pg.locator(".prow", has=p)
     assert row.locator(".dd[aria-label='initialize.p unit']").count() == 1  # a number: its unit selector
+    edges = p.evaluate("e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]")
     for text in ("1e5 + 10 * x", "2e5 - y"):
         p.fill(text)
         p.press("Enter")
@@ -727,6 +728,7 @@ def test_a_number_field_that_takes_expressions_accepts_one_and_shows_its_si_unit
         assert row.locator(".perr").count() == 0
     unit = row.locator(".qsi")
     assert unit.inner_text() == "Pa" and unit.get_attribute("title") == "An expression is in SI units: Pa"
+    assert p.evaluate("e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]") == edges
     assert row.locator(".dd[aria-label='initialize.p unit']").count() == 0
     assert row.locator("button.fxb").count() == 1
     p.fill("101325")
