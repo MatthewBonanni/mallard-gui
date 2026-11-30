@@ -18,6 +18,15 @@
     }
   };
 
+  // A unit with its exponents raised, as ui/dropdown.py's unit_text sets the button's
+  const typeset = (el, unit) => el.append(...unit.split(/\^(-?[\d.]+)/).map((p, i) => {
+    if (!(i % 2)) return p;
+    const sup = document.createElement("span");
+    sup.className = "m-sup";
+    sup.textContent = p;
+    return sup;
+  }));
+
   function place() {
     const r = cur.button.getBoundingClientRect();
     const pop = cur.pop;
@@ -58,7 +67,8 @@
       }
       const label = document.createElement("span");
       label.className = "dd-label";
-      label.textContent = o.label;
+      if (cur.button.dataset.units) typeset(label, o.label);
+      else label.textContent = o.label;
       el.append(label);
       if (o.note) {
         const note = document.createElement("span");

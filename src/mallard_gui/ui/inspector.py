@@ -792,6 +792,7 @@ class Inspector:
                 (self.show_unit, "[r.path, $event.detail]"),
                 ("r.path + ' unit'",),
                 classes="qunit",
+                units=True,
                 v_if="r.vector.units && r.vector.units.length",
             )
 

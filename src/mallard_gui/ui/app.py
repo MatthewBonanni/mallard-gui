@@ -41,7 +41,7 @@ from .copy import COPY_PROPS, DOCS_BASE, copy_button, message
 from .data_page import DataPage
 from .disclosure import disclosure
 from .document_panel import PAGES, DocumentPanel
-from .dropdown import dropdown
+from .dropdown import dropdown, unit_text
 from .empty import empty_state
 from .export_panel import ExportPanel
 from .file_watch import FileWatch
@@ -1818,8 +1818,8 @@ class App:
                     input=TYPING_EXPRESSION,
                     keydown_enter="$event.target.blur()",
                 )
-                html.Span(
-                    "{{ r.unit }}",
+                unit_text(
+                    "r.unit",
                     classes="unit",
                     v_if="r.unit && !r.readonly && !['quantity', 'pick', 'composition', 'fields'].includes(r.widget)",
                     title=("r.unit + ': the unit Mallard reads this number in'",),
@@ -1843,6 +1843,7 @@ class App:
                     (self.inspector.show_unit, "[r.path, $event.detail]"),
                     ("r.path + ' unit'",),
                     classes="qunit",
+                    units=True,
                     v_if="!r.readonly && r.widget === 'points' && r.points.units && r.points.units.length",
                 )
                 self.inspector.file_button()
