@@ -1073,7 +1073,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
   font-family: var(--m-font-mono); font-size: 10px; font-style: italic; line-height: 14px; text-align: center; }
 .prow .fxb:hover { border-color: var(--m-accent); }
 .prow .fxb:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
-.pgroup .prow .pval > .fxb + input { margin-left: -40px; padding-left: 40px; }
+.pgroup .prow .pval > .fxb + input { margin-left: -40px; padding-left: 46px; }
 .key-help .kh-expr .linkbtn { font-size: 11px; }
 .comp-head { display: flex; align-items: center; gap: 10px; min-height: 26px; flex-wrap: wrap; }
 .prow .comp-summary.dim { color: var(--m-text-muted); font-style: italic; }
