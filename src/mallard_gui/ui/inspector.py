@@ -692,30 +692,32 @@ class Inspector:
 
     def vector_cell(self) -> None:
         """A vector key's boxes, one per component, inside its row's value cell."""
-        with html.Div(v_if="!r.readonly && r.widget === 'vector'", classes="kvec"):
-            with html.Label(
+        with html.Div(v_if="!r.readonly && r.widget === 'vector'", classes="kvec vstack"):
+            with html.Div(
                 v_for="(lab, i) in r.vector.labels",
                 key="lab",
                 classes=("['vcomp', {bad: (vec_err[r.path] || [])[i]}]",),
                 title=("(vec_err[r.path] || [])[i] ? lab + ': ' + vec_err[r.path][i] : lab",),
             ):
-                html.Span("{{ lab }}", classes="vlab")
-                html.Input(
-                    value=("vec_err[r.path] ? vec_err.texts[i] : r.vector.values[i]",),
-                    placeholder=("r.vector.placeholders[i]",),
-                    aria_label=("r.path + ' ' + lab",),
-                    spellcheck="false",
-                    change=(
-                        self.vector,
-                        "[r.path, [...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value),"
-                        " r.vector.unit]",
-                    ),
-                    input=(
-                        "r.expression.variables && trigger('insp_expr', [r.path, "
-                        "[...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value)])"
-                    ),
-                    keydown_enter="$event.target.blur()",
-                )
+                self.app.expression_builder.badge("r.expression.variables", "r.path + ' ' + lab", "i")
+                with html.Label(classes="vfield"):
+                    html.Span("{{ lab }}", classes="vlab")
+                    html.Input(
+                        value=("vec_err[r.path] ? vec_err.texts[i] : r.vector.values[i]",),
+                        placeholder=("r.vector.placeholders[i]",),
+                        aria_label=("r.path + ' ' + lab",),
+                        spellcheck="false",
+                        change=(
+                            self.vector,
+                            "[r.path, [...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value),"
+                            " r.vector.unit]",
+                        ),
+                        input=(
+                            "r.expression.variables && trigger('insp_expr', [r.path, "
+                            "[...$event.target.closest('.kvec').querySelectorAll('input')].map(e => e.value)])"
+                        ),
+                        keydown_enter="$event.target.blur()",
+                    )
             dropdown(
                 "r.vector.unit",
                 "r.vector.units",

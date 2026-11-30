@@ -414,7 +414,7 @@ class Session:
     def reads(self, path: str) -> frozenset[str] | None:
         """The keys a typed table reads, as Mallard reports them for this input; None when not known (an untyped
         table, a stale catalog, a table the case's catalog does not have yet)."""
-        cp = catalog_path(path)
+        cp = self.catalog_key(path)
         table = self.doc.get(path)
         if not isinstance(table, dict) or not self.case_catalog or self.catalog_stale or cp not in self.typed_paths():
             return None
@@ -443,7 +443,7 @@ class Session:
 
     def field_catalog(self, path: str) -> FieldCatalog | None:
         """What a field list (`write_data[2].fields`) can name, or None when it is not one Mallard lists."""
-        if catalog_path(path) != "write_data.fields" or self.case_fields is None:
+        if self.catalog_key(path) != "write_data.fields" or self.case_fields is None:
             return None
         return FieldCatalog(self.case_fields, self.build_fields, "write_data")
 
@@ -752,7 +752,7 @@ class Session:
         general catalog says (dimensions, per-dimension defaults, descriptions) filled in from it, and the
         dimension from the input reference's Units table (`unit_keys`) where the catalog gives none; a key the
         reference gives as a plain number of a fixed unit (an angle in degrees) has no dimension to convert."""
-        key = catalog_path(path)
+        key = self.catalog_key(path)
         case, general = self.catalog.get(key), self.general.get(key)
         if case is None or general is None:
             merged = case or general
@@ -780,7 +780,7 @@ class Session:
         (`initialize.file` only for a restart), so where the case reads the key's table its own catalog decides;
         the general catalog only speaks for a table the input has but the case's catalog does not know yet (an
         entry just added)."""
-        key = catalog_path(path)
+        key = self.catalog_key(path)
         parent = key.rpartition(".")[0]
         if self.case_catalog and parent in self.catalog:
             info = self.catalog.get(key)
@@ -789,10 +789,21 @@ class Session:
         segments = parse_path(path)
         return bool(info and info.required) and len(segments) > 1 and self.doc.has(format_path(segments[:-1]))
 
+    def catalog_key(self, path: str) -> str:
+        """A key as the catalogs name it: indices dropped, a named table's entry as its placeholder
+        (`regions.box.center` -> `regions.<name>.center`)."""
+        index = self._index()
+        out: list[str] = []
+        for seg in parse_path(path):
+            if isinstance(seg, str):
+                kids = index.get(".".join(out), []) if out else []
+                out.append(seg if seg in kids else next((k for k in kids if k.startswith("<")), seg))
+        return ".".join(out)
+
     def children(self, path: str) -> list[str]:
         """The keys directly under a table, as the catalogs name them (`<name>` for a named entry), in their order."""
         index = self._index()
-        return index.get(catalog_path(path), [])
+        return index.get(self.catalog_key(path), [])
 
     def _index(self) -> dict[str, list[str]]:
         stamp = (id(self.catalog), len(self.catalog), id(self.general), len(self.general))
@@ -822,7 +833,7 @@ class Session:
         """A table's form as the catalog gives it: "table", "array" (of tables) or "named"; None from builds
         whose catalog has no forms, and for keys that are not tables. The case's catalog leaves out the form of a
         table the input does not set; the general catalog has it."""
-        key = catalog_path(path)
+        key = self.catalog_key(path)
         for catalog in (self.catalog, self.general):
             info = catalog.get(key)
             if info is not None and info.form:
@@ -883,7 +894,7 @@ class Session:
                 value = parse_value(text, type_)
             self.doc.set(path, value)
             segments = parse_path(path)
-            where = choices.branch_of(catalog_path(format_path(segments[:-1])), str(segments[-1]))
+            where = choices.branch_of(self.catalog_key(format_path(segments[:-1])), str(segments[-1]))
             if where is not None and len(segments) > 1:
                 self.oneof_pick[(format_path(segments[:-1]), where[0])] = where[1]
         self.doc.commit()
@@ -905,7 +916,7 @@ class Session:
         """A vector key from its components as typed, numbers in `unit` (or each in a unit typed after it), written
         in SI: the TOML array once every one is valid (all empty: the key goes); else nothing is written and each
         component's problem is returned."""
-        vec = vector_of(catalog_path(path), None, len(texts))
+        vec = vector_of(self.catalog_key(path), None, len(texts))
         info = self.info(path)
         expressions = bool(info and info.expression is not None)
         integer = bool(vec and vec.integer)
@@ -1276,7 +1287,7 @@ class Session:
         row = Row(path=path, label=leaf, value=display_value(value) if set_ else "", set=set_)
         dim = self.case_dim
         preset = self._preset_for(path)
-        effective = preset.effective.get(catalog_path(path)) if preset and "[" not in path else None
+        effective = preset.effective.get(self.catalog_key(path)) if preset and "[" not in path else None
         if info:
             row.type, row.widget, row.unit, row.options = info.type, info.widget, info.unit, info.values
             row.models = {v: {"url": m.url, "tip": m.tip(v), "cite": m.cite} for v, m in info.models.items()}
@@ -1289,7 +1300,7 @@ class Session:
             if not info.applies_in(dim):
                 row.other_dim = " & ".join(f"{d}D" for d in info.dims) + " only"
             row.help = {
-                "path": catalog_path(path),
+                "path": self.catalog_key(path),
                 "type": info.type or "",
                 "default": info.default_for(dim) or ("required" if row.required else ""),
                 "units": info.dimension or "",
@@ -1306,7 +1317,7 @@ class Session:
             row.widget = "toml"
         if not row.help:
             row.help = {
-                "path": catalog_path(path),
+                "path": self.catalog_key(path),
                 "type": "",
                 "default": "",
                 "units": "",
@@ -1316,11 +1327,11 @@ class Session:
                 "when": "",
             }
         if preset:
-            row.origin = preset.origin(catalog_path(path))
+            row.origin = preset.origin(self.catalog_key(path))
             if effective is not None and not set_:
                 row.placeholder = display_value(effective)
             if row.origin:
-                fill = preset.fills.get(preset.active or "", {}).get(catalog_path(path))
+                fill = preset.fills.get(preset.active or "", {}).get(self.catalog_key(path))
                 row.help = {**row.help, "preset": f"{preset.active}: {display_value(fill)}" if fill is not None else ""}
         form = self.form(path)
         if form:
@@ -1350,7 +1361,7 @@ class Session:
                 row.error, row.severity = f.error, "error"
         if self.nondimensional:
             row.unit = ""
-        key = catalog_path(path)
+        key = self.catalog_key(path)
         if key in unit_keys.FIXED:
             row.unit = unit_keys.FIXED[key]
         row.unit_unknown = "" if info and info.dimension else unit_keys.UNKNOWN.get(key, "")
@@ -1368,7 +1379,7 @@ class Session:
                 for e in (value if set_ else [])
             ]
         vec = vector_of(
-            catalog_path(path),
+            self.catalog_key(path),
             value if set_ else None,
             self.case_dim or 0,
             bool(info and info.type == "array" and info.dimension),
@@ -1391,7 +1402,7 @@ class Session:
                 "placeholders": placeholders,
                 "errors": [""] * len(vec.labels),
             }
-        labels = point_list_of(catalog_path(path), value if set_ else None, self.case_dim or 0)
+        labels = point_list_of(self.catalog_key(path), value if set_ else None, self.case_dim or 0)
         if labels is not None and row.widget not in ("fields", "pick"):
             row.widget = "points"
             shown = self._vector_unit(path, info)
@@ -1454,7 +1465,7 @@ class Session:
         known = set(species)
         s = choices.total(fractions)
         key = f"{path}.{basis}"
-        row = self._row(key, fractions or None, bool(given))
+        row = self._row(key, fractions if given else None, bool(given))
         row.label, row.widget, row.value, row.placeholder = "composition", "composition", "", ""
         row.comp = {
             "table": path,
@@ -1480,7 +1491,7 @@ class Session:
         if unknown and not row.error:
             row.error = f"the mechanism has no species {', '.join(unknown)}"
             row.severity = "error"
-        row.help = {**row.help, "path": f"{catalog_path(path)}.X | .Y", "type": "composition",
+        row.help = {**row.help, "path": f"{self.catalog_key(path)}.X | .Y", "type": "composition",
                     "description": "mole (X) or mass (Y) fractions by species; Mallard normalizes them"}  # fmt: skip
         return row
 
@@ -1564,7 +1575,7 @@ class Session:
         """Keys Mallard takes one of (`dt` or `cfl`): each choice a group of its own under a selector, the one in
         use open, the others collapsed as not used; a key set in an unused one is a conflict to clear."""
         groups: list[Group] = []
-        for n, branches in enumerate(choices.ALTERNATIVES.get(catalog_path(path), ())):
+        for n, branches in enumerate(choices.ALTERNATIVES.get(self.catalog_key(path), ())):
             parts = [[r for r in rows if r.path and str(parse_path(r.path)[-1]) in keys] for _, keys in branches]
             present = [i for i, p in enumerate(parts) if p]
             if len(present) < 2:
@@ -1608,7 +1619,7 @@ class Session:
     def pick_alternative(self, table: str, n: int, branch: int, clear: bool = False) -> bool:
         """Use another of a table's alternatives; False, changing nothing, while the one in use sets keys and
         `clear` is not given (they are cleared with it, as one undo step)."""
-        branches = choices.ALTERNATIVES.get(catalog_path(table), ())
+        branches = choices.ALTERNATIVES.get(self.catalog_key(table), ())
         if not 0 <= n < len(branches) or not 0 <= branch < len(branches[n]):
             return False
         value = self.doc.get(table)
@@ -1631,7 +1642,7 @@ class Session:
         info = self.info(path)
         if info is None or info.applies_in(self.case_dim):
             return True
-        case = self.catalog.get(catalog_path(path)) if self.case_catalog else None
+        case = self.catalog.get(self.catalog_key(path)) if self.case_catalog else None
         return case is not None and bool(case.type or case.default is not None or case.required or case.unset)
 
     def _dims_text(self, path: str) -> str:
@@ -1712,7 +1723,7 @@ class Session:
         """What Add offers for an array or named table: its entries' `type` values, from the catalog."""
         if not self.applies(table):
             return {"path": "", "types": []}
-        key = f"{catalog_path(table)}{'.<name>' if self.is_named(table) else ''}.type"
+        key = f"{self.catalog_key(table)}{'.<name>' if self.is_named(table) else ''}.type"
         info = self.catalog.get(key) or self.general.get(key)
         return {"path": table, "types": list(info.values) if info else []}
 
@@ -1739,7 +1750,7 @@ class Session:
     def _is_leaf_table(self, path: str) -> bool:
         """An inline table the catalog declares as one value (a region, a reference state); a table with a
         `form` is read key by key, so its keys are rows of their own."""
-        info = self.catalog.get(catalog_path(path))
+        info = self.catalog.get(self.catalog_key(path))
         return info is not None and info.type == "table" and not self.form(path)
 
     # Presets, as Mallard resolves them
@@ -1830,7 +1841,7 @@ class Session:
     def _preset_for(self, path: str) -> PresetView | None:
         if not self.presets_fresh:
             return None
-        key = catalog_path(path)
+        key = self.catalog_key(path)
         for view in self.presets.values():
             if key.startswith(view.table + ".") or key in view.overrides or any(key in f for f in view.fills.values()):
                 return view
@@ -1906,7 +1917,7 @@ class Session:
             if base in off or any(base.startswith((o + ".", o + "[")) for o in off):
                 g.hidden = True
                 continue
-            f = FEATURES.get(catalog_path(base)) if base else None
+            f = FEATURES.get(self.catalog_key(base)) if base else None
             if f is None or base in seen:  # one switch per table, on its first group
                 continue
             seen.add(base)
@@ -1931,7 +1942,7 @@ class Session:
         """Turn a table feature on (its table, empty; or its `enabled` key back to the default) or off (its
         table and everything in it): one step to undo. Chemistry needs a mixture
         with a mechanism, given as `mechanism` when the physics has none."""
-        f = FEATURES[catalog_path(path)]
+        f = FEATURES[self.catalog_key(path)]
         value = self.doc.get(path)
         if on == is_on(f, value):
             return
@@ -2026,9 +2037,13 @@ class Session:
         if path:
             value = self.doc.get(path)
             if isinstance(value, dict):
-                named = len(parse_path(path)) == 2 and self.is_named(str(parse_path(path)[0]))
-                rows = [self._row(f"{path}.{k}", v, True) for k, v in value.items()]
-                groups.append(Group("SHAPE", rows, entry=path if named else ""))
+                if len(parse_path(path)) == 2 and self.is_named(str(parse_path(path)[0])):
+                    groups = self._table_groups(path, "SHAPE")
+                    if not groups or groups[0].id != path:
+                        groups.insert(0, Group("SHAPE", [], id=path))
+                    groups[0].entry = path
+                else:
+                    groups.append(Group("SHAPE", [self._row(f"{path}.{k}", v, True) for k, v in value.items()]))
         name = ident.removeprefix("regions.")
         want = canonical(self.doc, ident) or ident
         region = next(

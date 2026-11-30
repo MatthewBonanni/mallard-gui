@@ -69,8 +69,8 @@ class ExpressionBuilder:
 
     # Opening and editing
 
-    def open(self, path: str) -> None:
-        """The builder for the key at `path`, with the text its field holds."""
+    def open(self, path: str, comp: int = 0) -> None:
+        """The builder for the key at `path`, with the text its field holds (a vector's: on component `comp`)."""
         ses = self.session
         info = ses.info(path)
         if info is None:
@@ -84,6 +84,7 @@ class ExpressionBuilder:
             texts = (texts + [""] * len(labels))[: len(labels)]
         else:
             texts = [display_value(value) if value is not None else ""]
+        comp = min(max(int(comp), 0), len(texts) - 1)
         if not self.state.xb_lang["functions"]:
             with contextlib.suppress(MallardError, OSError):
                 lang = ses.mallard.list_expressions() or {}
@@ -104,9 +105,9 @@ class ExpressionBuilder:
             "variables": variables,
             "unit": unit,
             "labels": labels,
-            "comp": 0,
+            "comp": comp,
             "texts": texts,
-            "text": texts[0],
+            "text": texts[comp],
             "used": [],
             "kind": "",
             "axes": [],
@@ -117,7 +118,7 @@ class ExpressionBuilder:
             "error": "",
             "busy": False,
         }
-        self._seed(texts[0])
+        self._seed(texts[comp])
         self._schedule(0)
 
     def _seed(self, text: str) -> None:
@@ -347,15 +348,21 @@ class ExpressionBuilder:
 
     # Layout
 
-    def badge(self) -> None:
-        """f(x) in a field that takes an expression: hovering says of which variables; a click opens the builder."""
+    def badge(
+        self,
+        shown: str = "!r.readonly && r.expression.variables && r.widget !== 'vector'",
+        field: str = "r.path",
+        comp: str = "0",
+    ) -> None:
+        """f(x) in a field that takes an expression (a vector: in each component's box, opening the builder on that
+        component): hovering says of which variables; a click opens the builder."""
         html.Button(
             "f(x)",
-            v_if="!r.readonly && r.expression.variables",
+            v_if=shown,
             classes="fxb",
             title=("'Takes ' + r.expression.of + '. Click to build it with a live preview.'",),
-            aria_label=("'Build the expression of ' + r.path",),
-            click=(self.open, "[r.path]"),
+            aria_label=(f"'Build the expression of ' + {field}",),
+            click=(self.open, f"[r.path, {comp}]"),
         )
 
     def layout(self) -> None:

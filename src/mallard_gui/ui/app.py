@@ -1636,7 +1636,7 @@ class App:
                 "['prow', r.severity, {set: r.set && !r.readonly && !!r.label, unset: !r.set && !r.readonly, "
                 "missing: r.required && !r.set && !r.readonly, odim: !!r.other_dim, link: !r.label, "
                 "comp: r.widget === 'composition', oneofrow: r.widget === 'oneof', nodefault: !!r.unset, "
-                "error: !!expr_err[r.path]}]",
+                "vecrow: !r.readonly && r.widget === 'vector', error: !!expr_err[r.path]}]",
             ),
             mouseenter="key_help = r.help",
             focusin="key_help = r.help",

@@ -149,9 +149,12 @@ def test_pickers_insert_at_the_cursor_and_apply_writes_back(page: Any) -> None:
 
 def test_a_vector_is_built_one_component_at_a_time(page: Any) -> None:
     pg = page
-    dialog = open_builder(pg, "Initial state", "initialize.u")
+    dialog = open_builder(pg, "Initial state", "initialize.u v")  # a component's own badge opens on it
     tabs = dialog.locator(".xb-comps .seg")
     assert tabs.all_inner_texts() == ["u", "v"]
+    assert tabs.nth(1).get_attribute("aria-selected") == "true"
+    eventually(lambda: dialog.locator("textarea").input_value(), lambda v: v.startswith("0.1 * exp("))
+    tabs.nth(0).click()
     eventually(lambda: dialog.locator("textarea").input_value(), lambda v: v.startswith("0.2 * (1 - exp("))
     tabs.nth(1).click()
     eventually(lambda: dialog.locator("textarea").input_value(), lambda v: v.startswith("0.1 * exp("))
