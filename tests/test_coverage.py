@@ -91,8 +91,8 @@ def catalog_key(s: Session, path: str) -> str:
 
 
 def skeleton(s: Session, keys: list[str]) -> dict[str, Any]:
-    """An input with one entry in every array of tables and named table the catalog has (an array entry named
-    when its table takes a `name`), so the inspector has a page for every key."""
+    """An input with every table the catalog has, empty ones included, and one entry in every array of tables and
+    named table (an array entry named when its table takes a `name`), so the inspector has a page for every key."""
     root: dict[str, Any] = {}
     for key in keys:
         node, doc = root, []
@@ -107,18 +107,6 @@ def skeleton(s: Session, keys: list[str]) -> dict[str, Any]:
                 node = node.setdefault(seg, [{"name": "x"} if f"{catalog_path(prefix)}.name" in s.general else {}])[0]
             else:
                 node = node.setdefault(seg, {})
-
-    def prune(node: dict[str, Any]) -> None:  # tables the inspector lists without the input having them
-        for k in list(node):
-            v = node[k]
-            if isinstance(v, list):
-                prune(v[0])
-            elif isinstance(v, dict) and k != "x":
-                prune(v)
-                if not v:
-                    del node[k]
-
-    prune(root)
     return root
 
 
