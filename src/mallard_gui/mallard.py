@@ -75,6 +75,7 @@ class KeyInfo:
     models: dict[str, ModelDoc] = field(default_factory=dict)  # values naming models from the literature
     expression: list[str] | None = None  # the variables an expression of it may use; None: it takes none
     expression_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where they differ by dimension
+    value_notes: dict[str, ValueNote] = field(default_factory=dict)  # what each value does, and its cost
 
     @property
     def section(self) -> str:
@@ -88,7 +89,7 @@ class KeyInfo:
     def widget(self) -> str:
         """The form widget the declaration asks for."""
         if self.values:
-            return "select"
+            return "checks" if self.type == "array" else "select"
         if self.type == "bool":
             return "bool"
         if self.type in ("number", "integer"):
@@ -179,6 +180,31 @@ def parse_models(entry: Any) -> dict[str, ModelDoc]:
     }
 
 
+COSTS = ("cheap", "moderate", "expensive")
+
+
+@dataclass
+class ValueNote:
+    """What one accepted value of a key does, in a line, and roughly what it costs against the others."""
+
+    summary: str = ""
+    cost: str = ""  # one of COSTS, or "" when the catalog does not rate it
+    why: str = ""  # the cost's reason, in a line
+
+
+def parse_value_notes(entry: Any) -> dict[str, ValueNote]:
+    """A catalog entry's `value_notes` (Mallard PR adding them; absent from older catalogs): value -> its note."""
+    if not isinstance(entry, dict):
+        return {}
+    out = {}
+    for v, n in entry.items():
+        if not isinstance(n, dict):
+            continue
+        cost = n.get("cost") if n.get("cost") in COSTS else ""
+        out[str(v)] = ValueNote(str(n.get("summary") or ""), str(cost), str(n.get("cost_why") or "") if cost else "")
+    return out
+
+
 @dataclass
 class Species:
     names: list[str]
@@ -249,6 +275,7 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
                 for d, vs in (entry.get("expression_by_dim") or {}).items()
                 if isinstance(vs, list)
             },
+            value_notes=parse_value_notes(entry.get("value_notes")),
         )
     return out
 
