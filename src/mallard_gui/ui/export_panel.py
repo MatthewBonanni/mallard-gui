@@ -1,4 +1,4 @@
-"""Export from the run monitor and the results viewer: a plot as CSV or as a light/dark SVG pair, a probe
+"""Export from the run monitor and the results viewer: a plot as CSV or as an image (image_export.py), a probe
 file as CSV, the results view over time as a GIF or MP4, and the snapshot series opened in ParaView.
 
 Files go to `<project>/exports/<run>/`; a toast names each and reveals it in the Finder.
@@ -27,7 +27,6 @@ from ..export import (
     safe_name,
     series_csv,
     series_files,
-    svg_pair,
 )
 from ..health import CRITICAL, INFO
 
@@ -72,24 +71,21 @@ class ExportPanel:
     def _failed(self, what: str, e: Exception) -> None:
         self.app.health.toast(f"{what} failed", str(e), CRITICAL)
 
-    def export_plot(self, key: str, fmt: str) -> None:
-        spec = self.specs.get(key)
+    def _run(self, key: str) -> str:
         s = self.state
-        run = {"probe": s.v_run, "line": s.v_run, "compare": f"compare-{s.c_a}-{s.c_b}"}.get(key, s.run_sel)
+        return str({"probe": s.v_run, "line": s.v_run, "compare": f"compare-{s.c_a}-{s.c_b}"}.get(key, s.run_sel))
+
+    def export_csv(self, key: str) -> None:
+        spec = self.specs.get(key)
         if spec is None or not spec.curves:
             self.app.health.toast("Nothing to export", "the plot has no data yet", INFO)
             return
-        stem = self._dir(run) / safe_name(spec.title or spec.ylabel or key)
+        path = self._dir(self._run(key)) / f"{safe_name(spec.title or spec.ylabel or key)}.csv"
         try:
-            if fmt == "csv":
-                source = self.sources.get(key)
-                path = stem.with_suffix(".csv")
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(series_csv(source) if source is not None else plot_csv(spec), encoding="utf-8")
-                self._done("CSV", path)
-            else:
-                paths = svg_pair(spec, stem)
-                self._done("SVG light/dark pair", paths[0])
+            source = self.sources.get(key)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(series_csv(source) if source is not None else plot_csv(spec), encoding="utf-8")
+            self._done("CSV", path)
         except (OSError, ValueError) as e:
             self._failed("Export", e)
 
@@ -260,21 +256,17 @@ class ExportPanel:
 
     # Layout
 
-    def buttons(self, key: str) -> None:
-        """CSV and SVG buttons for a plot head."""
+    def buttons(self, key: str, figure: str) -> None:
+        """CSV and image export for a plot head; `figure` is the plot's selector on the page."""
+        self.app.images.register_plot(key, lambda: self.specs.get(key), lambda: self._dir(self._run(key)))
         with html.Span(classes="export"):
             html.Button(
                 "CSV",
                 classes="tb",
-                click=(self.export_plot, f"['{key}', 'csv']"),
+                click=(self.export_csv, f"['{key}']"),
                 title="The plot's data as CSV (a probe file: every sample, with units)",
             )
-            html.Button(
-                "SVG",
-                classes="tb",
-                click=(self.export_plot, f"['{key}', 'svg']"),
-                title="The plot as a light and a dark SVG, in the style of Mallard's documentation figures",
-            )
+            self.app.images.button(key, figure)
 
     def layout_results_rows(self) -> None:
         """The results viewer's export rows, in its right panel."""

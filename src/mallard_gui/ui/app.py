@@ -25,6 +25,7 @@ from trame_server import Server
 
 from .. import loading
 from ..checkinfo import diagnostic_text, suggestions
+from ..export import safe_name
 from ..mallard import Diagnostic, Mallard, MallardError, Superseded
 from ..pagelog import PageLog
 from ..runlog import RunState
@@ -46,10 +47,11 @@ from .export_panel import ExportPanel
 from .file_watch import FileWatch
 from .fmt import bytes_text as _bytes
 from .fmt import duration as _duration
-from .fmt import grouped
+from .fmt import grouped, local_time
 from .fmt import number as _fmt
 from .health_panel import HealthPanel
 from .icons import ICONS
+from .image_export import ImageExport, ImageRequest, Target
 from .inspector import Inspector
 from .monitor_plots import KEYS, MonitorPlots
 from .panes import BODY_STYLE, Panes, list_splitter, list_style, splitter
@@ -162,6 +164,10 @@ class App:
         self._view_ready = False
         self.setup = SetupTools(self)
         self.paths = PathChooser(self)
+        self.images = ImageExport(self)
+        self.images.register(
+            "case-view", Target("case-view", "the case view", False, self._image_name, self._write_image)
+        )
         self.document = DocumentPanel(self)
         self.health = HealthPanel(self)
         self.case_files = CaseFilesPanel(self)
@@ -715,26 +721,16 @@ class App:
         if block and self.scene.focus(block):
             self._update_view()
 
-    def save_image(self, camera: Any = None) -> None:
-        """The case view as a PNG file the user names, at the pixels it is drawn with (the view's size times the
-        screen's pixel ratio), in the theme shown: the scene alone, without the page's labels and handles."""
-        self.on_camera(camera)
-        observed = self.state.case_size or {}
-        size = observed.get("size") or {}
-        ratio = float(observed.get("pixelRatio") or 1)
-        pixels = (round(float(size.get("width") or 800) * ratio), round(float(size.get("height") or 600) * ratio))
+    def _image_name(self) -> tuple[Path, str]:
         root = self.session.project.root
+        return root, f"{safe_name(root.name)}-case-view"
 
-        def save(path: Path) -> None:
-            path = path if path.suffix.lower() == ".png" else path.with_name(path.name + ".png")
-            try:
-                self.scene.render_png(path, pixels)
-            except OSError as e:
-                self.state.doc_error = f"{path.name}: {e}"
-                return
-            self.state.readout = f"saved {path} · {pixels[0]}×{pixels[1]} px"
-
-        self.paths.choose("image", root, f"{root.name}-case.png", save)
+    def _write_image(self, req: ImageRequest) -> list[Path]:
+        """The case view at the pixels chosen, from where it looks, in the theme shown: the scene alone, without
+        the page's labels and handles."""
+        self.on_camera(req.extra)
+        self.scene.render_png(req.path, req.pixels)
+        return [req.path]
 
     def fit(self, camera: Any = None) -> None:
         """Fit, from where the view looks: `camera` is the browser's own when it draws (it reaches this process
@@ -897,10 +893,6 @@ class App:
     def toggle_theme(self) -> None:
         """The topbar button and View > Toggle: the other theme, kept in Settings."""
         self.settings_page.change("appearance", "theme", "light" if self.state.theme == "dark" else "dark")
-
-    def screenshot(self) -> None:
-        out = self.session.project.root / "case-view.png"
-        self.scene.render_png(out)
 
     # Runs
 
@@ -1116,7 +1108,7 @@ class App:
             {"k": "cells", "v": grouped(last.get("cells", 0)) if last else "–"},
             {"k": "ranks", "v": f"{prov.get('ranks', 1)} · {prov.get('host') or ''}" if prov else "–"},
             {"k": "device", "v": str(prov.get("device") or "–")},
-            {"k": "started", "v": str(prov.get("start_time") or "").replace("T", " ")[:16] or "–"},
+            {"k": "started", "v": local_time(prov.get("start_time")) if prov.get("start_time") else "–"},
             {"k": "restart of", "v": _restart_of(start)},
             {"k": "parts", "v": str(st.starts) if st.starts > 1 else "1"},
             {"k": "directory", "v": record.home.get("directory", "")},
@@ -1184,6 +1176,7 @@ class App:
                     "mallard_gui/toml.js",
                     "mallard_gui/chart.js",
                     "mallard_gui/panes.js",
+                    "mallard_gui/image.js",
                 ],
             }
         )
@@ -1237,6 +1230,7 @@ class App:
             self.setup.launch_dialog()
             self.inspector.fields_dialog()
             self.paths.layout()
+            self.images.layout()
 
     def _topbar(self) -> None:
         with html.Div(classes="topbar"):
@@ -1559,12 +1553,12 @@ class App:
                 aria_label="Frame the selected zone",
                 disabled=("!blocks.length",),
             )
-            html.Button(
-                v_html="icons.camera",
-                classes="icon-btn",
-                click=(self.save_image, "[window.mallardZoom.camera('caseview')]"),
-                title="Save the view as a PNG image",
-                disabled=("!blocks.length",),
+            self.images.button(
+                "case-view",
+                ".viewport:not(.results-view)",
+                extra="window.mallardZoom.camera('caseview')",
+                disabled="!blocks.length",
+                icon=True,
             )
             html.Button(
                 v_html="icons.fit",
@@ -1952,7 +1946,7 @@ class App:
                     with html.Div(classes="plot"):
                         with html.Div(classes="plot-head"):
                             html.Span(classes="grow")
-                            self.exports.buttons(f"monitor{i}")
+                            self.exports.buttons(f"monitor{i}", f"#{KEYS[i]}")
                             with html.Select(
                                 aria_label=f"plot {i + 1}", change=(self.set_plot, f"[{i}, $event.target.value]")
                             ):

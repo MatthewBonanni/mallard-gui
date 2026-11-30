@@ -384,6 +384,28 @@ def test_switching_to_mass_fractions_without_molar_masses_asks_to_clear(mix: Any
     eventually(lambda: toml(pg), lambda t: "Y = {O2 = 0.0}" in t)
 
 
+@pytest.fixture(scope="module")
+def empty_mix(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("empty-mixture"), runs=False)
+    mixture(project, "")
+    (project / "input.toml").write_text((project / "input.toml").read_text() + "\n[initialize.X]\n")
+    with serve(project, env) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg
+        browser.close()
+
+
+def test_an_empty_composition_table_is_an_empty_composition_editor(empty_mix: Any) -> None:
+    pg = empty_mix
+    select(pg, "Initial state")
+    row = comp_row(pg)
+    assert row.locator(".comp-entry").count() == 0
+    row.locator(".comp-add").click()
+    pg.keyboard.type("N2")
+    pg.keyboard.press("Enter")
+    eventually(lambda: initialize(pg), lambda t: "X = {N2 = 0.0}" in t)
+
+
 def test_a_key_naming_species_or_zones_is_a_dropdown_of_them(mix: Any) -> None:
     pg = mix
     select(pg, "Initial state")
@@ -544,6 +566,35 @@ def test_a_vector_is_a_box_per_component_and_a_bad_one_writes_nothing(page: Any)
     y.fill("0.0")
     y.press("Enter")
     eventually(lambda: toml(pg), lambda t: "point = [2.5, 0.0]" in t)
+
+
+@pytest.fixture(scope="module")
+def region_page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("region"), runs=False)
+    path = project / "input.toml"
+    path.write_text(path.read_text() + '\n[regions.box]\ntype = "rectangle"\ncenter = [1.0, 0.5]\nsize = [0.4, 0.2]\n')
+    with serve(project, env) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg
+        browser.close()
+
+
+def test_a_named_regions_page_edits_its_vectors_and_offers_every_key(region_page: Any) -> None:
+    pg = region_page
+    select(pg, "box")
+    assert pg.locator("input[aria-label='regions.box.size y']").input_value() == "0.2"
+    x = pg.locator("input[aria-label='regions.box.center x']")
+    assert x.input_value() == "1.0"
+    x.fill("1.0 + 0.5 * t")  # a moving region
+    x.press("Enter")
+    eventually(lambda: toml(pg), lambda t: 'center = ["1.0 + 0.5 * t", 0.5]' in t)
+    pg.locator("input[type=checkbox][aria-label='regions.box.flip']").check()
+    eventually(lambda: toml(pg), lambda t: "flip = true" in t)
+    pg.evaluate(OPEN_ALL)
+    count = pg.locator("input[aria-label='regions.box.repeat.count']")
+    count.fill("3")
+    count.press("Enter")
+    eventually(lambda: toml(pg), lambda t: "repeat.count = 3" in t)
 
 
 def test_an_empty_list_offers_add_and_no_switch(page: Any) -> None:

@@ -388,6 +388,17 @@ def test_a_2d_case_offers_no_key_only_3d_reads(cylinder_project: Path) -> None:
     assert s.general["forces.zone"].dims == [3] and not rows(s, "el:forces[0]", "forces[0]")["zone"]["readonly"]
 
 
+def test_a_feature_whose_keys_2d_does_not_read_keeps_its_title(cylinder_project: Path) -> None:
+    """Every `boundaries.wall_model` key is 3D-only in the catalog: the switch sat on a group titled
+    "not read in 2D" and the table's own name was gone."""
+    s = session(cylinder_project)
+    page = groups(s, "el:boundaries[1]")
+    model = page["boundaries[1].wall_model"]
+    assert model["title"] == "wall_model" and model["feature"]["name"] == "Wall model"
+    unread = page["boundaries[1].wall_model#unread"]
+    assert not unread["feature"] and unread["hidden"]  # under the switch, which is off
+
+
 def test_a_3d_only_key_the_2d_input_sets_is_flagged_with_reset(cylinder_project: Path) -> None:
     text = (cylinder_project / "input.toml").read_text()
     text = text.replace('prefix = "./solut/cylinder"\n', 'prefix = "./solut/cylinder"\nboundary = "cylinder"\n', 1)
@@ -523,3 +534,12 @@ def test_a_choice_of_models_links_each_to_its_theory_section_on_the_website(cyli
 def test_site_urls_follow_mkdocs_directory_urls() -> None:
     assert site_url("docs/theory/index.md#notation") == "https://matthewbonanni.github.io/mallard/docs/theory/#notation"
     assert site_url("docs/guide/les.md") == "https://matthewbonanni.github.io/mallard/docs/guide/les/"
+
+
+def test_a_table_leads_with_its_name_and_type(cylinder_project: Path) -> None:
+    """The keys were alphabetical: a boundary's type sat between p and u, face_reconstruction's under 15 others."""
+    s = session(cylinder_project)
+    boundary = [r["label"] for r in groups(s, "el:boundaries[1]")["boundaries[1]"]["rows"]]
+    assert boundary[:2] == ["name", "type"]
+    reconstruction = groups(s, "section:numerics")["numerics.face_reconstruction"]["rows"]
+    assert reconstruction[0]["label"] == "type"
