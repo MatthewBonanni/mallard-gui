@@ -966,6 +966,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 /* Every row's inputs share one right edge: a row with no unit keeps the unit column empty */
 .pgroup .prow .pval:has(> input, > select, > .dd):not(:has(> .qunit, > .unit, > .qsi, > .pickbtn)) {
   padding-right: calc(var(--m-space-3) + var(--unit-w) - 1px); }
+.pgroup .prow .pval > .muted + .qunit { margin-left: auto; }
 .pgroup .prow .pval > .pickbtn { order: 1; box-sizing: border-box; width: calc(var(--unit-w) - 5px); margin-right: 0; }
 .prow .unit.unknown { color: var(--m-warning); cursor: help; }
 .pgroup .prow .ro { overflow-wrap: anywhere; line-height: 15px; padding-top: 4px; padding-bottom: 4px; }
