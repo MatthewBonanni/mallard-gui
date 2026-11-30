@@ -1302,7 +1302,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .pgroup .prow .pval > .kadd { flex: none; height: var(--field-h); padding: 0 var(--m-space-4) 0 var(--m-space-3); gap: 4px;
   font-size: var(--m-small); border-radius: var(--m-radius-sm); box-shadow: none; }
 .kadd > span:first-child { display: inline-flex; color: var(--m-text-muted); }
-.kadd svg { width: 14px; height: 14px; }
+.kadd svg { width: 16px; height: 16px; }
 .pgroup .prow .pval > .kadd + .qunit { margin-left: auto; }
 .vcomp .vlab { padding: 0 4px 0 6px; color: var(--m-text-muted); font-size: var(--m-small); font-family: var(--m-font-mono); }
 .vcomp input, .vcomp input:focus { flex: 1; min-width: 0; border: none; box-shadow: none; background: transparent; height: 100%;
