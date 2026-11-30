@@ -242,6 +242,7 @@ def test_a_dimensional_case_labels_the_key_in_its_unit_with_a_true_superscript(s
     assert "Menlo" in next(iter(literal)) or "Mono" in next(iter(literal))
     for theme in ("light", "dark"):
         pg.evaluate(f"window.trame.state.set('theme', '{theme}')")
-        eventually(lambda: plot.inner_html(), lambda h, t=theme: ("#ece4e7" in h) == (t == "dark"))  # redrawn
+        dark = theme == "dark"
+        eventually(plot.inner_html, lambda h: ("#ece4e7" in h) == dark)  # noqa: B023  (redrawn in the theme)
         shot(pg, f"7-dimensional-{theme}")
     dialog.locator("button", has_text="Cancel").click()
