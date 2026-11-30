@@ -710,7 +710,7 @@ def test_every_expression_key_shows_f_x_in_its_field_with_its_variables(expressi
         row = pg.locator(".prow", has=pg.locator(f"[aria-label^='{key}']")).first
         badge = row.locator("button.fxb")
         assert badge.inner_text() == "f(x)", key
-        assert badge.get_attribute("title") == "Takes an expression of x, y, z. Click for the expressions guide."
+        assert badge.get_attribute("title") == "Takes an expression of x, y, z. Click to build it with a live preview."
     assert pg.locator(".prow", has=pg.locator("[aria-label='initialize.type']")).locator(".fxb").count() == 0
     rho = pg.locator("input[aria-label='initialize.rho']")
     badge, field = pg.locator(".prow", has=rho).locator(".fxb").bounding_box(), rho.bounding_box()

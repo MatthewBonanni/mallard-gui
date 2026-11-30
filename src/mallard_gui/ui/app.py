@@ -44,6 +44,7 @@ from .document_panel import PAGES, DocumentPanel
 from .dropdown import dropdown
 from .empty import empty_state
 from .export_panel import ExportPanel
+from .expression_builder import ExpressionBuilder
 from .file_watch import FileWatch
 from .fmt import bytes_text as _bytes
 from .fmt import duration as _duration
@@ -168,6 +169,7 @@ class App:
         self.images.register(
             "case-view", Target("case-view", "the case view", False, self._image_name, self._write_image)
         )
+        self.expression_builder = ExpressionBuilder(self)
         self.document = DocumentPanel(self)
         self.health = HealthPanel(self)
         self.case_files = CaseFilesPanel(self)
@@ -1156,7 +1158,8 @@ class App:
             self.setup.launch_dialog()
             self.inspector.fields_dialog()
             self.paths.layout()
-            self.images.layout()
+            self.expression_builder.layout()
+            self.images.layout()  # above the builder, which exports through it
 
     def _topbar(self) -> None:
         with html.Div(classes="topbar"):
@@ -1646,7 +1649,7 @@ class App:
                 click=(self.inspector.reveal, "[r.path]"),
             )
             with html.Div(classes="pval", style=("r.label ? '' : 'grid-column: 1 / 3'",)):
-                self.inspector.expression_badge()
+                self.expression_builder.badge()
                 html.Div(
                     "{{ r.value }}",
                     classes=("['ro', {link: !r.label}]",),
