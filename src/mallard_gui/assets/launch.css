@@ -37,6 +37,10 @@
 .prow .su-tp { white-space: normal; font-size: 11px; line-height: 15px; padding-top: 4px; padding-bottom: 4px; }
 .su-tp.estimated { color: var(--m-text-muted); }
 .su-tp.measured { color: var(--m-success); }
+/* A choice whose labels are wider than the value column: the label above it, the choice the column's width */
+.su-dialog .prow.stack { grid-template-columns: 1fr; }
+.su-dialog .prow.stack .plabel { min-height: var(--m-row); }
+.su-dialog .prow.stack .pval { padding-left: var(--m-space-5); padding-bottom: 6px; }
 .su-check-state { font-size: 11px; color: var(--m-text-muted); }
 /* The estimate at a glance: large figures, then the plots over ranks */
 .su-headline { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--m-border); }
@@ -61,9 +65,8 @@
 .su-chart { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--m-border); background: var(--m-bg); }
 .su-chart:last-child { border-right: none; }
 .su-chart-t { padding: 6px var(--m-space-5) 0; font-size: var(--m-body); font-weight: 600; color: var(--m-text); }
-.su-chart .m-chart { height: 170px; flex: none; }
-.su-chart-s { padding: 0 var(--m-space-5); font-size: var(--m-small); white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; }
+.su-chart .m-chart { height: 170px; flex: none; margin-top: auto; }
+.su-chart-s { padding: 0 var(--m-space-5); font-size: var(--m-small); line-height: 15px; }
 .su-chart.secondary .su-chart-t { font-weight: 400; color: var(--m-text-muted); }
 .su-chart .m-chart .tb, .su-chart .m-chart-bar { display: none; }
 /* A dialog's title band */
