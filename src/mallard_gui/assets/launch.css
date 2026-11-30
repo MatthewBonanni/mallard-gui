@@ -71,9 +71,5 @@
 .su-chart .m-chart .tb, .su-chart .m-chart-bar { display: none; }
 /* A dialog's title band */
 .su-dialog > .panel-head { height: 44px; padding: 0 var(--m-space-6); font-size: var(--m-title); }
-.su-dialog > .panel-head /* A choice whose labels are wider than the value column: the label above it, the choice the column's width */
-.su-dialog .prow.stack { grid-template-columns: 1fr; }
-.su-dialog .prow.stack .plabel { min-height: var(--m-row); }
-.su-dialog .prow.stack .pval { padding-left: var(--m-space-5); padding-bottom: 6px; }
-.su-check-state { font-size: var(--m-small); }
+.su-dialog > .panel-head .su-check-state { font-size: var(--m-small); }
 .su-dialog > .actions { height: 52px; padding: 0 var(--m-space-6); }
