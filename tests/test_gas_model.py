@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from mallard_gui.mallard import Mallard
 from mallard_gui.session import Session
 
 from .conftest import FakeMallard
@@ -61,3 +62,30 @@ def test_a_build_without_the_listing_keeps_the_gas_key(cylinder_project: Path) -
     groups = physics(s)
     assert groups[0]["title"] != "GAS MODEL"
     assert "physics.gas" in [r["path"] for g in groups for r in g["rows"]]
+
+
+class HungModels(FakeMallard):
+    """`list models` run through the real command runner on a stub `mallard` that never answers it."""
+
+    def __init__(self, stub: Path) -> None:
+        super().__init__()
+        self.runner = Mallard(stub, timeout=0.5)
+
+    def gas_models(self, input_file: Path) -> dict[str, Any] | None:
+        return self.runner.gas_models(input_file)
+
+
+def test_a_hung_list_models_leaves_the_check_whole_and_says_so(cylinder_project: Path, tmp_path: Path) -> None:
+    """A `list models` that timed out raised out of the middle of the check: its diagnostics, structure and
+    boundary rows were lost. The check stands, the gas keys are shown, and a warning says why."""
+    stub = tmp_path / "mallard"
+    stub.write_text("#!/bin/sh\nexec sleep 30\n")
+    stub.chmod(0o755)
+    whole = session(cylinder_project, models=False)
+    s = Session(cylinder_project, HungModels(stub))  # type: ignore[arg-type]
+    report = s.check()
+    assert s.structure is report and s.report is report
+    *same, notice = report.diagnostics
+    assert [(d.code, d.message) for d in same] == [(d.code, d.message) for d in whole.report.diagnostics]
+    assert notice.severity == "warning" and notice.message.startswith("mallard list models: no answer in 0.5 s")
+    assert "physics.gas" in [r["path"] for g in physics(s) for r in g["rows"]]
