@@ -56,6 +56,8 @@ and layout kept.
 - **Expressions**: a key that takes an expression has `f(x)` in its field (in each of a vector's boxes); hovering the key says of which
   variables (x, y, z, t or fewer) and links to Mallard's expressions guide. While you type, Mallard checks the
   expression and shows a syntax error or an unknown variable under the field, before anything is written.
+  A number field of such a key takes a number in the selected unit or an expression, which is in SI: the field
+  then shows the SI unit in place of the selector.
 - **Presets**: a section with a `preset` key shows the preset in effect, the keys it fills, and what switching
   would change, as `mallard input resolve` reports them.
 - **Boundaries**: zones without a condition show "no condition"; choose one in Properties.

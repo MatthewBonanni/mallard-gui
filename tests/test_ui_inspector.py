@@ -711,6 +711,32 @@ def test_a_unit_typed_or_picked_shows_while_the_input_holds_si(si_page: Any) -> 
     eventually(lambda: toml(pg), lambda t: "u = [20, 0]" in t)
 
 
+def test_a_number_field_that_takes_expressions_accepts_one_and_shows_its_si_unit(si_page: Any) -> None:
+    """#27: once a number key held an expression, its field refused every edit ("is not a valid number")."""
+    pg = si_page
+    select(pg, "Initial state")
+    p = pg.locator("input[aria-label='initialize.p']")
+    row = pg.locator(".prow", has=p)
+    assert row.locator(".dd[aria-label='initialize.p unit']").count() == 1  # a number: its unit selector
+    edges = p.evaluate("e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]")
+    for text in ("1e5 + 10 * x", "2e5 - y"):
+        p.fill(text)
+        p.press("Enter")
+        want = f'p = "{text}"'
+        eventually(lambda: toml(pg), lambda doc: want in doc)  # noqa: B023  (waited on here)
+        eventually(lambda: p.input_value(), lambda v: v == text)  # noqa: B023
+        assert row.locator(".perr").count() == 0
+    unit = row.locator(".qsi")
+    assert unit.inner_text() == "Pa" and unit.get_attribute("title") == "An expression is in SI units: Pa"
+    assert p.evaluate("e => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]") == edges
+    assert row.locator(".dd[aria-label='initialize.p unit']").count() == 0
+    assert row.locator("button.fxb").count() == 1
+    p.fill("101325")
+    p.press("Enter")
+    eventually(lambda: toml(pg), lambda doc: "p = 101325\n" in doc)
+    eventually(lambda: row.locator(".dd[aria-label='initialize.p unit']").count(), lambda n: n == 1)
+
+
 @pytest.fixture(scope="module")
 def models_page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
     project, env = make_world(tmp_path_factory.mktemp("models"), runs=False)

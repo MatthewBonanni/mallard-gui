@@ -963,7 +963,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .pgroup .prow .pval:has(> .unit) { gap: 0; }
 .m-sup { font-size: 70%; vertical-align: super; line-height: 0; }
 /* Every row's inputs share one right edge: a row with no unit keeps the unit column empty */
-.pgroup .prow .pval:has(> input, > select, > .dd):not(:has(> .qunit, > .unit, > .pickbtn)) {
+.pgroup .prow .pval:has(> input, > select, > .dd):not(:has(> .qunit, > .unit, > .qsi, > .pickbtn)) {
   padding-right: calc(var(--m-space-3) + var(--unit-w) - 1px); }
 .pgroup .prow .pval > .muted + .qunit { margin-left: auto; }
 .pgroup .prow .pval > .pickbtn { order: 1; box-sizing: border-box; width: calc(var(--unit-w) - 5px); margin-right: 0; }
@@ -1046,6 +1046,9 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .pgroup .prow .pval:has(> .qunit) { gap: 0; }
 .prow .pval > .qnum:has(+ .qunit) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .prow .pval > .qnum + .qunit { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+.prow .qsi { flex: none; box-sizing: border-box; width: calc(var(--unit-w) - 1px); padding: 0 4px 0 6px; overflow: hidden;
+  text-overflow: ellipsis; font-size: var(--m-small); color: var(--m-text-muted); cursor: help; }
+.pgroup .prow .pval:has(> .qsi) { gap: 0; }
 .dd-pop { position: fixed; z-index: 70; display: flex; flex-direction: column; max-width: min(420px, 90vw);
   background: var(--m-raised); border: 1px solid var(--m-border-strong); border-radius: var(--m-radius-lg);
   box-shadow: var(--m-shadow-2); overflow: hidden; }
