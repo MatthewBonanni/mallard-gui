@@ -29,6 +29,7 @@ POINTS = {
     "probes.region.regions.translate",
     "write_data.point",
     "regions.<name>.center",
+    "regions.<name>.size",
     "regions.<name>.pivot",
     "regions.<name>.translate",
     "regions.<name>.repeat.pivot",

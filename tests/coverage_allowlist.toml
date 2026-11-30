@@ -27,22 +27,6 @@
 "statistics.spectra.directions" = "raw TOML box: no control for a list of directions"
 "statistics.spectra.fields" = "raw TOML box: the field picker covers write_data.fields only"
 "statistics.spectra.products" = "raw TOML box: no control for a list of field products"
-"regions.<name>.center" = "a named region's page finds no catalog entry for its keys (regions.x.center is not regions.<name>.center): raw TOML box, not the vector editor"
-"regions.<name>.size" = "a named region's page finds no catalog entry for its keys (regions.x.size is not regions.<name>.size): raw TOML box, not the vector editor"
-"regions.<name>.condition" = "a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.edge" = "a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.filled" = "a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.flip" = "a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.resolution" = "a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.pivot" = "region transforms: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.rotate" = "region transforms: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.scale" = "region transforms: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.translate" = "region transforms: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.repeat" = "region repeats: a raw TOML box on a named region's page, not a table of its own"
-"regions.<name>.repeat.count" = "region repeats: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.repeat.pivot" = "region repeats: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.repeat.rotate" = "region repeats: a named region's page lists only the keys it sets, and no Add region template sets this"
-"regions.<name>.repeat.translate" = "region repeats: a named region's page lists only the keys it sets, and no Add region template sets this"
 
 # Keys, by catalog path, whose value the GUI loses, changes, adds or refuses when it writes back what it shows
 # and saves (each a GUI bug to fix).
