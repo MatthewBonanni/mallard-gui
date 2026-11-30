@@ -563,9 +563,9 @@ def test_a_named_regions_page_edits_its_vectors_and_offers_every_key(region_page
     assert pg.locator("input[aria-label='regions.box.size y']").input_value() == "0.2"
     x = pg.locator("input[aria-label='regions.box.center x']")
     assert x.input_value() == "1.0"
-    x.fill("1.5")
+    x.fill("1.0 + 0.5 * t")  # a moving region
     x.press("Enter")
-    eventually(lambda: toml(pg), lambda t: "center = [1.5, 0.5]" in t)
+    eventually(lambda: toml(pg), lambda t: 'center = ["1.0 + 0.5 * t", 0.5]' in t)
     pg.locator("input[type=checkbox][aria-label='regions.box.flip']").check()
     eventually(lambda: toml(pg), lambda t: "flip = true" in t)
     pg.evaluate(OPEN_ALL)
