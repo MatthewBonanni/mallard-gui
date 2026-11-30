@@ -869,7 +869,6 @@ class SetupTools:
                     classes="btn primary su-launch-btn",
                     click=self.start,
                     disabled=("!!run_blocked || !!su_launch.busy",),
-                    aria_label="Launch",
                 ):
                     html.Span(v_html="icons.play")
                     html.Span(
