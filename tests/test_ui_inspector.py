@@ -4,6 +4,7 @@ inspector's narrowest. Needs Google Chrome (Playwright's channel)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections.abc import Iterator
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from .test_choices import mixture
 from .test_expressions import expression_mallard
@@ -435,26 +437,23 @@ def test_a_file_key_opens_the_file_picker_and_stores_a_relative_path(mix: Any) -
     eventually(lambda: toml(pg), lambda t: 'cache_file = "cylinder.msh"' not in t)
 
 
-def test_alternatives_are_groups_under_a_selector_that_asks_before_clearing(page: Any) -> None:
+def test_alternatives_are_one_selector_of_mallards_keys_that_asks_before_clearing(page: Any) -> None:
     pg = page
-    pg.evaluate("() => window.trame.state.set('prop_toggled', [])")  # groups as they start (OPEN_ALL opened them)
     select(pg, "Run")
-    head = pg.locator(".pgroup", has=pg.locator(".gtitle:text-is('CFL number or Fixed time step')"))
-    seg = head.locator(".oneof .seg")
-    assert seg.all_inner_texts() == ["CFL number", "Fixed time step"]
-    assert head.locator(".oneof .seg.on").inner_text() == "CFL number"
-    unused = pg.locator(".pgroup", has=pg.locator(".gtitle:text-is('Fixed time step')"))
-    assert unused.locator(".note").inner_text() == "not used"
-    assert unused.locator(".group-head").get_attribute("aria-expanded") == "false"
-    assert unused.locator("input[aria-label='run.dt']").count() == 0  # collapsed
+    group = pg.locator(".pgroup", has=pg.locator(".gtitle:text-is('[run]')"))
+    seg = group.locator(".oneof .seg")
+    assert seg.all_inner_texts() == ["cfl", "dt"]
+    assert group.locator(".oneof .seg.on").inner_text() == "cfl"
+    assert pg.locator(".gtitle", has_text=" or ").count() == 0  # no group of its own to open
+    assert pg.locator("input[aria-label='run.dt']").count() == 0  # the unused key is not offered
     assert pg.locator("input[aria-label='run.cfl']").is_visible()
     seg.nth(1).click()
-    ask = head.locator(".oneof-ask")
+    ask = group.locator(".oneof-ask")
     ask.wait_for()
     assert "clear cfl" in ask.inner_text()
     ask.locator("button", has_text="Clear and switch").click()
     eventually(lambda: toml(pg), lambda t: "\ncfl =" not in t)
-    eventually(lambda: head.locator(".oneof .seg.on").inner_text(), lambda t: t == "Fixed time step")
+    eventually(lambda: group.locator(".oneof .seg.on").inner_text(), lambda t: t == "dt")
     dt = pg.locator("input[aria-label='run.dt']")
     dt.fill("0.001")
     dt.press("Enter")
@@ -481,7 +480,7 @@ def test_an_unset_key_shows_what_leaving_it_out_means(unset_page: Any) -> None:
     assert pg.locator("input[aria-label='run.n_steps']").get_attribute("placeholder") == "not set: no step limit"
     assert pg.locator("input[aria-label='run.step_queue']").get_attribute("placeholder") == "3"
     pg.locator(".prow", has=wall).hover()
-    eventually(lambda: pg.locator(".key-help").inner_text(), lambda t: "default none: no wall-clock limit" in t)
+    eventually(lambda: pg.locator(".key-help").inner_text(), lambda t: "if left out: no wall-clock limit" in t)
 
 
 NEAR_WAKE_FIELDS = 'fields = ["RHO", "U", "P", "VORTICITY", "CP", "Q_CRITERION"]'
@@ -516,6 +515,24 @@ def test_a_field_list_is_picked_from_the_cases_fields_and_written_as_its_array(p
     assert NEAR_WAKE_FIELDS in toml(pg)  # nothing written before Apply
     dialog.locator("button:text-is('Apply')").click()
     eventually(lambda: toml(pg), lambda t: f"fields = {expect}" in t)
+
+
+def test_a_surface_field_a_filled_region_cannot_write_is_greyed_with_why(page: Any) -> None:
+    pg = page
+    row = open_fields(pg)
+    row.locator("button[aria-label='Choose write_data[2].fields']").click()
+    dialog = pg.locator(".fpick-modal")
+    cf = dialog.locator(".fpick-row", has=pg.locator(".fpick-name:text-is('CF')"))
+    assert "off" in (cf.get_attribute("class") or "") and cf.locator("input").is_disabled()
+    assert cf.locator(".fpick-off").inner_text().strip() == "needs a wall zone as region"
+    assert "covers cells, not faces" in (cf.get_attribute("title") or "")
+    group = dialog.locator(".fpick-group", has=pg.locator(".fpick-gname:text-is('surface')"))
+    assert group.locator(".fpick-goff").inner_text() == "this entry: its region covers cells, not faces"
+    rho = dialog.locator(".fpick-row", has=pg.locator(".fpick-name:text-is('RHO')"))
+    assert "off" not in (rho.get_attribute("class") or "") and rho.locator("input").is_enabled()
+    surface = dialog.locator(".fpick-ghead", has_text="surface").locator("input")
+    assert surface.is_disabled()  # nothing in it to pick
+    dialog.locator("button:text-is('Cancel')").click()
 
 
 @pytest.fixture(scope="module")
@@ -964,6 +981,7 @@ LES_TEXT = {
         "description": "The subgrid-scale eddy-viscosity model.",
         "when": "while [les] is in the input",
         "value_notes": {"wale": {"summary": "Wall-adapting local eddy viscosity"}},
+        "docs": "docs/input.md#les",
     },
 }
 
@@ -1023,7 +1041,33 @@ def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collap
     def shown() -> str:
         focus_model(pg)
         if show.count():
-            show.dispatch_event("click")
+            with contextlib.suppress(PlaywrightTimeout):  # redrawn away meanwhile: the next try clicks it
+                show.dispatch_event("click", timeout=1000)
         return " ".join(strip.all_inner_texts())
 
     eventually(shown, lambda t: "subgrid-scale" in t)
+
+
+def test_the_help_strip_links_the_reference_and_shows_no_empty_lines(help_page: Any) -> None:
+    pg, _ = help_page
+    select(pg, "LES")
+    if pg.locator(".feature-off").count():
+        turn_on(pg)
+    strip = pg.locator(".key-help")
+    show = strip.get_by_role("button", name="Show the help")
+
+    def shown() -> str:  # the strip may be collapsed by the test before, and the page still redrawing
+        focus_model(pg)
+        if show.count():
+            with contextlib.suppress(PlaywrightTimeout):
+                show.dispatch_event("click", timeout=1000)
+        return " ".join(strip.all_inner_texts()) if strip.locator("button.kh-ref").count() else ""
+
+    text = eventually(shown, lambda t: "subgrid-scale" in t)
+    assert "2D & 3D" not in text and "default none" not in text
+    assert strip.locator("button.kh-ref").inner_text() == "Reference"
+    c = pg.locator("input[aria-label='les.C']")
+    eventually(
+        lambda: (c.focus(), " ".join(strip.all_inner_texts()))[1], lambda t: "les.C" in t and "has no description" in t
+    )
+    assert strip.locator("button.kh-ref").count() == 0

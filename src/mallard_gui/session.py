@@ -9,7 +9,7 @@ import json
 import tempfile
 import threading
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -30,7 +30,7 @@ from .data.manager import DataManager
 from .data.relocate import RelocateError, Relocator, RestartCheck
 from .executables import Executables
 from .features import FEATURES, has_content, is_on, missing_mechanism
-from .fields import FieldCatalog, toml_array
+from .fields import FieldCatalog, Where, toml_array
 from .grouping import grouped
 from .input_doc import InputDocument, display_value, format_path, parse_path, parse_value
 from .live import CONTROL_FILE_INTERVAL
@@ -44,6 +44,8 @@ from .mallard import (
     Species,
     Superseded,
     bare_literal,
+    catalog_html,
+    catalog_text,
     read_catalog,
     site_url,
 )
@@ -57,7 +59,7 @@ from .setup.editor import COORDINATE_KEYS, canonical
 from .throughput import TIME_CAP, Summary, Throughput, from_runs, from_table, interval_for
 from .throughput import measure as measure_throughput
 from .units import Dim, UnitError, convert, dimension_of, field_of, parse_unit, si_unit, store
-from .vectors import component, point_list_of, vector_of
+from .vectors import SHAPED, component, point_list_of, vector_of
 from .view.scene import label_of
 from .viewer.batch import BatchImages
 from .viewer.client import LocalViewer, RemoteViewer, StdioViewer, Viewer, start_remote_viewer
@@ -128,13 +130,25 @@ OTHER_GROUP = "Other"
 _KNOWN_TABLES = {t for _, _, tables in SECTIONS for t in tables}
 
 
-# Keys a table leads with: which entry it is and what kind, on which its other keys depend.
-LEAD = ("name", "type")
+# Keys a table leads with: which entry it is and what kind or model, on which its other keys depend.
+LEAD = ("name", "type", "model")
 
 
 def catalog_path(path: str) -> str:
     """`boundaries[1].T` and `boundaries[name = "x"].T` -> `boundaries.T`, as the catalog names keys."""
     return ".".join(s for s in parse_path(path) if isinstance(s, str))
+
+
+def region_form(key: str, described: Container[str]) -> str:
+    """A key of an inline region (`write_data.region.center`, `probes.region.regions.size`) as `[regions]` names
+    it, where `described` has only that form: a region takes the same keys wherever it is written."""
+    if key in described:
+        return key
+    segments = key.split(".")
+    for i in range(len(segments) - 2, 0, -1):
+        if segments[i] == "region" or (segments[i] == "regions" and segments[i - 1] == "region"):
+            return ".".join(["regions", "<name>", *segments[i + 1 :]])
+    return key
 
 
 @dataclass
@@ -157,6 +171,7 @@ class Row:
     unit_options: list[str] = field(default_factory=list)
     origin: str = ""  # "preset" (a preset fills it) or "override" (the input sets it over the preset)
     other_dim: str = ""  # "3D only" for a key the case's dimension does not read
+    unread: str = ""  # why this case does not read a key of a table it reads (`unread_reason`)
     unset: str = ""  # "not set" (": no wall-clock limit"): an unset key with no default value
     help: dict[str, Any] = field(default_factory=dict)  # the key's catalog entry, for the key help
     entry: str = ""  # a link row's array entry (`sponges[1]`), which it can duplicate and delete
@@ -432,16 +447,31 @@ class Session:
                 )
 
     def reads(self, path: str) -> frozenset[str] | None:
-        """The keys a typed table reads, as Mallard reports them for this input; None when not known (an untyped
-        table, a stale catalog, a table the case's catalog does not have yet)."""
+        """The keys a typed table reads, as Mallard reports them for this input: per kind where the input mixes
+        kinds (kept while the input fails), else the case catalog's; failing that, by the `for_types` of the
+        general catalog's keys. None when not known. A table the input leaves out has no type yet: its type alone."""
         cp = self.catalog_key(path)
         table = self.doc.get(path)
-        if not isinstance(table, dict) or not self.case_catalog or self.catalog_stale or cp not in self.typed_paths():
+        if table is None and cp in self.typed_paths():
+            return frozenset({"type"})
+        if not isinstance(table, dict) or cp not in self.typed_paths():
             return None
+        found: frozenset[str] | None = None
         if typed.mixed(self.doc.data, cp):
-            return self.entry_reads.get((cp, typed.signature(table)))
-        found = frozenset(k.rpartition(".")[2] for k in self.catalog if k.rpartition(".")[0] == cp)
-        return found or None
+            found = self.entry_reads.get((cp, typed.signature(table)))
+        elif self.case_catalog and not self.catalog_stale:
+            found = frozenset(k.rpartition(".")[2] for k in self.catalog if k.rpartition(".")[0] == cp) or None
+        return found if found is not None else self._type_reads(cp, table)
+
+    def _type_reads(self, cp: str, table: dict[str, Any]) -> frozenset[str] | None:
+        """The keys of a table its type reads, from the general catalog's `for_types` (Mallard #1487); None when it
+        gives none for this type: a type its inputs do not exercise is unknown, not unread."""
+        kind = table.get("type")
+        keys = self._index().get(cp, [])
+        stated = {k: i.for_types for k in keys if (i := self.general.get(f"{cp}.{k}")) and i.for_types}
+        if not isinstance(kind, str) or not any(kind in types for types in stated.values()):
+            return None
+        return frozenset(k for k in keys if kind in stated.get(k, [kind]))
 
     def refresh_species(self) -> None:
         """The mechanism's species, for composition editors and species names; a mechanism that does not load
@@ -465,7 +495,46 @@ class Session:
         """What a field list (`write_data[2].fields`) can name, or None when it is not one Mallard lists."""
         if self.catalog_key(path) != "write_data.fields" or self.case_fields is None:
             return None
-        return FieldCatalog(self.case_fields, self.build_fields, "write_data")
+        return FieldCatalog(self.case_fields, self.build_fields, "write_data", self._writes_where(path))
+
+    def _writes_where(self, fields: str) -> Where | None:
+        """What a `[[write_data]]` entry's regions are, as the check reports them: the whole mesh; boundary zones,
+        walls or not; regions of faces (a dimension below the case's) or of cells. None before a check."""
+        entry = format_path(parse_path(fields)[:-1])
+        el = self.doc.get(entry)
+        if not isinstance(el, dict) or self.structure is None:
+            return None
+        if "region" not in el and "regions" not in el:
+            return Where(False, False, "this entry writes the whole mesh")
+        listed = el.get("regions") if "regions" in el else [el.get("region")]
+        dim = self.structure.dim or self.case_dim
+        conditions = {b["zone"]: str(b.get("condition") or "") for b in self.structure.boundaries}
+        reported = {str(r["name"]): r for r in self.structure.regions}
+        inline = setup_regions.selector_path(self.doc.data, self.doc.resolve(entry)) + ".region"
+        faces: list[bool | None] = []
+        walls: list[bool | None] = []
+        why = ""
+        for v in listed if isinstance(listed, list) else []:
+            name = v if isinstance(v, str) else ""
+            if name in conditions:
+                faces.append(True)
+                walls.append(conditions[name].startswith("wall"))
+                why = why or ("" if walls[-1] else f"zone {name} is not a wall")
+                continue
+            r = reported.get(name) if name else reported.get(inline) if "region" in el else None
+            if r is None or not isinstance(r.get("dimension"), int) or dim is None:
+                faces.append(None)
+                walls.append(None)
+                continue
+            faces.append(r["dimension"] < dim)
+            walls.append(False)
+            what = f"region {name}" if name else "its region"
+            why = why or (f"{what} is not a wall zone" if faces[-1] else f"{what} covers cells, not faces")
+        return Where(
+            None if None in faces else all(faces),
+            None if None in walls else all(walls),
+            f"this entry: {why}" if why else "",
+        )
 
     def field_entries(self, path: str) -> list[str]:
         value = self.doc.get(path)
@@ -781,7 +850,7 @@ class Session:
         dimension from the input reference's Units table (`unit_keys`) where the catalog gives none; a key the
         reference gives as a plain number of a fixed unit (an angle in degrees) has no dimension to convert."""
         key = self.catalog_key(path)
-        case, general = self.catalog.get(key), self.general.get(key)
+        case, general = self.catalog.get(key), self.general.get(region_form(key, self.general))
         if case is None or general is None:
             merged = case or general
         else:
@@ -789,10 +858,16 @@ class Session:
                 **{**vars(general), **{k: v for k, v in vars(case).items() if v not in (None, [], {}, "")}}
             )
             merged.set = case.set
-        if merged is not None and key in unit_keys.FIXED:  # a plain number in its unit: degrees, not radians
+            if case.default is not None:  # what this input reads, not another input's example
+                merged.defaults_by_dim = {}
+        if merged is not None and region_form(key, unit_keys.FIXED) in unit_keys.FIXED:  # degrees, not radians
             merged = replace(merged, dimension=None)
-        elif merged is not None and not merged.dimension and key in unit_keys.DIMENSIONS:
-            merged = replace(merged, dimension=unit_keys.DIMENSIONS[key])
+        elif (
+            merged is not None
+            and not merged.dimension
+            and (d := region_form(key, unit_keys.DIMENSIONS)) in unit_keys.DIMENSIONS
+        ):
+            merged = replace(merged, dimension=unit_keys.DIMENSIONS[d])
         return merged
 
     def show_unit(self, path: str, unit: str) -> None:
@@ -815,7 +890,12 @@ class Session:
             return bool(info and info.required)
         info = self.general.get(key)
         segments = parse_path(path)
-        return bool(info and info.required) and len(segments) > 1 and self.doc.has(format_path(segments[:-1]))
+        if info is None or len(segments) < 2 or not self.doc.has(format_path(segments[:-1])):
+            return False
+        if info.required_for:
+            table = self.doc.get(format_path(segments[:-1]))
+            return isinstance(table, dict) and table.get("type") in info.required_for
+        return info.required
 
     def catalog_key(self, path: str) -> str:
         """A key as the catalogs name it: indices dropped, a named table's entry as its placeholder
@@ -922,7 +1002,7 @@ class Session:
                 value = parse_value(text, type_)
             self.doc.set(path, value)
             segments = parse_path(path)
-            where = choices.branch_of(self.catalog_key(format_path(segments[:-1])), str(segments[-1]))
+            where = choices.branch_of(self.alternatives(format_path(segments[:-1])), str(segments[-1]))
             if where is not None and len(segments) > 1:
                 self.oneof_pick[(format_path(segments[:-1]), where[0])] = where[1]
         self.doc.commit()
@@ -944,7 +1024,7 @@ class Session:
         """A vector key from its components as typed, numbers in `unit` (or each in a unit typed after it), written
         in SI: the TOML array once every one is valid (all empty: the key goes); else nothing is written and each
         component's problem is returned."""
-        vec = vector_of(self.catalog_key(path), None, len(texts))
+        vec = vector_of(region_form(self.catalog_key(path), SHAPED), None, len(texts))
         info = self.info(path)
         expressions = bool(info and info.expression is not None)
         integer = bool(vec and vec.integer)
@@ -1265,7 +1345,7 @@ class Session:
                 groups.insert(
                     0,
                     Group(
-                        "ZONES",
+                        "Zones",
                         [
                             Row(
                                 f"zone:{z['zone']}",
@@ -1308,8 +1388,14 @@ class Session:
                 info = self.info(g.id) if g.id and g.id != g.title else None
             except (KeyError, ValueError):
                 info = None
-            if info is not None and (info.description or info.when):
-                g.help = {"path": self.catalog_key(g.id), "description": info.description, "when": info.when}
+            if info is not None and (info.description or info.when or info.docs):
+                g.help = {
+                    "path": self.catalog_key(g.id),
+                    "description": catalog_text(info.description),
+                    "description_html": catalog_html(info.description),
+                    "when": info.when,
+                    "reference": site_url(info.docs) if info.docs else "",
+                }
         line = self.doc.line_of(path) if path else None
         return {
             "id": node_id,
@@ -1337,16 +1423,19 @@ class Session:
                 row.unset = choices.unset_meaning(default, info.description, info.unset)
             if not set_ and default is not None and not row.unset:
                 row.placeholder = default
-            if not info.applies_in(dim):
-                row.other_dim = " & ".join(f"{d}D" for d in info.dims) + " only"
+            if not self.applies(path):
+                row.other_dim = self._dims_text(path)
             row.help = {
                 "path": self.catalog_key(path),
                 "type": info.type or "",
-                "default": info.default_for(dim) or ("required" if row.required else ""),
+                "default": info.default_for(dim) or "",
+                "required": row.required,
                 "units": info.dimension or "",
                 "values": ", ".join(info.values),
-                "dims": " & ".join(f"{d}D" for d in info.dims),
-                "description": info.description,
+                "dims": self._dims_text(path) if info.dims and set(info.dims) != {2, 3} else "",
+                "description": catalog_text(info.description),
+                "description_html": catalog_html(info.description),
+                "reference": site_url(info.docs) if info.docs else "",
                 "when": info.when,
                 "unset": row.unset.removeprefix("not set: ") if row.unset != "not set" else "",
                 "notes": [f"{v}: {n.summary}" for v, n in info.value_notes.items() if n.summary],
@@ -1366,9 +1455,12 @@ class Session:
                 "values": "",
                 "dims": "",
                 "description": "",
+                "description_html": "",
                 "when": "",
                 "unset": "",
                 "notes": [],
+                "required": False,
+                "reference": "",
                 "uncataloged": True,
             }
         if preset:
@@ -1407,15 +1499,15 @@ class Session:
         if self.nondimensional:
             row.unit = ""
         key = self.catalog_key(path)
-        if key in unit_keys.FIXED:
-            row.unit = unit_keys.FIXED[key]
+        if (fixed := region_form(key, unit_keys.FIXED)) in unit_keys.FIXED:
+            row.unit = unit_keys.FIXED[fixed]
         row.unit_unknown = "" if info and info.dimension else unit_keys.UNKNOWN.get(key, "")
         self._choices(row, info, leaf, value if set_ else None)
         if row.unset and (row.placeholder or form or row.widget == "bool"):
             row.unset = ""
         elif row.unset:
             row.placeholder = row.unset
-            row.help = {**row.help, "default": "none" + row.unset.removeprefix("not set")}
+            row.help = {**row.help, "default": ""}  # no value: what leaving it out means is the help's
         fields = self.field_catalog(path)
         if fields is not None and (not set_ or (isinstance(value, list) and all(isinstance(v, str) for v in value))):
             row.widget = "fields"
@@ -1424,7 +1516,7 @@ class Session:
                 for e in (value if set_ else [])
             ]
         vec = vector_of(
-            self.catalog_key(path),
+            region_form(self.catalog_key(path), SHAPED),
             value if set_ else None,
             self.case_dim or 0,
             bool(info and info.type == "array" and info.dimension),
@@ -1447,7 +1539,7 @@ class Session:
                 "placeholders": placeholders,
                 "errors": [""] * len(vec.labels),
             }
-        labels = point_list_of(self.catalog_key(path), value if set_ else None, self.case_dim or 0)
+        labels = point_list_of(region_form(self.catalog_key(path), SHAPED), value if set_ else None, self.case_dim or 0)
         if labels is not None and row.widget not in ("fields", "pick"):
             row.widget = "points"
             shown = self._vector_unit(path, info)
@@ -1576,7 +1668,6 @@ class Session:
         rows: list[Row] = []
         nested: list[Group] = []
         comp = self._composition_row(path, value) if all(b in leaves for b in choices.BASES) else None
-        unread: list[Row] = []  # keys only another dimension reads: not offered, a set one flagged
         reads = self.reads(path)
         for k in leaves:
             sub = f"{path}.{k}"
@@ -1595,19 +1686,23 @@ class Session:
                 if comp not in rows:
                     rows.append(comp)
                 continue
-            if not self.applies(sub):
-                row = self._row(sub, value.get(k), k in value) if k in value else Row(sub, k, "", False)
-                row.readonly, row.widget = True, "text"
-                row.other_dim = row.other_dim or self._dims_text(sub)
+            if not self.applies(sub):  # only another dimension reads it: no option here, a set one flagged
                 if k in value:
+                    row = self._row(sub, value[k], True)
+                    row.readonly, row.widget = True, "text"
+                    row.other_dim = row.other_dim or self._dims_text(sub)
                     row.error = (
                         f"a {self.case_dim}D case does not read {k} (mallard check reports it unused): Reset removes it"
                     )
                     row.severity = row.severity or "warning"
                     rows.append(row)
-                else:
-                    row.value = row.other_dim
-                    unread.append(row)
+                continue
+            why = "" if k in value else self.unread_reason(sub)
+            if why and not (self.is_array(sub) or self.is_named(sub) or self.is_table(sub)):
+                row = self._row(sub, None, False)
+                row.readonly, row.widget, row.value, row.unread = True, "text", why, why
+                row.placeholder = row.unset = ""
+                rows.append(row)
                 continue
             if self.is_array(sub):
                 nested += self._entries_groups(sub, depth + 1)
@@ -1619,33 +1714,54 @@ class Session:
                 rows.append(self._row(sub, value.get(k), k in value))
         missing = {r.path for r in rows}
         rows += [r for r in self._missing_rows(path, value) if r.path not in missing]
-        rows, alternatives = self._alternatives(path, rows, depth)
-        nested[:0] = alternatives
-        note = f"{sum(r.set for r in rows)} of {len(rows)} options set" if rows else ""
+        rows, nested = self._alternatives(path, rows, nested)
+        keys = [r for r in rows if r.widget != "oneof"]
+        note = f"{sum(r.set for r in keys)} of {len(keys)} options set" if keys else ""
         own = Group(title, rows, note=note, id=path, depth=depth, collapsed=depth > 0 and not value)
-        if unread:
-            nested.append(
-                Group(
-                    f"not read in {self.case_dim}D",
-                    unread,
-                    note=str(len(unread)),
-                    id=f"{path}#unread",
-                    depth=depth + 1,
-                    collapsed=True,
-                )
-            )
-        return [own, *nested] if rows or unread or not nested else nested
+        return [own, *nested] if rows or not nested else nested
 
-    def _alternatives(self, path: str, rows: list[Row], depth: int) -> tuple[list[Row], list[Group]]:
-        """Keys Mallard takes one of (`dt` or `cfl`): each choice a group of its own under a selector, the one in
-        use open, the others collapsed as not used; a key set in an unused one is a conflict to clear."""
-        groups: list[Group] = []
-        for n, branches in enumerate(choices.ALTERNATIVES.get(self.catalog_key(path), ())):
-            parts = [[r for r in rows if r.path and str(parse_path(r.path)[-1]) in keys] for _, keys in branches]
-            present = [i for i, p in enumerate(parts) if p]
+    def unread_reason(self, path: str) -> str:
+        """Why the case does not read a key Mallard has for a table, or "" when it does or that cannot be told: the
+        case's fresh catalog reads keys of the table, which the input has, but not this one. Keys of another type
+        of a typed table are left out instead (`reads`)."""
+        if not self.case_catalog or self.catalog_stale:
+            return ""
+        segments = parse_path(path)
+        parent = format_path(segments[:-1])
+        if len(segments) < 2 or not isinstance(self.doc.get(parent), dict):
+            return ""
+        table, key = self.catalog_key(parent), self.catalog_key(path)
+        if key in self.catalog or table in self.typed_paths() or key not in self.general:
+            return ""
+        if not any(k.rpartition(".")[0] == table for k in self.catalog):
+            return ""
+        when = self.general[key].when
+        return f"not read in this case; applies {when}" if when else "not read with this case's settings"
+
+    def alternatives(self, table: str) -> tuple[choices.Branches, ...]:
+        """A table's sets of keys Mallard takes one of."""
+        cp = self.catalog_key(table)
+        info = self.general.get(cp) or self.catalog.get(cp)
+        return choices.alternatives(cp, info.alternatives if info else None)
+
+    def _alternatives(self, path: str, rows: list[Row], nested: list[Group]) -> tuple[list[Row], list[Group]]:
+        """Keys Mallard takes one of (`cfl` or `dt`): a selector naming each by its keys, in place of the first of
+        them, and after it only the chosen one's rows; the others' rows and tables are left out, but for a key set
+        there, a conflict to clear."""
+        value = self.doc.get(path)
+        value = value if isinstance(value, dict) else {}
+
+        def leaf(p: str) -> str:
+            rest = p[len(path) + 1 :] if p.startswith(path + ".") else ""
+            return str(parse_path(rest)[0]) if rest else ""
+
+        for n, branches in enumerate(self.alternatives(path)):
+            parts = [[r for r in rows if r.path and leaf(r.path) in keys] for keys in branches]
+            tables = [[g for g in nested if leaf(g.id.split("#")[0]) in keys] for keys in branches]
+            present = [i for i in range(len(branches)) if parts[i] or tables[i]]
             if len(present) < 2:
                 continue
-            set_in = [i for i in present if any(r.set for r in parts[i])]
+            set_in = [i for i in present if any(k in value for k in branches[i])]
             pick = self.oneof_pick.get((path, n))
             if pick in present and (pick in set_in or not set_in):
                 active = pick
@@ -1653,43 +1769,38 @@ class Session:
                 active = set_in[0]
             else:
                 active = next((i for i in present if any(r.placeholder and not r.unset for r in parts[i])), present[0])
-            taken = {id(r) for p in parts for r in p}
-            rows = [r for r in rows if id(r) not in taken]
-            ident = f"{path}#oneof{n}"
-            selector = Row("", "", branches[active][0], True, widget="oneof")
+            selector = Row("", "", choices.branch_label(branches[active]), True, widget="oneof")
             selector.oneof = {
                 "table": path,
                 "n": n,
-                "labels": [branches[i][0] for i in present],
+                "labels": [choices.branch_label(branches[i]) for i in present],
                 "branches": present,
                 "active": active,
-                "conflict": [r.path for i in set_in if i != active for r in parts[i] if r.set],
-                "clear": [r.path for r in parts[active] if r.set],
+                "conflict": [f"{path}.{k}" for i in set_in if i != active for k in branches[i] if k in value],
+                "clear": [f"{path}.{k}" for k in branches[active] if k in value],
             }
-            title = " or ".join(branches[i][0] for i in present)
-            groups.append(Group(title, [selector], note="one of", id=ident, depth=depth + 1))
-            for i in present:
-                groups.append(
-                    Group(
-                        branches[i][0],
-                        parts[i],
-                        note="" if i == active else "not used",
-                        collapsed=i != active,
-                        id=f"{ident}.{i}",
-                        depth=depth + 2,
-                    )
-                )
-        return rows, groups
+            others = [i for i in present if i != active]
+            gone = {id(r) for i in others for r in parts[i] if leaf(r.path) not in value}
+            gone_tables = {g.id for i in others for g in tables[i] if leaf(g.id.split("#")[0]) not in value}
+            mine = {id(r) for p in parts for r in p}
+            at = next((j for j, r in enumerate(rows) if id(r) in mine), len(rows))
+            rest = [r for r in rows if id(r) not in mine]
+            kept = [r for i in (active, *others) for r in parts[i] if id(r) not in gone]
+            rows = [*rest[:at], selector, *kept, *rest[at:]]
+            nested = [
+                g for g in nested if not any(g.id == t or g.id.startswith((t + ".", t + "[")) for t in gone_tables)
+            ]
+        return rows, nested
 
     def pick_alternative(self, table: str, n: int, branch: int, clear: bool = False) -> bool:
         """Use another of a table's alternatives; False, changing nothing, while the one in use sets keys and
         `clear` is not given (they are cleared with it, as one undo step)."""
-        branches = choices.ALTERNATIVES.get(self.catalog_key(table), ())
+        branches = self.alternatives(table)
         if not 0 <= n < len(branches) or not 0 <= branch < len(branches[n]):
             return False
         value = self.doc.get(table)
         value = value if isinstance(value, dict) else {}
-        others = [k for b, (_, keys) in enumerate(branches[n]) if b != branch for k in keys if k in value]
+        others = [k for b, keys in enumerate(branches[n]) if b != branch for k in keys if k in value]
         if others and not clear:
             return False
         for k in others:
@@ -1777,7 +1888,7 @@ class Session:
         names = list(value) if isinstance(value, dict) else []
         rows = [Row(f"{table}.{n}", "", n, True, readonly=True, entry=f"{table}.{n}") for n in names]
         return Group(
-            table.upper() if depth == 0 else format_path(parse_path(table)[-1:]),
+            f"[{table}]" if depth == 0 else format_path(parse_path(table)[-1:]),
             rows,
             note=f"entries {len(names)}" if names else "none yet",
             id=table,
@@ -2060,6 +2171,7 @@ class Session:
                 "content": has_content(f, value),
                 "key": f"{base}.{f.enabled_key}" if f.enabled_key else "",
                 "mechanism": not on and missing_mechanism(f, self.doc.data),
+                "unavailable": "" if on else self.unread_reason(base),
             }
             if f.enabled_key:
                 g.rows = [r for r in g.rows if r.path != g.feature["key"]]
@@ -2102,26 +2214,34 @@ class Session:
         z = next((z for z in self.zones() if z["zone"] == zone), None)
         path = f'boundaries[name = "{zone}"]' if z and "index" in z else None
         if path:
-            groups += self._table_groups(path, "CONDITION")
+            groups += self._table_groups(path, "Boundary condition")
             el = self.doc.get(path) or {}
             coords = []
             for key in COORDINATE_KEYS:
+                if key not in el and not self.applies(f"{path}.{key}"):
+                    continue
                 row = self._row(f"{path}.{key}", el.get(key), key in el)
                 row.widget = "pick"
                 coords.append(row)
-            local = [r for g in groups for r in g.rows if r.path in {f"{path}.{k}" for k in LOCAL_COORDINATE_KEYS}]
+            local = [
+                r
+                for g in groups
+                for r in g.rows
+                if r.path in {f"{path}.{k}" for k in LOCAL_COORDINATE_KEYS} and (r.set or self.applies(r.path))
+            ]
             for g in groups:
                 g.rows = [r for r in g.rows if r.label not in COORDINATE_KEYS and r not in local]
             tables = [
                 g for g in groups if g.id == f"{path}.data" or g.id.startswith((f"{path}.data[", f"{path}.data."))
             ]
             groups = [g for g in groups if g not in tables] + tables
-            groups.append(Group("COORDINATES", coords + local, note="pick on the view"))
+            # docs/input.md "Local coordinates": what an entry's expressions of u, v and n read
+            groups.append(Group("Local coordinates", coords + local, note="pick on the view"))
         else:
             options = (self.catalog.get("boundaries.type") or KeyInfo("boundaries.type")).values
             groups.append(
                 Group(
-                    "CONDITION",
+                    "Boundary condition",
                     [
                         Row(
                             path=f"zone:{zone}",
@@ -2161,7 +2281,7 @@ class Session:
         )
         if details:
             info.append(Row(path="", label="patch", value=str(details), set=True, readonly=True))
-        groups.append(Group("ZONE", info, note="from check"))
+        groups.append(Group("Zone", info, note="from check"))
         return groups, path
 
     def _region_groups(self, ident: str) -> tuple[list[Group], str | None]:
@@ -2171,12 +2291,12 @@ class Session:
             value = self.doc.get(path)
             if isinstance(value, dict):
                 if len(parse_path(path)) == 2 and self.is_named(str(parse_path(path)[0])):
-                    groups = self._table_groups(path, "SHAPE")
+                    groups = self._table_groups(path, "Shape")
                     if not groups or groups[0].id != path:
-                        groups.insert(0, Group("SHAPE", [], id=path))
+                        groups.insert(0, Group("Shape", [], id=path))
                     groups[0].entry = path
                 else:
-                    groups.append(Group("SHAPE", [self._row(f"{path}.{k}", v, True) for k, v in value.items()]))
+                    groups.append(Group("Shape", [self._row(f"{path}.{k}", v, True) for k, v in value.items()]))
         name = ident.removeprefix("regions.")
         want = canonical(self.doc, ident) or ident
         region = next(
@@ -2195,10 +2315,10 @@ class Session:
             ]
             if region.get("surface") is not None:
                 rows.append(Row("", "surface", f"{region['surface']:.6g}", True, readonly=True))
-            groups.append(Group("ON THE MESH", rows, note="from check"))
+            groups.append(Group("On the mesh", rows, note="from check"))
         users = self.used_by(name)
         if users:
-            groups.append(Group("USED BY", [Row(u, "", u, True, readonly=True) for u in users]))
+            groups.append(Group("Used by", [Row(u, "", u, True, readonly=True) for u in users]))
         return groups, path
 
     def used_by(self, region: str) -> list[str]:

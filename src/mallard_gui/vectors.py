@@ -11,7 +11,7 @@ from typing import Any
 VELOCITY = ("u", "v", "w")
 SPACE = ("x", "y", "z")
 
-# Catalog paths of keys that are a vector of the case's dimension
+# Catalog paths of keys that are a vector of the case's dimension; an inline region's as `[regions]` names them
 POINTS = {
     "periodic.center",
     "periodic.translation",
@@ -21,12 +21,6 @@ POINTS = {
     "probes.pivot",
     "probes.translate",
     "probes.moment_center",
-    "probes.region.center",
-    "probes.region.pivot",
-    "probes.region.translate",
-    "probes.region.regions.center",
-    "probes.region.regions.pivot",
-    "probes.region.regions.translate",
     "write_data.point",
     "regions.<name>.center",
     "regions.<name>.size",
@@ -34,14 +28,10 @@ POINTS = {
     "regions.<name>.translate",
     "regions.<name>.repeat.pivot",
     "regions.<name>.repeat.translate",
-    "initialize.regions.region.center",
-    "initialize.regions.region.point",
-    "initialize.regions.region.normal",
-    "initialize.regions.region.pivot",
-    "initialize.regions.region.translate",
-    "sources.region.center",
-    "sources.region.pivot",
-    "sources.region.translate",
+    "regions.<name>.point",
+    "regions.<name>.normal",
+    "write_data.regions.point",
+    "write_data.regions.normal",
     "mesh.transform.translate",
     "boundaries.origin",
     "boundaries.toward",
@@ -69,7 +59,8 @@ VELOCITIES = {
     "particles.velocity",
 }
 COUNTS = {"particles.lattice.n"}  # an integer per direction
-POINT_LISTS = {"particles.points", "boundaries.corners"}  # points, one row of boxes each
+POINT_LISTS = {"particles.points", "boundaries.corners", "write_data.regions.bounds"}  # points, one row of boxes each
+SHAPED = POINTS | VELOCITIES | COUNTS | POINT_LISTS | {"boundaries.direction"}
 NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
 

@@ -1006,6 +1006,8 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .plabel.hashelp, .gtitle.hashelp { text-decoration: underline dotted var(--m-text-muted); text-underline-offset: 3px; }
 .key-help .kh-meta { color: var(--m-text-muted); }
 .key-help .kh-desc { color: var(--m-text); }
+.key-help .kh-desc code { font-family: var(--m-font-mono); }
+.key-help .kh-ref { align-self: flex-start; }
 .tree-row .tadd { width: 20px; height: 20px; flex: none; opacity: 0; }
 .tree-row:hover .tadd, .tree-row:focus-within .tadd, .tree-row.sel .tadd { opacity: .7; }
 .tree-row .tadd:hover { opacity: 1; }
@@ -1246,6 +1248,10 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .fpick-name { font-size: var(--m-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fpick-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-body); }
 .fpick-needs { margin-left: 6px; font-size: var(--m-small); }
+.fpick-row.off, .fpick-row.off .fpick-name, .fpick-row.off .fpick-desc { cursor: default; color: var(--m-text-muted); }
+.fpick-row.off:hover { background: none; }
+.fpick-off { color: var(--m-text-muted); }
+.fpick-goff { padding: 2px 12px 6px 38px; color: var(--m-text-muted); font-size: var(--m-small); }
 .fpick-unit { font-size: var(--m-small); text-align: right; }
 .fpick-ghead input, .fpick-row input { margin: 0; accent-color: var(--m-accent); }
 .fpick-toml { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-small); }
@@ -1276,6 +1282,8 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
   flex-direction: row-reverse; padding: 0 3px 0 8px; }
 .fswitch.on .knob { background: var(--m-on-accent); }
 .fswitch:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 2px; }
+.fswitch:disabled { cursor: not-allowed; opacity: .6; }
+.pgroup .prow.unread .plabel, .pgroup .prow.unread .ro { color: var(--m-text-muted); font-family: var(--m-font-sans, inherit); }
 .group-head .note + .fswitch { margin-left: 8px; }
 .feature-off { padding: 10px 12px 12px; border-bottom: 1px solid var(--m-divider); display: flex; flex-direction: column; gap: 8px; }
 .feature-off .fo-text { color: var(--m-text-muted); line-height: 1.45; }

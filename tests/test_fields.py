@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mallard_gui.fields import FieldCatalog, toml_array
+from mallard_gui.fields import FieldCatalog, Where, toml_array
 
 from .conftest import fixture_json
 
@@ -27,3 +27,20 @@ def test_a_name_is_flagged_with_what_it_needs_and_faces_take_the_surface_fields(
     assert c.problem("Y_*").startswith("Y_* needs a mixture")  # not Y_PLUS, a surface field
     assert "TAU_W" in c.covered("TAU_W") and "DELTA_OVER_ETA" not in c.names  # no write_data writes it
     assert [g["label"] for g in c.groups()][:3] == ["conservative", "primitive", "derived"]
+
+
+def test_a_surface_field_the_entrys_region_cannot_write_is_unavailable_with_why() -> None:
+    whole = FieldCatalog(
+        fixture_json("cylinder_fields.json"), fixture_json("field_catalog.json"), where=Where(False, False, "the mesh")
+    )
+    assert whole.names["MASS_FLUX"].unavailable == "needs a region of faces (a boundary zone, a surface); the mesh"
+    assert whole.problem("CF") == "CF needs a wall zone as region; the mesh"
+    assert whole.toggle(["P"], ["CF", "T"], on=True) == ["P", "T"]
+    farfield = FieldCatalog(
+        fixture_json("cylinder_fields.json"), fixture_json("field_catalog.json"), where=Where(True, False, "not a wall")
+    )
+    assert not farfield.names["MASS_FLUX"].unavailable and farfield.names["CF"].unavailable
+    unknown = FieldCatalog(
+        fixture_json("cylinder_fields.json"), fixture_json("field_catalog.json"), where=Where(None, None, "")
+    )
+    assert not any(f.unavailable for f in unknown.fields)

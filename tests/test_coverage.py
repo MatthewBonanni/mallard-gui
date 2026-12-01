@@ -120,11 +120,18 @@ def controls(s: Session) -> dict[str, set[str]]:
         s.dim = dim
         for nid in nodes:
             for g in s.properties(nid)["groups"]:
-                with contextlib.suppress(ValueError):  # a group titled, not a table's ("ZONE")
+                with contextlib.suppress(ValueError):  # a group titled, not a table's ("Zone")
                     found.setdefault(catalog_key(s, g["id"].split("#")[0]), set()).add("group")
                 if g["feature"].get("key"):
                     found.setdefault(catalog_key(s, g["feature"]["key"]), set()).add("feature")
                 for r in g["rows"]:
+                    if r["widget"] == "oneof":  # the selector offers the keys of the branches it hides
+                        sel = r["oneof"]
+                        sets = s.alternatives(sel["table"])[sel["n"]]
+                        hidden = [k for i in sel["branches"] if i != sel["active"] for k in sets[i]]
+                        for k in hidden:
+                            found.setdefault(catalog_key(s, f"{sel['table']}.{k}"), set()).add("oneof")
+                        continue
                     path = r["path"]
                     if not path or ":" in path.split(".")[0]:
                         continue

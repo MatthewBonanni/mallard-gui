@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import contextvars
+import html
 import json
 import math
 import os
@@ -76,6 +77,10 @@ class KeyInfo:
     expression: list[str] | None = None  # the variables an expression of it may use; None: it takes none
     expression_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where they differ by dimension
     value_notes: dict[str, ValueNote] = field(default_factory=dict)  # what each value does, and its cost
+    alternatives: list[list[list[str]]] = field(default_factory=list)  # a table's: sets of branches of keys
+    for_types: list[str] = field(default_factory=list)  # the types of its table that read it (Mallard #1487)
+    required_for: list[str] = field(default_factory=list)  # the types it is required for; empty: as `required`
+    docs: str = ""  # its section of the reference, a docs path with its anchor (Mallard #1622)
 
     @property
     def section(self) -> str:
@@ -142,6 +147,20 @@ def site_url(docs: str) -> str:
 
 
 EXPRESSIONS_GUIDE = site_url("docs/guide/expressions.md")
+
+_CODE = re.compile(r"`([^`]+)`")
+_LINK = re.compile(r"\[([^\]]+)\]\([^)\s]+\)")
+
+
+def catalog_text(text: str) -> str:
+    """A catalog description (Markdown from the input reference) as plain text: links as their text, code bare."""
+    return _CODE.sub(r"\1", _LINK.sub(r"\1", text))
+
+
+def catalog_html(text: str) -> str:
+    """The same as HTML for the help strip: code as code, links as their text, everything else escaped."""
+    out = html.escape(_LINK.sub(r"\1", text), quote=False)
+    return _CODE.sub(r"<code>\1</code>", out)
 
 
 def parse_expression(entry: Any) -> list[str] | None:
@@ -246,6 +265,17 @@ def read_catalog(path: Path) -> dict[str, KeyInfo] | None:
         return None
 
 
+def parse_alternatives(data: Any) -> list[list[list[str]]]:
+    """A table's `alternatives` (`[{keys: [["dt"], ["cfl"]], required}]`, Mallard #1487) as sets of branches."""
+    if not isinstance(data, list):
+        return []
+    return [
+        [[str(k) for k in b] for b in a["keys"] if isinstance(b, list)]
+        for a in data
+        if isinstance(a, dict) and isinstance(a.get("keys"), list)
+    ]
+
+
 def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
     keys = data.get("keys")
     if not isinstance(keys, dict):
@@ -276,6 +306,10 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
                 if isinstance(vs, list)
             },
             value_notes=parse_value_notes(entry.get("value_notes")),
+            alternatives=parse_alternatives(entry.get("alternatives")),
+            for_types=[str(t) for t in entry.get("for_types") or []],
+            required_for=[str(t) for t in entry.get("required_for") or []],
+            docs=entry["docs"] if isinstance(entry.get("docs"), str) and entry["docs"].startswith("docs/") else "",
         )
     return out
 

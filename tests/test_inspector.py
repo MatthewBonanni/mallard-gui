@@ -89,13 +89,6 @@ def test_reset_removes_a_key_so_its_default_applies(cylinder_project: Path) -> N
     assert not row["set"] and row["placeholder"] == "wale"
 
 
-def test_keys_another_dimension_reads_are_marked(cylinder_project: Path) -> None:
-    s = session(cylinder_project)
-    write_data = rows(s, "el:write_data[0]", "write_data[0]")
-    assert write_data["fields"]["other_dim"] == ""
-    assert rows(s, "el:write_data[0]", "write_data[0]#unread")["boundary"]["other_dim"] == "3D only"
-
-
 def test_entries_of_arrays_of_tables_are_added_duplicated_and_deleted(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     for array in ("sponges", "sources"):
@@ -364,26 +357,21 @@ def test_when_the_input_does_not_set_up_the_preset_bar_shows_mallards_error(cyli
 
 def test_a_2d_case_offers_no_key_only_3d_reads(cylinder_project: Path) -> None:
     """`write_data.boundary` and `boundary_type` are read in 3D only (the catalog's dims): mallard2d check rejects
-    them as unused, so a 2D write_data entry does not offer them; they are listed, not editable, folded away."""
+    them as unused, so a 2D write_data entry does not offer them, not even folded away."""
     s = session(cylinder_project)
     assert s.case_dim == 2 and s.general["write_data.boundary"].dims == [3]
     page = groups(s, "el:write_data[0]")
-    own = {r["label"]: r for r in page["write_data[0]"]["rows"]}
-    assert "boundary" not in own and "boundary_type" not in own
-    unread = page["write_data[0]#unread"]
-    assert unread["collapsed"] and unread["title"] == "not read in 2D"
-    assert {r["label"]: (r["readonly"], r["value"]) for r in unread["rows"]}["boundary"] == (True, "3D only")
-    walked = 0
+    labels = {r["label"] for g in page.values() for r in g["rows"]}
+    assert not labels & {"boundary", "boundary_type"}
+    assert not any("not read" in g["title"] for g in page.values())
     for n in s.tree():
         if n["depth"] != 0 and not n["id"].startswith("el:"):
             continue
         for g in s.properties(n["id"])["groups"]:
             for r in g["rows"]:
                 if r["path"] and ":" not in r["path"] and not s.applies(r["path"]):
-                    assert r["readonly"], (n["id"], r["path"])
-                    walked += 1
+                    assert r["set"] and r["readonly"], (n["id"], r["path"])  # only to be reset
             assert not g["add"] or s.applies(g["add"]["path"]), g["id"]
-    assert walked > 20
     # 2D reads forces.zone although no 2D catalog input does (dims [3]): the case's catalog read it typed
     assert s.general["forces.zone"].dims == [3] and not rows(s, "el:forces[0]", "forces[0]")["zone"]["readonly"]
 
@@ -395,8 +383,7 @@ def test_a_feature_whose_keys_2d_does_not_read_keeps_its_title(cylinder_project:
     page = groups(s, "el:boundaries[1]")
     model = page["boundaries[1].wall_model"]
     assert model["title"] == "wall_model" and model["feature"]["name"] == "Wall model"
-    unread = page["boundaries[1].wall_model#unread"]
-    assert not unread["feature"] and unread["hidden"]  # under the switch, which is off
+    assert "boundaries[1].wall_model#unread" not in page
 
 
 def test_a_3d_only_key_the_2d_input_sets_is_flagged_with_reset(cylinder_project: Path) -> None:
@@ -411,9 +398,14 @@ def test_a_3d_only_key_the_2d_input_sets_is_flagged_with_reset(cylinder_project:
     assert "boundary" not in s.doc.data["write_data"][0]
 
 
+def run_rows_with_dt(s: Session) -> dict[str, dict[str, Any]]:
+    """The run page with dt the alternative in use (cfl, which the input sets, cleared)."""
+    s.pick_alternative("run", 0, 1, clear=True)
+    return every_row(s, "section:run")
+
+
 def test_an_unset_key_without_a_default_reads_not_set_not_a_value(cylinder_project: Path) -> None:
-    s = session(cylinder_project)
-    run = every_row(s, "section:run")
+    run = run_rows_with_dt(session(cylinder_project))
     # The catalog's -1 sentinel is no default: the run has no wall-time limit
     wall = run["t_wall_stop"]
     assert (wall["placeholder"], wall["unset"]) == ("not set: disabled", "not set: disabled")
@@ -427,7 +419,7 @@ def test_an_unset_key_without_a_default_reads_not_set_not_a_value(cylinder_proje
 def test_an_unset_key_its_description_calls_automatic_reads_automatic(cylinder_project: Path) -> None:
     dt = fixture_json("general_keys.json")["keys"]["run.dt"]
     auto = {"run.dt": {**dt, "description": "Time step; chosen from cfl if omitted"}}
-    run = every_row(session(cylinder_project, ExtraCatalog(auto)), "section:run")
+    run = run_rows_with_dt(session(cylinder_project, ExtraCatalog(auto)))
     assert (run["dt"]["placeholder"], run["dt"]["unset"]) == ("not set: automatic", "not set: automatic")
 
 
@@ -443,7 +435,7 @@ def test_an_unset_key_reads_what_the_catalog_says_leaving_it_out_means(cylinder_
     fake.key_entries = UNSET_KEYS
     run = every_row(session(cylinder_project, fake), "section:run")
     assert run["t_wall_stop"]["placeholder"] == "not set: no wall-clock limit"
-    assert run["t_wall_stop"]["help"]["default"] == "none: no wall-clock limit"
+    assert (run["t_wall_stop"]["help"]["default"], run["t_wall_stop"]["help"]["unset"]) == ("", "no wall-clock limit")
     assert run["n_steps"]["placeholder"] == "not set: no step limit"
     assert (run["step_queue"]["placeholder"], run["step_queue"]["unset"]) == ("3", "")
 
@@ -457,29 +449,59 @@ def test_a_catalog_stating_unset_drops_the_guesses_for_older_catalogs(cylinder_p
     }
     fake = FakeMallard()
     fake.key_entries = {**UNSET_KEYS, "run.dt": dt}
-    run = every_row(session(cylinder_project, fake), "section:run")
+    run = run_rows_with_dt(session(cylinder_project, fake))
     assert (run["dt"]["placeholder"], run["dt"]["unset"]) == ("not set", "not set")
 
 
-def test_keys_mallard_takes_one_of_are_groups_under_a_selector(cylinder_project: Path) -> None:
+def selector_of(page: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r["oneof"] for g in page.values() for r in g["rows"] if r["widget"] == "oneof"]
+
+
+def test_keys_mallard_takes_one_of_are_one_selector_named_by_mallards_keys(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     g = groups(s, "section:run")
-    assert "dt" not in rows(s, "section:run", "run") and "cfl" not in rows(s, "section:run", "run")
-    selector = g["run#oneof0"]["rows"][0]["oneof"]
-    assert selector["labels"] == ["CFL number", "Fixed time step"] and selector["active"] == 0
-    cfl, dt = g["run#oneof0.0"], g["run#oneof0.1"]
-    assert not cfl["collapsed"] and [r["label"] for r in cfl["rows"]] == ["cfl"]
-    assert dt["collapsed"] and dt["note"] == "not used"
+    labels = [r["label"] for r in g["run"]["rows"]]
+    assert not any(" or " in t for t in [x["title"] for x in g.values()])  # no group of its own, no coined title
+    (selector,) = selector_of(g)
+    assert selector["labels"] == ["cfl", "dt"] and selector["active"] == 0
+    assert "cfl" in labels and "dt" not in labels  # the unused one is left out, not folded away
+    assert labels.index("cfl") == labels.index("") + 1
     # Switching away from the one in use asks first: it would clear cfl
     assert not s.pick_alternative("run", 0, 1)
     assert "cfl" in s.doc.data["run"]
-    # Setting a key of the unused one makes it the one in use, and offers to clear the other
+    # Setting a key of the unused one makes it the one in use, and offers to clear the other, still shown
     s.set_value("run.dt", "0.001")
-    selector = groups(s, "section:run")["run#oneof0"]["rows"][0]["oneof"]
+    (selector,) = selector_of(groups(s, "section:run"))
     assert selector["active"] == 1 and selector["conflict"] == ["run.cfl"]
+    assert {"cfl", "dt"} <= set(rows(s, "section:run", "run"))
     assert s.pick_alternative("run", 0, 1, clear=True)
     assert s.doc.data["run"]["dt"] == 0.001 and "cfl" not in s.doc.data["run"]
-    assert not groups(s, "section:run")["run#oneof0"]["rows"][0]["oneof"]["conflict"]
+    (selector,) = selector_of(groups(s, "section:run"))
+    assert not selector["conflict"] and "cfl" not in rows(s, "section:run", "run")
+
+
+def test_write_datas_region_and_regions_are_one_choice(cylinder_project: Path) -> None:
+    """`regions` is "instead of `region`: a list of regions": a list of cut planes is not a table of their keys
+    beside `region`, nor an inline region a group beside an empty `regions`."""
+    s = session(cylinder_project)
+    wake = groups(s, "el:write_data[3]")
+    region_sel = [x for x in selector_of(wake) if "regions" in x["labels"]]
+    assert region_sel and region_sel[0]["labels"] == ["region", "regions"]
+    assert region_sel[0]["labels"][region_sel[0]["active"]] == "regions"
+    assert "write_data[3].region" not in wake and "write_data[3].regions[0]" in wake
+    near = groups(s, "el:write_data[2]")
+    sel = next(x for x in selector_of(near) if "regions" in x["labels"])
+    assert sel["labels"][sel["active"]] == "region"
+    assert "write_data[2].region" in near and not any(k.startswith("write_data[2].regions") for k in near)
+
+
+def test_a_catalog_stating_alternatives_is_followed(cylinder_project: Path) -> None:
+    """Mallard #1487 states a table's `alternatives`: they are used where the GUI has none of its own."""
+    extra = {"sponges": {"alternatives": [{"keys": [["strength"], ["T"]], "required": False}]}}
+    s = session(cylinder_project, ExtraCatalog(extra))
+    s.add_entry("sponges", "")
+    page = groups(s, "el:sponges[0]")
+    assert [x["labels"] for x in selector_of(page)] == [["strength", "T"]]
 
 
 def test_an_edit_sets_the_case_up_once_and_a_value_edit_reuses_the_preset_row(cylinder_project: Path) -> None:
@@ -626,22 +648,215 @@ def test_a_table_leads_with_its_name_and_type(cylinder_project: Path) -> None:
 def test_a_subsection_header_carries_its_catalog_text_and_one_without_none(cylinder_project: Path) -> None:
     entry = {**fixture_json("general_keys.json")["keys"]["les.combustion"], "description": "Flame-turbulence closure"}
     page = groups(session(cylinder_project, ExtraCatalog({"les.combustion": entry})), "section:les")
-    assert page["les.combustion"]["help"] == {"path": "les.combustion", "description": entry["description"], "when": ""}
+    assert page["les.combustion"]["help"] == {
+        "path": "les.combustion",
+        "description": entry["description"],
+        "when": "",
+        "reference": "",
+        "description_html": entry["description"],
+    }
     assert page["les"]["help"] == {}
+
+
+def test_the_key_help_links_the_reference_and_says_nothing_empty(cylinder_project: Path) -> None:
+    """Mallard #1622's `docs` opens the key's section of the reference; a key read in both dimensions, without a
+    default, or required says no "2D & 3D", "default none" or "default required"."""
+    general = fixture_json("general_keys.json")["keys"]
+    described = "(`restart`, with `compression`) Cells per [chunk](docs/input.md#x) <b>"
+    extra = {
+        "write_data.chunk_cells": {
+            **general["write_data.chunk_cells"],
+            "docs": "docs/input.md#write_data",
+            "description": described,
+        }
+    }
+    s = session(cylinder_project, ExtraCatalog(extra))
+    wd = rows(s, "el:write_data[0]", "write_data[0]")
+    chunk = wd["chunk_cells"]["help"]
+    assert chunk["reference"] == "https://matthewbonanni.github.io/mallard/docs/input/#write_data"
+    assert (chunk["default"], chunk["dims"], chunk["required"]) == ("", "", False)
+    # The reference's Markdown: code as code, links as their text, anything else escaped
+    assert chunk["description"] == "(restart, with compression) Cells per chunk <b>"
+    assert (
+        chunk["description_html"] == "(<code>restart</code>, with <code>compression</code>) Cells per chunk &lt;b&gt;"
+    )
+    fields = wd["fields"]["help"]
+    assert (fields["default"], fields["required"], fields["reference"]) == ("", True, "")
 
 
 def test_a_boundarys_local_coordinate_keys_sit_with_origin_and_toward(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     pages = [g["title"] for g in s.properties("zone:farfield")["groups"]]
     page = groups(s, "zone:farfield")
-    coords = next(g for g in page.values() if g["title"] == "COORDINATES")
+    coords = next(g for g in page.values() if g["title"] == "Local coordinates")  # Mallard's name for them
     assert [r["label"] for r in coords["rows"]] == ["origin", "toward", "corners", "walls"]
     condition = rows(s, "zone:farfield", 'boundaries[name = "farfield"]')
     assert not {"origin", "toward", "corners", "walls"} & set(condition)
-    assert pages.index("wall_model") < pages.index("Tables") == pages.index("COORDINATES") - 1, pages
+    assert pages.index("wall_model") < pages.index("Tables") == pages.index("Local coordinates") - 1, pages
+
+
+def test_a_2d_boundary_offers_no_3d_local_coordinate(cylinder_project: Path) -> None:
+    """Mallard #1622: `corners` and `toward` are 3D only (`dims: [3]`)."""
+    general = fixture_json("general_keys.json")["keys"]
+    only_3d = {k: {**general[f"boundaries.{k}"], "dims": [3]} for k in ("corners", "toward")}
+    s = session(cylinder_project, ExtraCatalog({f"boundaries.{k}": v for k, v in only_3d.items()}))
+    coords = next(g for g in groups(s, "zone:farfield").values() if g["title"] == "Local coordinates")
+    assert [r["label"] for r in coords["rows"]] == ["origin", "walls"]
 
 
 def test_a_boundarys_data_tables_say_what_they_are(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     tables = groups(s, "zone:farfield")['boundaries[name = "farfield"].data']
     assert tables["title"] == "Tables" and "CSV" in tables["empty"] and "boundaries" not in tables["empty"]
+
+
+class SmagorinskyCase(FakeMallard):
+    """A case of `les.model = "smagorinsky"`: its catalog gives that model's `C`; the general catalog's
+    per-dimension default is the one an example of another model recorded."""
+
+    def _keys(self, input_file: Path | None) -> dict[str, Any]:
+        data = super()._keys(input_file)
+        if input_file is not None:
+            data["keys"]["les.C"] = {"set": False, "type": "number", "default": "0.17"}
+        return data
+
+
+def test_a_cases_own_default_wins_over_the_general_per_dimension_one(cylinder_project: Path) -> None:
+    s = session(cylinder_project, SmagorinskyCase())
+    s.set_value("les.model", "smagorinsky")
+    s.refresh_catalog()
+    c = rows(s, "section:les", "les")["C"]
+    assert (c["placeholder"], c["help"]["default"]) == ("0.17", "0.17")
+
+
+class FailingInput(FakeMallard):
+    """A build whose `list keys` of the input fails once `fail` is set (an error elsewhere in the input)."""
+
+    def __init__(self, extra: dict[str, dict[str, Any]] | None = None) -> None:
+        super().__init__()
+        self.fail = False
+        self.extra_keys = extra or {}
+
+    def list_keys(self, input_file: Path | None = None) -> tuple[dict[str, KeyInfo] | None, list[Any]]:
+        if input_file is not None and self.fail:
+            return None, []
+        if input_file is None and self.extra_keys:
+            data = fixture_json("general_keys.json")
+            for k, v in self.extra_keys.items():
+                data["keys"][k] = {**data["keys"].get(k, {}), **v}
+            return parse_catalog(data), []
+        return super().list_keys(input_file)
+
+
+def boundary_labels(s: Session, zone: str) -> set[str]:
+    return {r["label"] for g in s.properties(f"zone:{zone}")["groups"] for r in g["rows"] if r["label"]}
+
+
+def test_an_error_elsewhere_keeps_each_boundarys_own_keys(cylinder_project: Path) -> None:
+    fake = FailingInput()
+    s = session(cylinder_project, fake)
+    before = boundary_labels(s, "farfield")
+    assert "q" not in before
+    fake.fail = True
+    s.set_value("les.model", "smagorinsky")
+    s.refresh_catalog()
+    assert s.catalog_stale
+    assert boundary_labels(s, "farfield") == before
+
+
+def test_a_failing_input_shows_a_boundary_the_keys_of_its_type_from_the_catalogs_for_types(
+    cylinder_project: Path,
+) -> None:
+    """Mallard #1487's `for_types`: a farfield reads no `q` (heat-flux walls) and has no `wall_model` (walls),
+    whatever the rest of the input says; `required_for` makes `q` required only on heat-flux walls."""
+    walls = ["wall_adiabatic", "wall_heat_flux", "wall_isothermal"]
+    extra = {
+        "boundaries.q": {"for_types": ["wall_heat_flux"], "required_for": ["wall_heat_flux"]},
+        "boundaries.wall_model": {"for_types": walls},
+        "boundaries.mdot": {"for_types": ["inlet_mass_flow"]},
+        "boundaries.u": {"for_types": ["farfield", "inlet_state", "dirichlet", *walls]},
+    }
+    fake = FailingInput(extra)
+    fake.fail = True
+    s = session(cylinder_project, fake)
+    page = groups(s, "zone:farfield")
+    labels = {r["label"] for g in page.values() for r in g["rows"] if r["label"]}
+    assert "u" in labels and not labels & {"q", "mdot"}
+    assert not any(g["id"].endswith(".wall_model") for g in page.values())
+    assert not s.required('boundaries[name = "farfield"].q')
+
+
+def test_each_write_data_entry_offers_the_surface_fields_its_region_can_write(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+
+    def unavailable(entry: int) -> dict[str, str]:
+        cat = s.field_catalog(f"write_data[{entry}].fields")
+        assert cat is not None
+        return {f.name: f.unavailable for f in cat.fields if f.name in ("MASS_FLUX", "CF")}
+
+    assert unavailable(0) == {  # the whole mesh
+        "MASS_FLUX": "needs a region of faces (a boundary zone, a surface); this entry writes the whole mesh",
+        "CF": "needs a wall zone as region; this entry writes the whole mesh",
+    }
+    assert unavailable(1) == {"MASS_FLUX": "", "CF": ""}  # zone cylinder, a wall
+    near_wake = unavailable(2)  # a rectangle: cells
+    assert near_wake["MASS_FLUX"].endswith("this entry: its region covers cells, not faces")
+    assert unavailable(3) == {"MASS_FLUX": "", "CF": ""}  # cut planes the check does not describe: not told
+
+
+class LesCase(FakeMallard):
+    """A case of `[les]` whose setup reads its keys but neither `combustion` (no reacting mixture) nor `Sc_t`
+    (no species), as Mallard's case catalog reports a non-reacting LES."""
+
+    def _keys(self, input_file: Path | None) -> dict[str, Any]:
+        data = super()._keys(input_file)
+        if input_file is None:
+            data["keys"]["les.combustion"]["when"] = "with a reacting viscous mixture"
+        elif "[les]" in input_file.read_text():
+            data["keys"]["les"] = {"set": True}
+            for k in ("C", "Pr_t", "model", "dynamic", "filter_width", "gradients"):
+                data["keys"][f"les.{k}"] = {"set": k == "model"}
+        return data
+
+
+def test_a_key_or_feature_the_case_does_not_read_is_greyed_with_why(cylinder_project: Path) -> None:
+    s = session(cylinder_project, LesCase())
+    s.set_value("les.model", "smagorinsky")
+    s.refresh_catalog()
+    page = groups(s, "section:les")
+    combustion = page["les.combustion"]["feature"]
+    assert combustion["unavailable"] == "not read in this case; applies with a reacting viscous mixture"
+    sc = rows(s, "section:les", "les")["Sc_t"]
+    assert (sc["readonly"], sc["unread"]) == (True, "not read with this case's settings")
+    assert not rows(s, "section:les", "les")["C"]["unread"]
+
+
+def test_no_page_titles_a_group_in_capitals(cylinder_project: Path) -> None:
+    """Titles are Mallard's names or sentence case, as the table groups' are; never coined capitals ("ZONE")."""
+    s = session(cylinder_project)
+    titles = {g["title"] for n in s.tree() for g in s.properties(n["id"])["groups"]}
+    assert {"Boundary condition", "Zone", "Zones", "Shape", "On the mesh", "Used by", "[regions]"} <= titles
+    assert not [t for t in titles if t.isupper()]
+
+
+def test_a_table_leads_with_the_model_its_other_keys_depend_on(cylinder_project: Path) -> None:
+    """`les.C`'s default and what 2D accepts follow `les.model`: it comes first, not after the constants."""
+    s = session(cylinder_project)
+    s.set_value("les.model", "wale")
+    assert next(iter(rows(s, "section:les", "les"))) == "model"
+
+
+def test_an_inline_region_takes_its_keys_shapes_as_a_named_one(cylinder_project: Path) -> None:
+    """A region is the same wherever it is written: `write_data.region.center` is a point in a length, as
+    `regions.<name>.center` is, though the reference describes only the named form."""
+    s = session(cylinder_project)
+    region = rows(s, "el:write_data[2]", "write_data[2].region")
+    assert region["center"]["widget"] == region["size"]["widget"] == "vector"
+    assert region["center"]["vector"]["values"] == ["3.0", "0.0"]
+    assert s.info("write_data[2].region.edge").dimension == "length (m)"
+
+
+def test_a_region_the_entry_leaves_out_offers_its_type_alone(cylinder_project: Path) -> None:
+    """Which keys a region takes depends on its type: before one is chosen, not another entry's region's keys."""
+    s = session(cylinder_project)
+    assert list(rows(s, "el:write_data[0]", "write_data[0].region")) == ["type"]
