@@ -9,7 +9,7 @@ import json
 import tempfile
 import threading
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -59,7 +59,7 @@ from .setup.editor import COORDINATE_KEYS, canonical
 from .throughput import TIME_CAP, Summary, Throughput, from_runs, from_table, interval_for
 from .throughput import measure as measure_throughput
 from .units import Dim, UnitError, convert, dimension_of, field_of, parse_unit, si_unit, store
-from .vectors import component, point_list_of, vector_of
+from .vectors import SHAPED, component, point_list_of, vector_of
 from .view.scene import label_of
 from .viewer.batch import BatchImages
 from .viewer.client import LocalViewer, RemoteViewer, StdioViewer, Viewer, start_remote_viewer
@@ -137,6 +137,18 @@ LEAD = ("name", "type", "model")
 def catalog_path(path: str) -> str:
     """`boundaries[1].T` and `boundaries[name = "x"].T` -> `boundaries.T`, as the catalog names keys."""
     return ".".join(s for s in parse_path(path) if isinstance(s, str))
+
+
+def region_form(key: str, described: Container[str]) -> str:
+    """A key of an inline region (`write_data.region.center`, `probes.region.regions.size`) as `[regions]` names
+    it, where `described` has only that form: a region takes the same keys wherever it is written."""
+    if key in described:
+        return key
+    segments = key.split(".")
+    for i in range(len(segments) - 2, 0, -1):
+        if segments[i] == "region" or (segments[i] == "regions" and segments[i - 1] == "region"):
+            return ".".join(["regions", "<name>", *segments[i + 1 :]])
+    return key
 
 
 @dataclass
@@ -437,9 +449,11 @@ class Session:
     def reads(self, path: str) -> frozenset[str] | None:
         """The keys a typed table reads, as Mallard reports them for this input: per kind where the input mixes
         kinds (kept while the input fails), else the case catalog's; failing that, by the `for_types` of the
-        general catalog's keys. None when not known."""
+        general catalog's keys. None when not known. A table the input leaves out has no type yet: its type alone."""
         cp = self.catalog_key(path)
         table = self.doc.get(path)
+        if table is None and cp in self.typed_paths():
+            return frozenset({"type"})
         if not isinstance(table, dict) or cp not in self.typed_paths():
             return None
         found: frozenset[str] | None = None
@@ -836,7 +850,7 @@ class Session:
         dimension from the input reference's Units table (`unit_keys`) where the catalog gives none; a key the
         reference gives as a plain number of a fixed unit (an angle in degrees) has no dimension to convert."""
         key = self.catalog_key(path)
-        case, general = self.catalog.get(key), self.general.get(key)
+        case, general = self.catalog.get(key), self.general.get(region_form(key, self.general))
         if case is None or general is None:
             merged = case or general
         else:
@@ -846,10 +860,14 @@ class Session:
             merged.set = case.set
             if case.default is not None:  # what this input reads, not another input's example
                 merged.defaults_by_dim = {}
-        if merged is not None and key in unit_keys.FIXED:  # a plain number in its unit: degrees, not radians
+        if merged is not None and region_form(key, unit_keys.FIXED) in unit_keys.FIXED:  # degrees, not radians
             merged = replace(merged, dimension=None)
-        elif merged is not None and not merged.dimension and key in unit_keys.DIMENSIONS:
-            merged = replace(merged, dimension=unit_keys.DIMENSIONS[key])
+        elif (
+            merged is not None
+            and not merged.dimension
+            and (d := region_form(key, unit_keys.DIMENSIONS)) in unit_keys.DIMENSIONS
+        ):
+            merged = replace(merged, dimension=unit_keys.DIMENSIONS[d])
         return merged
 
     def show_unit(self, path: str, unit: str) -> None:
@@ -1006,7 +1024,7 @@ class Session:
         """A vector key from its components as typed, numbers in `unit` (or each in a unit typed after it), written
         in SI: the TOML array once every one is valid (all empty: the key goes); else nothing is written and each
         component's problem is returned."""
-        vec = vector_of(self.catalog_key(path), None, len(texts))
+        vec = vector_of(region_form(self.catalog_key(path), SHAPED), None, len(texts))
         info = self.info(path)
         expressions = bool(info and info.expression is not None)
         integer = bool(vec and vec.integer)
@@ -1481,8 +1499,8 @@ class Session:
         if self.nondimensional:
             row.unit = ""
         key = self.catalog_key(path)
-        if key in unit_keys.FIXED:
-            row.unit = unit_keys.FIXED[key]
+        if (fixed := region_form(key, unit_keys.FIXED)) in unit_keys.FIXED:
+            row.unit = unit_keys.FIXED[fixed]
         row.unit_unknown = "" if info and info.dimension else unit_keys.UNKNOWN.get(key, "")
         self._choices(row, info, leaf, value if set_ else None)
         if row.unset and (row.placeholder or form or row.widget == "bool"):
@@ -1498,7 +1516,7 @@ class Session:
                 for e in (value if set_ else [])
             ]
         vec = vector_of(
-            self.catalog_key(path),
+            region_form(self.catalog_key(path), SHAPED),
             value if set_ else None,
             self.case_dim or 0,
             bool(info and info.type == "array" and info.dimension),
@@ -1521,7 +1539,7 @@ class Session:
                 "placeholders": placeholders,
                 "errors": [""] * len(vec.labels),
             }
-        labels = point_list_of(self.catalog_key(path), value if set_ else None, self.case_dim or 0)
+        labels = point_list_of(region_form(self.catalog_key(path), SHAPED), value if set_ else None, self.case_dim or 0)
         if labels is not None and row.widget not in ("fields", "pick"):
             row.widget = "points"
             shown = self._vector_unit(path, info)

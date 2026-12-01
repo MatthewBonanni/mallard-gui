@@ -844,3 +844,19 @@ def test_a_table_leads_with_the_model_its_other_keys_depend_on(cylinder_project:
     s = session(cylinder_project)
     s.set_value("les.model", "wale")
     assert next(iter(rows(s, "section:les", "les"))) == "model"
+
+
+def test_an_inline_region_takes_its_keys_shapes_as_a_named_one(cylinder_project: Path) -> None:
+    """A region is the same wherever it is written: `write_data.region.center` is a point in a length, as
+    `regions.<name>.center` is, though the reference describes only the named form."""
+    s = session(cylinder_project)
+    region = rows(s, "el:write_data[2]", "write_data[2].region")
+    assert region["center"]["widget"] == region["size"]["widget"] == "vector"
+    assert region["center"]["vector"]["values"] == ["3.0", "0.0"]
+    assert s.info("write_data[2].region.edge").dimension == "length (m)"
+
+
+def test_a_region_the_entry_leaves_out_offers_its_type_alone(cylinder_project: Path) -> None:
+    """Which keys a region takes depends on its type: before one is chosen, not another entry's region's keys."""
+    s = session(cylinder_project)
+    assert list(rows(s, "el:write_data[0]", "write_data[0].region")) == ["type"]
