@@ -645,3 +645,22 @@ def test_a_boundarys_data_tables_say_what_they_are(cylinder_project: Path) -> No
     s = session(cylinder_project)
     tables = groups(s, "zone:farfield")['boundaries[name = "farfield"].data']
     assert tables["title"] == "Tables" and "CSV" in tables["empty"] and "boundaries" not in tables["empty"]
+
+
+class SmagorinskyCase(FakeMallard):
+    """A case of `les.model = "smagorinsky"`: its catalog gives that model's `C`; the general catalog's
+    per-dimension default is the one an example of another model recorded."""
+
+    def _keys(self, input_file: Path | None) -> dict[str, Any]:
+        data = super()._keys(input_file)
+        if input_file is not None:
+            data["keys"]["les.C"] = {"set": False, "type": "number", "default": "0.17"}
+        return data
+
+
+def test_a_cases_own_default_wins_over_the_general_per_dimension_one(cylinder_project: Path) -> None:
+    s = session(cylinder_project, SmagorinskyCase())
+    s.set_value("les.model", "smagorinsky")
+    s.refresh_catalog()
+    c = rows(s, "section:les", "les")["C"]
+    assert (c["placeholder"], c["help"]["default"]) == ("0.17", "0.17")
