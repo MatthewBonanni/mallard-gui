@@ -999,6 +999,11 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .key-help { flex: none; padding: 8px var(--m-space-5); border-top: 1px solid var(--m-border); background: var(--m-surface);
   font-size: 11px; line-height: 15px; max-height: 30%; overflow: auto; overflow-wrap: anywhere; }
 .key-help .kh-path { font-weight: 600; color: var(--m-text); }
+.key-help .kh-head { display: flex; align-items: center; gap: 4px; margin-left: -4px; cursor: pointer; }
+.key-help .kh-head .kh-path { flex: 1; min-width: 0; }
+.key-help.collapsed { padding-top: 4px; padding-bottom: 4px; }
+.key-help .kh-notes { margin: 2px 0 0; padding-left: 16px; color: var(--m-text); }
+.plabel.hashelp, .gtitle.hashelp { text-decoration: underline dotted var(--m-text-muted); text-underline-offset: 3px; }
 .key-help .kh-meta { color: var(--m-text-muted); }
 .key-help .kh-desc { color: var(--m-text); }
 .tree-row .tadd { width: 20px; height: 20px; flex: none; opacity: 0; }

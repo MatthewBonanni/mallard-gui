@@ -623,6 +623,13 @@ def test_a_table_leads_with_its_name_and_type(cylinder_project: Path) -> None:
     assert reconstruction[0]["label"] == "type"
 
 
+def test_a_subsection_header_carries_its_catalog_text_and_one_without_none(cylinder_project: Path) -> None:
+    entry = {**fixture_json("general_keys.json")["keys"]["les.combustion"], "description": "Flame-turbulence closure"}
+    page = groups(session(cylinder_project, ExtraCatalog({"les.combustion": entry})), "section:les")
+    assert page["les.combustion"]["help"] == {"path": "les.combustion", "description": entry["description"], "when": ""}
+    assert page["les"]["help"] == {}
+
+
 def test_a_boundarys_local_coordinate_keys_sit_with_origin_and_toward(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     pages = [g["title"] for g in s.properties("zone:farfield")["groups"]]

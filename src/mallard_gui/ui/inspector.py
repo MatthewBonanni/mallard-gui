@@ -612,7 +612,12 @@ class Inspector:
                 classes="group-head",
                 style=("{paddingLeft: (4 + 16 * g.depth) + 'px'}",),
             ):
-                html.Span("{{ g.title }}", classes="gtitle", title=("g.id",))
+                html.Span(
+                    "{{ g.title }}",
+                    classes=("['gtitle', {hashelp: !!g.help.description}]",),
+                    title=("g.help.description || null",),
+                    mouseenter="g.help.path && (key_help = g.help)",
+                )
                 html.Span("{{ g.note || g.rows.length }}", classes="note", v_if="!g.feature.path || g.feature.on")
                 with html.Button(
                     v_if="g.feature.path",
@@ -1211,25 +1216,57 @@ class Inspector:
                         )
 
     def key_help(self) -> None:
-        """The hovered or focused key's catalog entry, under the groups."""
-        with html.Div(classes="key-help", v_if="key_help && key_help.path", aria_live="polite"):
-            html.Div("{{ key_help.path }}", classes="kh-path mono")
-            html.Div(
-                "{{ [key_help.type, key_help.units, key_help.default && ('default ' + key_help.default), "
-                "key_help.dims].filter(Boolean).join(' · ') }}",
-                classes="kh-meta mono",
+        """The hovered or focused key's catalog entry, under the groups; collapsed to its path, across sessions."""
+        collapsed = "pane_layout['key-help-collapsed']"
+        with html.Div(
+            classes=("['key-help', {collapsed: " + collapsed + "}]",),
+            v_if="key_help && key_help.path",
+            aria_live="polite",
+        ):
+            toggle = (
+                f"pane_layout = {collapsed} ? Object.fromEntries(Object.entries(pane_layout)"
+                ".filter(([k]) => k !== 'key-help-collapsed')) : {...pane_layout, 'key-help-collapsed': true}"
             )
-            html.Div("one of: {{ key_help.values }}", v_if="key_help.values", classes="kh-meta mono")
-            html.Div("{{ key_help.description }}", v_if="key_help.description", classes="kh-desc")
-            html.Div("applies {{ key_help.when }}", v_if="key_help.when", classes="kh-desc muted")
-            with html.Div(v_if="key_help.expression", classes="kh-desc kh-expr"):
-                html.Span("takes {{ key_help.expression }}")
-                html.Button(
-                    "Expressions guide",
-                    classes="linkbtn",
-                    click=(self.open_theory, "[key_help.guide]"),
-                )
-            html.Div("preset {{ key_help.preset }}", v_if="key_help.preset", classes="kh-meta mono")
+            with disclosure(
+                f"!{collapsed}",
+                toggle,
+                classes="kh-head",
+                aria_label=(f"({collapsed} ? 'Show the help on ' : 'Hide the help on ') + key_help.path",),
+            ):
+                html.Div("{{ key_help.path }}", classes="kh-path mono")
+            with html.Div(classes="kh-body", v_if=f"!{collapsed}"):
+                self._key_help_body()
+
+    def _key_help_body(self) -> None:
+        html.Div("{{ key_help.description }}", v_if="key_help.description", classes="kh-desc")
+        html.Div(
+            "not in the key catalog: mallard check says whether this build reads it",
+            v_if="key_help.uncataloged",
+            classes="kh-desc muted",
+        )
+        html.Div(
+            "{{ [key_help.type, key_help.units, key_help.default && ('default ' + key_help.default), "
+            "key_help.dims].filter(Boolean).join(' · ') }}",
+            v_if="key_help.type || key_help.units || key_help.default || key_help.dims",
+            classes="kh-meta mono",
+        )
+        html.Div("if left out: {{ key_help.unset }}", v_if="key_help.unset && !key_help.default", classes="kh-meta")
+        html.Div(
+            "one of: {{ key_help.values }}",
+            v_if="key_help.values && !(key_help.notes || []).length",
+            classes="kh-meta mono",
+        )
+        with html.Ul(v_if="(key_help.notes || []).length", classes="kh-notes"):
+            html.Li("{{ n }}", v_for="n in key_help.notes", key="n")
+        html.Div("applies {{ key_help.when }}", v_if="key_help.when", classes="kh-desc muted")
+        with html.Div(v_if="key_help.expression", classes="kh-desc kh-expr"):
+            html.Span("takes {{ key_help.expression }}")
+            html.Button(
+                "Expressions guide",
+                classes="linkbtn",
+                click=(self.open_theory, "[key_help.guide]"),
+            )
+        html.Div("preset {{ key_help.preset }}", v_if="key_help.preset", classes="kh-meta mono")
 
     def _key_help_and_menu(self) -> None:
         with html.Div(classes="add-scrim", v_if="add_menu.open", click="add_menu = {...add_menu, open: false}"):

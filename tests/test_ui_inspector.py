@@ -195,10 +195,8 @@ def test_no_choice_in_the_inspector_is_a_plain_select_or_a_typed_boolean(page: A
         assert bools == [], (label, bools)
 
 
-BOOL_FIELDS = """() => [...document.querySelectorAll('.panel.right .prow')]
-  .filter(r => r.offsetParent !== null && (r.querySelector('.plabel') || {}).title?.endsWith('(bool)'))
-  .filter(r => !r.querySelector('input[type=checkbox]'))
-  .map(r => r.querySelector('.plabel').title)"""
+BOOL_FIELDS = """() => window.trame.state.get('props').groups.flatMap(g => g.rows)
+  .filter(r => r.help && r.help.type === 'bool' && !r.readonly && r.widget !== 'bool').map(r => r.path)"""
 
 
 def test_a_boolean_is_a_checkbox_its_default_dimmed_until_set(page: Any) -> None:
@@ -959,3 +957,73 @@ def test_a_unit_select_raises_its_exponents_on_the_button_and_in_the_list(si_bad
     labels = pg.locator(".dd-pop .dd-label")
     assert labels.first.inner_text().replace("\n", "") == "kg/m3" and labels.first.locator(".m-sup").inner_text() == "3"
     pg.keyboard.press("Escape")
+
+
+LES_TEXT = {
+    "les.model": {
+        "description": "The subgrid-scale eddy-viscosity model.",
+        "when": "while [les] is in the input",
+        "value_notes": {"wale": {"summary": "Wall-adapting local eddy viscosity"}},
+    },
+}
+
+
+@pytest.fixture(scope="module")
+def help_page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Any, Path]]:  # noqa: F811
+    project, env = make_world(tmp_path_factory.mktemp("help"), runs=False)
+    general = json.loads((Path(__file__).parent / "fixtures" / "general_keys.json").read_text())["keys"]
+    keys = {k: {**general[k], **v} for k, v in LES_TEXT.items()}
+    with serve(project, {**env, "MALLARD_GUI_TEST_KEYS": json.dumps(keys)}) as url:
+        browser, pg = open_app(pw, "chromium", url)
+        yield pg, Path(env["MALLARD_GUI_CONFIG_DIR"])
+        browser.close()
+
+
+def test_a_key_name_with_catalog_text_has_a_tooltip_and_one_without_has_none(help_page: Any) -> None:
+    pg, _ = help_page
+    select(pg, "LES")
+    turn_on(pg)
+    label = pg.locator(".prow", has=pg.locator(".dd[aria-label='les.model']")).locator(".plabel")
+    assert label.get_attribute("title") == 'The subgrid-scale eddy-viscosity model. · default "wale"'
+    assert "hashelp" in (label.get_attribute("class") or "")
+    bare = pg.locator(".prow", has=pg.locator("input[aria-label='les.C']")).locator(".plabel")
+    assert bare.get_attribute("title") is None and "hashelp" not in (bare.get_attribute("class") or "")
+
+
+def focus_model(pg: Any) -> None:
+    """les.model focused, until its row's focus has reached the server (the page may still be redrawing)."""
+    eventually(lambda: pg.evaluate("() => window.trame.state.get('check').running"), lambda r: not r)
+    field = pg.locator(".dd[aria-label='les.model']")
+    eventually(
+        lambda: (field.blur(), field.focus(), pg.locator(".key-help .kh-path").all_inner_texts())[2],
+        ["les.model"].__eq__,
+    )
+
+
+def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collapsed(help_page: Any) -> None:
+    pg, help_page_config = help_page
+    select(pg, "LES")
+    if pg.locator(".feature-off").count():
+        turn_on(pg)
+    focus_model(pg)
+    strip = pg.locator(".key-help")
+    text = eventually(lambda: " ".join(strip.all_inner_texts()), lambda t: "les.model" in t and "subgrid-scale" in t)
+    assert "applies while [les] is in the input" in text and "wale: Wall-adapting local eddy viscosity" in text
+    strip.get_by_role("button", name="Hide the help").dispatch_event("click")
+    eventually(lambda: strip.locator(".kh-body").count(), lambda n: n == 0)
+    settings = help_page_config / "settings.toml"
+    eventually(lambda: settings.read_text() if settings.exists() else "", lambda t: "key-help-collapsed = true" in t)
+    pg.reload()
+    pg.wait_for_selector(".tree-row", timeout=30_000)
+    select(pg, "LES")
+    focus_model(pg)
+    assert strip.locator(".kh-body").count() == 0
+    show = strip.get_by_role("button", name="Show the help")
+
+    def shown() -> str:
+        focus_model(pg)
+        if show.count():
+            show.dispatch_event("click")
+        return " ".join(strip.all_inner_texts())
+
+    eventually(shown, lambda t: "subgrid-scale" in t)
