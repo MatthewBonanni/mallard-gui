@@ -77,6 +77,8 @@ class KeyInfo:
     expression_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where they differ by dimension
     value_notes: dict[str, ValueNote] = field(default_factory=dict)  # what each value does, and its cost
     alternatives: list[list[list[str]]] = field(default_factory=list)  # a table's: sets of branches of keys
+    for_types: list[str] = field(default_factory=list)  # the types of its table that read it (Mallard #1487)
+    required_for: list[str] = field(default_factory=list)  # the types it is required for; empty: as `required`
 
     @property
     def section(self) -> str:
@@ -289,6 +291,8 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
             },
             value_notes=parse_value_notes(entry.get("value_notes")),
             alternatives=parse_alternatives(entry.get("alternatives")),
+            for_types=[str(t) for t in entry.get("for_types") or []],
+            required_for=[str(t) for t in entry.get("required_for") or []],
         )
     return out
 
