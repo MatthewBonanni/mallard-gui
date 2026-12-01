@@ -924,7 +924,7 @@ class Session:
                 value = parse_value(text, type_)
             self.doc.set(path, value)
             segments = parse_path(path)
-            where = choices.branch_of(self.catalog_key(format_path(segments[:-1])), str(segments[-1]))
+            where = choices.branch_of(self.alternatives(format_path(segments[:-1])), str(segments[-1]))
             if where is not None and len(segments) > 1:
                 self.oneof_pick[(format_path(segments[:-1]), where[0])] = where[1]
         self.doc.commit()
@@ -1617,22 +1617,36 @@ class Session:
                 rows.append(self._row(sub, value.get(k), k in value))
         missing = {r.path for r in rows}
         rows += [r for r in self._missing_rows(path, value) if r.path not in missing]
-        rows, alternatives = self._alternatives(path, rows, depth)
-        nested[:0] = alternatives
-        note = f"{sum(r.set for r in rows)} of {len(rows)} options set" if rows else ""
+        rows, nested = self._alternatives(path, rows, nested)
+        keys = [r for r in rows if r.widget != "oneof"]
+        note = f"{sum(r.set for r in keys)} of {len(keys)} options set" if keys else ""
         own = Group(title, rows, note=note, id=path, depth=depth, collapsed=depth > 0 and not value)
         return [own, *nested] if rows or not nested else nested
 
-    def _alternatives(self, path: str, rows: list[Row], depth: int) -> tuple[list[Row], list[Group]]:
-        """Keys Mallard takes one of (`dt` or `cfl`): each choice a group of its own under a selector, the one in
-        use open, the others collapsed as not used; a key set in an unused one is a conflict to clear."""
-        groups: list[Group] = []
-        for n, branches in enumerate(choices.ALTERNATIVES.get(self.catalog_key(path), ())):
-            parts = [[r for r in rows if r.path and str(parse_path(r.path)[-1]) in keys] for _, keys in branches]
-            present = [i for i, p in enumerate(parts) if p]
+    def alternatives(self, table: str) -> tuple[choices.Branches, ...]:
+        """A table's sets of keys Mallard takes one of."""
+        cp = self.catalog_key(table)
+        info = self.general.get(cp) or self.catalog.get(cp)
+        return choices.alternatives(cp, info.alternatives if info else None)
+
+    def _alternatives(self, path: str, rows: list[Row], nested: list[Group]) -> tuple[list[Row], list[Group]]:
+        """Keys Mallard takes one of (`cfl` or `dt`): a selector naming each by its keys, in place of the first of
+        them, and after it only the chosen one's rows; the others' rows and tables are left out, but for a key set
+        there, a conflict to clear."""
+        value = self.doc.get(path)
+        value = value if isinstance(value, dict) else {}
+
+        def leaf(p: str) -> str:
+            rest = p[len(path) + 1 :] if p.startswith(path + ".") else ""
+            return str(parse_path(rest)[0]) if rest else ""
+
+        for n, branches in enumerate(self.alternatives(path)):
+            parts = [[r for r in rows if r.path and leaf(r.path) in keys] for keys in branches]
+            tables = [[g for g in nested if leaf(g.id.split("#")[0]) in keys] for keys in branches]
+            present = [i for i in range(len(branches)) if parts[i] or tables[i]]
             if len(present) < 2:
                 continue
-            set_in = [i for i in present if any(r.set for r in parts[i])]
+            set_in = [i for i in present if any(k in value for k in branches[i])]
             pick = self.oneof_pick.get((path, n))
             if pick in present and (pick in set_in or not set_in):
                 active = pick
@@ -1640,43 +1654,38 @@ class Session:
                 active = set_in[0]
             else:
                 active = next((i for i in present if any(r.placeholder and not r.unset for r in parts[i])), present[0])
-            taken = {id(r) for p in parts for r in p}
-            rows = [r for r in rows if id(r) not in taken]
-            ident = f"{path}#oneof{n}"
-            selector = Row("", "", branches[active][0], True, widget="oneof")
+            selector = Row("", "", choices.branch_label(branches[active]), True, widget="oneof")
             selector.oneof = {
                 "table": path,
                 "n": n,
-                "labels": [branches[i][0] for i in present],
+                "labels": [choices.branch_label(branches[i]) for i in present],
                 "branches": present,
                 "active": active,
-                "conflict": [r.path for i in set_in if i != active for r in parts[i] if r.set],
-                "clear": [r.path for r in parts[active] if r.set],
+                "conflict": [f"{path}.{k}" for i in set_in if i != active for k in branches[i] if k in value],
+                "clear": [f"{path}.{k}" for k in branches[active] if k in value],
             }
-            title = " or ".join(branches[i][0] for i in present)
-            groups.append(Group(title, [selector], note="one of", id=ident, depth=depth + 1))
-            for i in present:
-                groups.append(
-                    Group(
-                        branches[i][0],
-                        parts[i],
-                        note="" if i == active else "not used",
-                        collapsed=i != active,
-                        id=f"{ident}.{i}",
-                        depth=depth + 2,
-                    )
-                )
-        return rows, groups
+            others = [i for i in present if i != active]
+            gone = {id(r) for i in others for r in parts[i] if leaf(r.path) not in value}
+            gone_tables = {g.id for i in others for g in tables[i] if leaf(g.id.split("#")[0]) not in value}
+            mine = {id(r) for p in parts for r in p}
+            at = next((j for j, r in enumerate(rows) if id(r) in mine), len(rows))
+            rest = [r for r in rows if id(r) not in mine]
+            kept = [r for i in (active, *others) for r in parts[i] if id(r) not in gone]
+            rows = [*rest[:at], selector, *kept, *rest[at:]]
+            nested = [
+                g for g in nested if not any(g.id == t or g.id.startswith((t + ".", t + "[")) for t in gone_tables)
+            ]
+        return rows, nested
 
     def pick_alternative(self, table: str, n: int, branch: int, clear: bool = False) -> bool:
         """Use another of a table's alternatives; False, changing nothing, while the one in use sets keys and
         `clear` is not given (they are cleared with it, as one undo step)."""
-        branches = choices.ALTERNATIVES.get(self.catalog_key(table), ())
+        branches = self.alternatives(table)
         if not 0 <= n < len(branches) or not 0 <= branch < len(branches[n]):
             return False
         value = self.doc.get(table)
         value = value if isinstance(value, dict) else {}
-        others = [k for b, (_, keys) in enumerate(branches[n]) if b != branch for k in keys if k in value]
+        others = [k for b, keys in enumerate(branches[n]) if b != branch for k in keys if k in value]
         if others and not clear:
             return False
         for k in others:

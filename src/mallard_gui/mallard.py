@@ -76,6 +76,7 @@ class KeyInfo:
     expression: list[str] | None = None  # the variables an expression of it may use; None: it takes none
     expression_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where they differ by dimension
     value_notes: dict[str, ValueNote] = field(default_factory=dict)  # what each value does, and its cost
+    alternatives: list[list[list[str]]] = field(default_factory=list)  # a table's: sets of branches of keys
 
     @property
     def section(self) -> str:
@@ -246,6 +247,17 @@ def read_catalog(path: Path) -> dict[str, KeyInfo] | None:
         return None
 
 
+def parse_alternatives(data: Any) -> list[list[list[str]]]:
+    """A table's `alternatives` (`[{keys: [["dt"], ["cfl"]], required}]`, Mallard #1487) as sets of branches."""
+    if not isinstance(data, list):
+        return []
+    return [
+        [[str(k) for k in b] for b in a["keys"] if isinstance(b, list)]
+        for a in data
+        if isinstance(a, dict) and isinstance(a.get("keys"), list)
+    ]
+
+
 def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
     keys = data.get("keys")
     if not isinstance(keys, dict):
@@ -276,6 +288,7 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
                 if isinstance(vs, list)
             },
             value_notes=parse_value_notes(entry.get("value_notes")),
+            alternatives=parse_alternatives(entry.get("alternatives")),
         )
     return out
 

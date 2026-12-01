@@ -398,9 +398,14 @@ def test_a_3d_only_key_the_2d_input_sets_is_flagged_with_reset(cylinder_project:
     assert "boundary" not in s.doc.data["write_data"][0]
 
 
+def run_rows_with_dt(s: Session) -> dict[str, dict[str, Any]]:
+    """The run page with dt the alternative in use (cfl, which the input sets, cleared)."""
+    s.pick_alternative("run", 0, 1, clear=True)
+    return every_row(s, "section:run")
+
+
 def test_an_unset_key_without_a_default_reads_not_set_not_a_value(cylinder_project: Path) -> None:
-    s = session(cylinder_project)
-    run = every_row(s, "section:run")
+    run = run_rows_with_dt(session(cylinder_project))
     # The catalog's -1 sentinel is no default: the run has no wall-time limit
     wall = run["t_wall_stop"]
     assert (wall["placeholder"], wall["unset"]) == ("not set: disabled", "not set: disabled")
@@ -414,7 +419,7 @@ def test_an_unset_key_without_a_default_reads_not_set_not_a_value(cylinder_proje
 def test_an_unset_key_its_description_calls_automatic_reads_automatic(cylinder_project: Path) -> None:
     dt = fixture_json("general_keys.json")["keys"]["run.dt"]
     auto = {"run.dt": {**dt, "description": "Time step; chosen from cfl if omitted"}}
-    run = every_row(session(cylinder_project, ExtraCatalog(auto)), "section:run")
+    run = run_rows_with_dt(session(cylinder_project, ExtraCatalog(auto)))
     assert (run["dt"]["placeholder"], run["dt"]["unset"]) == ("not set: automatic", "not set: automatic")
 
 
@@ -444,29 +449,59 @@ def test_a_catalog_stating_unset_drops_the_guesses_for_older_catalogs(cylinder_p
     }
     fake = FakeMallard()
     fake.key_entries = {**UNSET_KEYS, "run.dt": dt}
-    run = every_row(session(cylinder_project, fake), "section:run")
+    run = run_rows_with_dt(session(cylinder_project, fake))
     assert (run["dt"]["placeholder"], run["dt"]["unset"]) == ("not set", "not set")
 
 
-def test_keys_mallard_takes_one_of_are_groups_under_a_selector(cylinder_project: Path) -> None:
+def selector_of(page: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r["oneof"] for g in page.values() for r in g["rows"] if r["widget"] == "oneof"]
+
+
+def test_keys_mallard_takes_one_of_are_one_selector_named_by_mallards_keys(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     g = groups(s, "section:run")
-    assert "dt" not in rows(s, "section:run", "run") and "cfl" not in rows(s, "section:run", "run")
-    selector = g["run#oneof0"]["rows"][0]["oneof"]
-    assert selector["labels"] == ["CFL number", "Fixed time step"] and selector["active"] == 0
-    cfl, dt = g["run#oneof0.0"], g["run#oneof0.1"]
-    assert not cfl["collapsed"] and [r["label"] for r in cfl["rows"]] == ["cfl"]
-    assert dt["collapsed"] and dt["note"] == "not used"
+    labels = [r["label"] for r in g["run"]["rows"]]
+    assert not any(" or " in t for t in [x["title"] for x in g.values()])  # no group of its own, no coined title
+    (selector,) = selector_of(g)
+    assert selector["labels"] == ["cfl", "dt"] and selector["active"] == 0
+    assert "cfl" in labels and "dt" not in labels  # the unused one is left out, not folded away
+    assert labels.index("cfl") == labels.index("") + 1
     # Switching away from the one in use asks first: it would clear cfl
     assert not s.pick_alternative("run", 0, 1)
     assert "cfl" in s.doc.data["run"]
-    # Setting a key of the unused one makes it the one in use, and offers to clear the other
+    # Setting a key of the unused one makes it the one in use, and offers to clear the other, still shown
     s.set_value("run.dt", "0.001")
-    selector = groups(s, "section:run")["run#oneof0"]["rows"][0]["oneof"]
+    (selector,) = selector_of(groups(s, "section:run"))
     assert selector["active"] == 1 and selector["conflict"] == ["run.cfl"]
+    assert {"cfl", "dt"} <= set(rows(s, "section:run", "run"))
     assert s.pick_alternative("run", 0, 1, clear=True)
     assert s.doc.data["run"]["dt"] == 0.001 and "cfl" not in s.doc.data["run"]
-    assert not groups(s, "section:run")["run#oneof0"]["rows"][0]["oneof"]["conflict"]
+    (selector,) = selector_of(groups(s, "section:run"))
+    assert not selector["conflict"] and "cfl" not in rows(s, "section:run", "run")
+
+
+def test_write_datas_region_and_regions_are_one_choice(cylinder_project: Path) -> None:
+    """`regions` is "instead of `region`: a list of regions": a list of cut planes is not a table of their keys
+    beside `region`, nor an inline region a group beside an empty `regions`."""
+    s = session(cylinder_project)
+    wake = groups(s, "el:write_data[3]")
+    region_sel = [x for x in selector_of(wake) if "regions" in x["labels"]]
+    assert region_sel and region_sel[0]["labels"] == ["region", "regions"]
+    assert region_sel[0]["labels"][region_sel[0]["active"]] == "regions"
+    assert "write_data[3].region" not in wake and "write_data[3].regions[0]" in wake
+    near = groups(s, "el:write_data[2]")
+    sel = next(x for x in selector_of(near) if "regions" in x["labels"])
+    assert sel["labels"][sel["active"]] == "region"
+    assert "write_data[2].region" in near and not any(k.startswith("write_data[2].regions") for k in near)
+
+
+def test_a_catalog_stating_alternatives_is_followed(cylinder_project: Path) -> None:
+    """Mallard #1487 states a table's `alternatives`: they are used where the GUI has none of its own."""
+    extra = {"sponges": {"alternatives": [{"keys": [["strength"], ["T"]], "required": False}]}}
+    s = session(cylinder_project, ExtraCatalog(extra))
+    s.add_entry("sponges", "")
+    page = groups(s, "el:sponges[0]")
+    assert [x["labels"] for x in selector_of(page)] == [["strength", "T"]]
 
 
 def test_an_edit_sets_the_case_up_once_and_a_value_edit_reuses_the_preset_row(cylinder_project: Path) -> None:

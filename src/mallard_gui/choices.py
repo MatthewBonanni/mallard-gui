@@ -121,33 +121,44 @@ def unset_meaning(default: str | None, description: str, unset: str | None = Non
     return "not set: automatic" if _AUTOMATIC.search(description) else "not set"
 
 
-# TEMPORARY: Mallard's catalog says nothing of keys that exclude each other; these are its "give a or b, not
-# both" checks (solver.cpp dt/cfl, data_writer.cpp and probes.cpp intervals, probes.cpp region, boundary.cpp
-# mass_flux|mdot, synthetic_inflow.cpp, wall_exchange.cpp, initial_state.cpp at/region, mesh.cpp periodic), until
-# the catalog lists them (`alternatives`). Per table: sets of branches, each a label and its keys.
-Branches = tuple[tuple[str, tuple[str, ...]], ...]
-STEPS_OR_TIME: Branches = (("Every N steps", ("interval",)), ("Every simulated time", ("time_interval",)))
+# TEMPORARY: catalogs before Mallard #1487 say nothing of keys that exclude each other; these are its "give a or b,
+# not both" checks (solver.cpp dt/cfl, data_writer.cpp and probes.cpp intervals and regions, probes.cpp region,
+# boundary.cpp mass_flux|mdot, synthetic_inflow.cpp, wall_exchange.cpp, initial_state.cpp at/region, mesh.cpp
+# periodic), until the catalog lists them (`alternatives`). Per table: sets of branches, each the keys of one.
+Branches = tuple[tuple[str, ...], ...]
+STEPS_OR_TIME: Branches = (("interval",), ("time_interval",))
 ALTERNATIVES: dict[str, tuple[Branches, ...]] = {
-    "run": ((("CFL number", ("cfl",)), ("Fixed time step", ("dt",))),),
-    "write_data": (STEPS_OR_TIME, (("One region", ("region",)), ("Several regions", ("regions",)))),
-    "probes": (
-        STEPS_OR_TIME,
-        (("Geometry", ("type", "point", "start", "end", "boundary", "boundary_type")), ("Region", ("region",))),
-    ),
-    "boundaries": ((("Mass flux", ("mass_flux",)), ("Mass flow rate", ("mdot",))),),
-    "boundaries.turbulence": ((("Reynolds stresses", ("reynolds_stress",)), ("Profile file", ("profile",))),),
-    "boundaries.wall_model": (
-        (("Exchange distance", ("exchange_distance",)), ("Exchange cells", ("exchange_cells",))),
-    ),
-    "initialize.data": ((("Coordinates", ("at",)), ("Distance to a region", ("region",))),),
-    "periodic": ((("Translation", ("translation",)), ("Rotation", ("angle", "center"))),),
+    "run": ((("cfl",), ("dt",)),),
+    "write_data": (STEPS_OR_TIME, (("region",), ("regions",))),
+    "probes": (STEPS_OR_TIME, (("type", "point", "start", "end", "boundary", "boundary_type"), ("region",))),
+    "boundaries": ((("mass_flux",), ("mdot",)),),
+    "boundaries.turbulence": ((("reynolds_stress",), ("profile",)),),
+    "boundaries.wall_model": ((("exchange_distance",), ("exchange_cells",)),),
+    "initialize.data": ((("at",), ("region",)),),
+    "periodic": ((("translation",), ("angle", "center")),),
 }
 
 
-def branch_of(table_catalog_path: str, leaf: str) -> tuple[int, int] | None:
+def alternatives(table_catalog_path: str, stated: list[list[list[str]]] | None) -> tuple[Branches, ...]:
+    """A table's sets of alternatives: the catalog's where it states them, with the sets above it does not
+    cover."""
+    if not stated:
+        return ALTERNATIVES.get(table_catalog_path, ())
+    sets = tuple(tuple(tuple(b) for b in branches) for branches in stated)
+    covered = {k for branches in sets for b in branches for k in b}
+    rest = tuple(bs for bs in ALTERNATIVES.get(table_catalog_path, ()) if not covered & {k for b in bs for k in b})
+    return sets + rest
+
+
+def branch_label(keys: tuple[str, ...]) -> str:
+    """A branch named by its keys, as Mallard names them."""
+    return ", ".join(keys) if len(keys) <= 2 else f"{keys[0]}, {keys[1]}, ..."
+
+
+def branch_of(sets: tuple[Branches, ...], leaf: str) -> tuple[int, int] | None:
     """Which set of alternatives and which branch of it a key is in."""
-    for n, branches in enumerate(ALTERNATIVES.get(table_catalog_path, ())):
-        for b, (_, keys) in enumerate(branches):
+    for n, branches in enumerate(sets):
+        for b, keys in enumerate(branches):
             if leaf in keys:
                 return n, b
     return None
