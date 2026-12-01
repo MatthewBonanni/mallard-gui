@@ -435,7 +435,7 @@ def test_an_unset_key_reads_what_the_catalog_says_leaving_it_out_means(cylinder_
     fake.key_entries = UNSET_KEYS
     run = every_row(session(cylinder_project, fake), "section:run")
     assert run["t_wall_stop"]["placeholder"] == "not set: no wall-clock limit"
-    assert run["t_wall_stop"]["help"]["default"] == "none: no wall-clock limit"
+    assert (run["t_wall_stop"]["help"]["default"], run["t_wall_stop"]["help"]["unset"]) == ("", "no wall-clock limit")
     assert run["n_steps"]["placeholder"] == "not set: no step limit"
     assert (run["step_queue"]["placeholder"], run["step_queue"]["unset"]) == ("3", "")
 
@@ -648,8 +648,40 @@ def test_a_table_leads_with_its_name_and_type(cylinder_project: Path) -> None:
 def test_a_subsection_header_carries_its_catalog_text_and_one_without_none(cylinder_project: Path) -> None:
     entry = {**fixture_json("general_keys.json")["keys"]["les.combustion"], "description": "Flame-turbulence closure"}
     page = groups(session(cylinder_project, ExtraCatalog({"les.combustion": entry})), "section:les")
-    assert page["les.combustion"]["help"] == {"path": "les.combustion", "description": entry["description"], "when": ""}
+    assert page["les.combustion"]["help"] == {
+        "path": "les.combustion",
+        "description": entry["description"],
+        "when": "",
+        "reference": "",
+        "description_html": entry["description"],
+    }
     assert page["les"]["help"] == {}
+
+
+def test_the_key_help_links_the_reference_and_says_nothing_empty(cylinder_project: Path) -> None:
+    """Mallard #1622's `docs` opens the key's section of the reference; a key read in both dimensions, without a
+    default, or required says no "2D & 3D", "default none" or "default required"."""
+    general = fixture_json("general_keys.json")["keys"]
+    described = "(`restart`, with `compression`) Cells per [chunk](docs/input.md#x) <b>"
+    extra = {
+        "write_data.chunk_cells": {
+            **general["write_data.chunk_cells"],
+            "docs": "docs/input.md#write_data",
+            "description": described,
+        }
+    }
+    s = session(cylinder_project, ExtraCatalog(extra))
+    wd = rows(s, "el:write_data[0]", "write_data[0]")
+    chunk = wd["chunk_cells"]["help"]
+    assert chunk["reference"] == "https://matthewbonanni.github.io/mallard/docs/input/#write_data"
+    assert (chunk["default"], chunk["dims"], chunk["required"]) == ("", "", False)
+    # The reference's Markdown: code as code, links as their text, anything else escaped
+    assert chunk["description"] == "(restart, with compression) Cells per chunk <b>"
+    assert (
+        chunk["description_html"] == "(<code>restart</code>, with <code>compression</code>) Cells per chunk &lt;b&gt;"
+    )
+    fields = wd["fields"]["help"]
+    assert (fields["default"], fields["required"], fields["reference"]) == ("", True, "")
 
 
 def test_a_boundarys_local_coordinate_keys_sit_with_origin_and_toward(cylinder_project: Path) -> None:

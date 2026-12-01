@@ -961,6 +961,7 @@ LES_TEXT = {
         "description": "The subgrid-scale eddy-viscosity model.",
         "when": "while [les] is in the input",
         "value_notes": {"wale": {"summary": "Wall-adapting local eddy viscosity"}},
+        "docs": "docs/input.md#les",
     },
 }
 
@@ -1024,3 +1025,20 @@ def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collap
         return " ".join(strip.all_inner_texts())
 
     eventually(shown, lambda t: "subgrid-scale" in t)
+
+
+def test_the_help_strip_links_the_reference_and_shows_no_empty_lines(help_page: Any) -> None:
+    pg, _ = help_page
+    select(pg, "LES")
+    if pg.locator(".feature-off").count():
+        turn_on(pg)
+    focus_model(pg)
+    strip = pg.locator(".key-help")
+    if strip.get_by_role("button", name="Show the help").count():
+        strip.get_by_role("button", name="Show the help").dispatch_event("click")
+    text = eventually(lambda: strip.inner_text(), lambda t: "subgrid-scale" in t)
+    assert "2D & 3D" not in text and "default none" not in text
+    assert strip.locator("button.kh-ref").inner_text() == "Reference"
+    c = pg.locator("input[aria-label='les.C']")
+    eventually(lambda: (c.focus(), strip.inner_text())[1], lambda t: "les.C" in t and "has no description" in t)
+    assert strip.locator("button.kh-ref").count() == 0

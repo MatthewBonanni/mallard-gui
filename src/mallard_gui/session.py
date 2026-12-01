@@ -44,6 +44,8 @@ from .mallard import (
     Species,
     Superseded,
     bare_literal,
+    catalog_html,
+    catalog_text,
     read_catalog,
     site_url,
 )
@@ -1328,8 +1330,14 @@ class Session:
                 info = self.info(g.id) if g.id and g.id != g.title else None
             except (KeyError, ValueError):
                 info = None
-            if info is not None and (info.description or info.when):
-                g.help = {"path": self.catalog_key(g.id), "description": info.description, "when": info.when}
+            if info is not None and (info.description or info.when or info.docs):
+                g.help = {
+                    "path": self.catalog_key(g.id),
+                    "description": catalog_text(info.description),
+                    "description_html": catalog_html(info.description),
+                    "when": info.when,
+                    "reference": site_url(info.docs) if info.docs else "",
+                }
         line = self.doc.line_of(path) if path else None
         return {
             "id": node_id,
@@ -1362,11 +1370,14 @@ class Session:
             row.help = {
                 "path": self.catalog_key(path),
                 "type": info.type or "",
-                "default": info.default_for(dim) or ("required" if row.required else ""),
+                "default": info.default_for(dim) or "",
+                "required": row.required,
                 "units": info.dimension or "",
                 "values": ", ".join(info.values),
-                "dims": " & ".join(f"{d}D" for d in info.dims),
-                "description": info.description,
+                "dims": self._dims_text(path) if info.dims and set(info.dims) != {2, 3} else "",
+                "description": catalog_text(info.description),
+                "description_html": catalog_html(info.description),
+                "reference": site_url(info.docs) if info.docs else "",
                 "when": info.when,
                 "unset": row.unset.removeprefix("not set: ") if row.unset != "not set" else "",
                 "notes": [f"{v}: {n.summary}" for v, n in info.value_notes.items() if n.summary],
@@ -1386,9 +1397,12 @@ class Session:
                 "values": "",
                 "dims": "",
                 "description": "",
+                "description_html": "",
                 "when": "",
                 "unset": "",
                 "notes": [],
+                "required": False,
+                "reference": "",
                 "uncataloged": True,
             }
         if preset:
@@ -1435,7 +1449,7 @@ class Session:
             row.unset = ""
         elif row.unset:
             row.placeholder = row.unset
-            row.help = {**row.help, "default": "none" + row.unset.removeprefix("not set")}
+            row.help = {**row.help, "default": ""}  # no value: what leaving it out means is the help's
         fields = self.field_catalog(path)
         if fields is not None and (not set_ or (isinstance(value, list) and all(isinstance(v, str) for v in value))):
             row.widget = "fields"
