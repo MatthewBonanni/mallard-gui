@@ -130,8 +130,8 @@ OTHER_GROUP = "Other"
 _KNOWN_TABLES = {t for _, _, tables in SECTIONS for t in tables}
 
 
-# Keys a table leads with: which entry it is and what kind, on which its other keys depend.
-LEAD = ("name", "type")
+# Keys a table leads with: which entry it is and what kind or model, on which its other keys depend.
+LEAD = ("name", "type", "model")
 
 
 def catalog_path(path: str) -> str:

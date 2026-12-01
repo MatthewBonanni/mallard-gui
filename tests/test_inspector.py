@@ -837,3 +837,10 @@ def test_no_page_titles_a_group_in_capitals(cylinder_project: Path) -> None:
     titles = {g["title"] for n in s.tree() for g in s.properties(n["id"])["groups"]}
     assert {"Boundary condition", "Zone", "Zones", "Shape", "On the mesh", "Used by", "[regions]"} <= titles
     assert not [t for t in titles if t.isupper()]
+
+
+def test_a_table_leads_with_the_model_its_other_keys_depend_on(cylinder_project: Path) -> None:
+    """`les.C`'s default and what 2D accepts follow `les.model`: it comes first, not after the constants."""
+    s = session(cylinder_project)
+    s.set_value("les.model", "wale")
+    assert next(iter(rows(s, "section:les", "les"))) == "model"
