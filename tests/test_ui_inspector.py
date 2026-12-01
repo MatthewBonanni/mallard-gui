@@ -435,26 +435,23 @@ def test_a_file_key_opens_the_file_picker_and_stores_a_relative_path(mix: Any) -
     eventually(lambda: toml(pg), lambda t: 'cache_file = "cylinder.msh"' not in t)
 
 
-def test_alternatives_are_groups_under_a_selector_that_asks_before_clearing(page: Any) -> None:
+def test_alternatives_are_one_selector_of_mallards_keys_that_asks_before_clearing(page: Any) -> None:
     pg = page
-    pg.evaluate("() => window.trame.state.set('prop_toggled', [])")  # groups as they start (OPEN_ALL opened them)
     select(pg, "Run")
-    head = pg.locator(".pgroup", has=pg.locator(".gtitle:text-is('CFL number or Fixed time step')"))
-    seg = head.locator(".oneof .seg")
-    assert seg.all_inner_texts() == ["CFL number", "Fixed time step"]
-    assert head.locator(".oneof .seg.on").inner_text() == "CFL number"
-    unused = pg.locator(".pgroup", has=pg.locator(".gtitle:text-is('Fixed time step')"))
-    assert unused.locator(".note").inner_text() == "not used"
-    assert unused.locator(".group-head").get_attribute("aria-expanded") == "false"
-    assert unused.locator("input[aria-label='run.dt']").count() == 0  # collapsed
+    group = pg.locator(".pgroup", has=pg.locator(".gtitle:text-is('[run]')"))
+    seg = group.locator(".oneof .seg")
+    assert seg.all_inner_texts() == ["cfl", "dt"]
+    assert group.locator(".oneof .seg.on").inner_text() == "cfl"
+    assert pg.locator(".gtitle", has_text=" or ").count() == 0  # no group of its own to open
+    assert pg.locator("input[aria-label='run.dt']").count() == 0  # the unused key is not offered
     assert pg.locator("input[aria-label='run.cfl']").is_visible()
     seg.nth(1).click()
-    ask = head.locator(".oneof-ask")
+    ask = group.locator(".oneof-ask")
     ask.wait_for()
     assert "clear cfl" in ask.inner_text()
     ask.locator("button", has_text="Clear and switch").click()
     eventually(lambda: toml(pg), lambda t: "\ncfl =" not in t)
-    eventually(lambda: head.locator(".oneof .seg.on").inner_text(), lambda t: t == "Fixed time step")
+    eventually(lambda: group.locator(".oneof .seg.on").inner_text(), lambda t: t == "dt")
     dt = pg.locator("input[aria-label='run.dt']")
     dt.fill("0.001")
     dt.press("Enter")

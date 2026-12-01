@@ -125,6 +125,13 @@ def controls(s: Session) -> dict[str, set[str]]:
                 if g["feature"].get("key"):
                     found.setdefault(catalog_key(s, g["feature"]["key"]), set()).add("feature")
                 for r in g["rows"]:
+                    if r["widget"] == "oneof":  # the selector offers the keys of the branches it hides
+                        sel = r["oneof"]
+                        sets = s.alternatives(sel["table"])[sel["n"]]
+                        hidden = [k for i in sel["branches"] if i != sel["active"] for k in sets[i]]
+                        for k in hidden:
+                            found.setdefault(catalog_key(s, f"{sel['table']}.{k}"), set()).add("oneof")
+                        continue
                     path = r["path"]
                     if not path or ":" in path.split(".")[0]:
                         continue
