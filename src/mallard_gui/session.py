@@ -2119,14 +2119,8 @@ class Session:
                 g for g in groups if g.id == f"{path}.data" or g.id.startswith((f"{path}.data[", f"{path}.data."))
             ]
             groups = [g for g in groups if g not in tables] + tables
-            groups.append(  # docs/input.md "Local coordinates": what an entry's expressions of u, v and n read
-                Group(
-                    "Local coordinates",
-                    coords + local,
-                    note="pick on the view",
-                    collapsed=not any(r.set for r in coords + local),
-                )
-            )
+            # docs/input.md "Local coordinates": what an entry's expressions of u, v and n read
+            groups.append(Group("Local coordinates", coords + local, note="pick on the view"))
         else:
             options = (self.catalog.get("boundaries.type") or KeyInfo("boundaries.type")).values
             groups.append(

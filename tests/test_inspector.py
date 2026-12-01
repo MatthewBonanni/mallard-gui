@@ -658,7 +658,6 @@ def test_a_boundarys_local_coordinate_keys_sit_with_origin_and_toward(cylinder_p
     page = groups(s, "zone:farfield")
     coords = next(g for g in page.values() if g["title"] == "Local coordinates")  # Mallard's name for them
     assert [r["label"] for r in coords["rows"]] == ["origin", "toward", "corners", "walls"]
-    assert coords["collapsed"]  # none set
     condition = rows(s, "zone:farfield", 'boundaries[name = "farfield"]')
     assert not {"origin", "toward", "corners", "walls"} & set(condition)
     assert pages.index("wall_model") < pages.index("Tables") == pages.index("Local coordinates") - 1, pages
