@@ -1061,11 +1061,13 @@ def test_the_help_strip_links_the_reference_and_shows_no_empty_lines(help_page: 
         if show.count():
             with contextlib.suppress(PlaywrightTimeout):
                 show.dispatch_event("click", timeout=1000)
-        return strip.inner_text() if strip.locator("button.kh-ref").count() else ""
+        return " ".join(strip.all_inner_texts()) if strip.locator("button.kh-ref").count() else ""
 
     text = eventually(shown, lambda t: "subgrid-scale" in t)
     assert "2D & 3D" not in text and "default none" not in text
     assert strip.locator("button.kh-ref").inner_text() == "Reference"
     c = pg.locator("input[aria-label='les.C']")
-    eventually(lambda: (c.focus(), strip.inner_text())[1], lambda t: "les.C" in t and "has no description" in t)
+    eventually(
+        lambda: (c.focus(), " ".join(strip.all_inner_texts()))[1], lambda t: "les.C" in t and "has no description" in t
+    )
     assert strip.locator("button.kh-ref").count() == 0
