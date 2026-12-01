@@ -86,7 +86,7 @@ def test_structure_survives_failing_check(cylinder_project: Path) -> None:
 def test_region_used_by(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     assert sorted(s.used_by("cylinder")) == ["forces[0].zone", "probes[2].boundary", "write_data[1].region"]
-    rows = [r for g in s.properties("region:cylinder")["groups"] if g["title"] == "USED BY" for r in g["rows"]]
+    rows = [r for g in s.properties("region:cylinder")["groups"] if g["title"] == "Used by" for r in g["rows"]]
     assert len(rows) == 3
 
 
@@ -109,7 +109,7 @@ def test_boundary_zones_pick_their_coordinate_points(cylinder_project: Path) -> 
         ("origin", "pick"),
         ("toward", "pick"),
     ]
-    assert all(r["label"] not in ("origin", "toward") for r in groups["CONDITION"])
+    assert all(r["label"] not in ("origin", "toward") for r in groups["Boundary condition"])
 
 
 def dimensional_text(project: Path) -> Path:

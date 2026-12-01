@@ -1327,7 +1327,7 @@ class Session:
                 groups.insert(
                     0,
                     Group(
-                        "ZONES",
+                        "Zones",
                         [
                             Row(
                                 f"zone:{z['zone']}",
@@ -1870,7 +1870,7 @@ class Session:
         names = list(value) if isinstance(value, dict) else []
         rows = [Row(f"{table}.{n}", "", n, True, readonly=True, entry=f"{table}.{n}") for n in names]
         return Group(
-            table.upper() if depth == 0 else format_path(parse_path(table)[-1:]),
+            f"[{table}]" if depth == 0 else format_path(parse_path(table)[-1:]),
             rows,
             note=f"entries {len(names)}" if names else "none yet",
             id=table,
@@ -2196,7 +2196,7 @@ class Session:
         z = next((z for z in self.zones() if z["zone"] == zone), None)
         path = f'boundaries[name = "{zone}"]' if z and "index" in z else None
         if path:
-            groups += self._table_groups(path, "CONDITION")
+            groups += self._table_groups(path, "Boundary condition")
             el = self.doc.get(path) or {}
             coords = []
             for key in COORDINATE_KEYS:
@@ -2223,7 +2223,7 @@ class Session:
             options = (self.catalog.get("boundaries.type") or KeyInfo("boundaries.type")).values
             groups.append(
                 Group(
-                    "CONDITION",
+                    "Boundary condition",
                     [
                         Row(
                             path=f"zone:{zone}",
@@ -2263,7 +2263,7 @@ class Session:
         )
         if details:
             info.append(Row(path="", label="patch", value=str(details), set=True, readonly=True))
-        groups.append(Group("ZONE", info, note="from check"))
+        groups.append(Group("Zone", info, note="from check"))
         return groups, path
 
     def _region_groups(self, ident: str) -> tuple[list[Group], str | None]:
@@ -2273,12 +2273,12 @@ class Session:
             value = self.doc.get(path)
             if isinstance(value, dict):
                 if len(parse_path(path)) == 2 and self.is_named(str(parse_path(path)[0])):
-                    groups = self._table_groups(path, "SHAPE")
+                    groups = self._table_groups(path, "Shape")
                     if not groups or groups[0].id != path:
-                        groups.insert(0, Group("SHAPE", [], id=path))
+                        groups.insert(0, Group("Shape", [], id=path))
                     groups[0].entry = path
                 else:
-                    groups.append(Group("SHAPE", [self._row(f"{path}.{k}", v, True) for k, v in value.items()]))
+                    groups.append(Group("Shape", [self._row(f"{path}.{k}", v, True) for k, v in value.items()]))
         name = ident.removeprefix("regions.")
         want = canonical(self.doc, ident) or ident
         region = next(
@@ -2297,10 +2297,10 @@ class Session:
             ]
             if region.get("surface") is not None:
                 rows.append(Row("", "surface", f"{region['surface']:.6g}", True, readonly=True))
-            groups.append(Group("ON THE MESH", rows, note="from check"))
+            groups.append(Group("On the mesh", rows, note="from check"))
         users = self.used_by(name)
         if users:
-            groups.append(Group("USED BY", [Row(u, "", u, True, readonly=True) for u in users]))
+            groups.append(Group("Used by", [Row(u, "", u, True, readonly=True) for u in users]))
         return groups, path
 
     def used_by(self, region: str) -> list[str]:

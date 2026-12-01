@@ -120,7 +120,7 @@ def controls(s: Session) -> dict[str, set[str]]:
         s.dim = dim
         for nid in nodes:
             for g in s.properties(nid)["groups"]:
-                with contextlib.suppress(ValueError):  # a group titled, not a table's ("ZONE")
+                with contextlib.suppress(ValueError):  # a group titled, not a table's ("Zone")
                     found.setdefault(catalog_key(s, g["id"].split("#")[0]), set()).add("group")
                 if g["feature"].get("key"):
                     found.setdefault(catalog_key(s, g["feature"]["key"]), set()).add("feature")
