@@ -15,6 +15,7 @@ from typing import Any
 
 VIEWABLE = {"vtu": "vtu", "vtp": "vtp", "pvtu": "pvtu", "vtkhdf": "vtkhdf", "hdf": "vtkhdf"}
 HEADER_BYTES = 256 * 1024
+HIGH_ORDER = "_high_order"  # a writer's high-order view: PREFIX_high_order, beside its own files
 _SNAPSHOT = re.compile(rb"<!-- mallard-snapshot (\{.*?\}) -->", re.S)
 _PIECE = re.compile(rb'<Piece\b[^>]*?NumberOfPoints="(\d+)"[^>]*?(?:NumberOfCells|NumberOfPolys|NumberOfLines)="(\d+)"')
 _COUNTS = re.compile(rb'Number(?:OfCells|OfPolys|OfLines|OfStrips|OfVerts)="(\d+)"')
@@ -40,6 +41,7 @@ class Series:
     format: str = ""
     fields: list[str] = field(default_factory=list)
     snapshots: list[Snapshot] = field(default_factory=list)
+    high_order_of: str = ""  # the series whose high-order view this is (`PREFIX_high_order`)
 
     @property
     def label(self) -> str:
@@ -54,6 +56,7 @@ class Series:
             "format": self.format,
             "fields": list(self.fields),
             "snapshots": [s.to_dict() for s in self.snapshots],
+            "high_order_of": self.high_order_of,
         }
 
 
@@ -242,6 +245,9 @@ def classify(series: list[Series], inp: dict[str, Any]) -> None:
         if w is None:
             m = _INDEXED.match(s.id)
             w = writers.get(m["stem"]) if m else None
+        if w is None and s.id.endswith(HIGH_ORDER) and s.id[: -len(HIGH_ORDER)] in writers:
+            s.high_order_of = s.id[: -len(HIGH_ORDER)]  # docs/guide/output.md#high-order-view
+            w = writers[s.high_order_of]
         if w is None:
             s.kind = "probe" if s.label.startswith("probe_") else "volume"
             continue
