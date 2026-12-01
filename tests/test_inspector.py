@@ -695,3 +695,60 @@ def test_a_cases_own_default_wins_over_the_general_per_dimension_one(cylinder_pr
     s.refresh_catalog()
     c = rows(s, "section:les", "les")["C"]
     assert (c["placeholder"], c["help"]["default"]) == ("0.17", "0.17")
+
+
+class FailingInput(FakeMallard):
+    """A build whose `list keys` of the input fails once `fail` is set (an error elsewhere in the input)."""
+
+    def __init__(self, extra: dict[str, dict[str, Any]] | None = None) -> None:
+        super().__init__()
+        self.fail = False
+        self.extra_keys = extra or {}
+
+    def list_keys(self, input_file: Path | None = None) -> tuple[dict[str, KeyInfo] | None, list[Any]]:
+        if input_file is not None and self.fail:
+            return None, []
+        if input_file is None and self.extra_keys:
+            data = fixture_json("general_keys.json")
+            for k, v in self.extra_keys.items():
+                data["keys"][k] = {**data["keys"].get(k, {}), **v}
+            return parse_catalog(data), []
+        return super().list_keys(input_file)
+
+
+def boundary_labels(s: Session, zone: str) -> set[str]:
+    return {r["label"] for g in s.properties(f"zone:{zone}")["groups"] for r in g["rows"] if r["label"]}
+
+
+def test_an_error_elsewhere_keeps_each_boundarys_own_keys(cylinder_project: Path) -> None:
+    fake = FailingInput()
+    s = session(cylinder_project, fake)
+    before = boundary_labels(s, "farfield")
+    assert "q" not in before
+    fake.fail = True
+    s.set_value("les.model", "smagorinsky")
+    s.refresh_catalog()
+    assert s.catalog_stale
+    assert boundary_labels(s, "farfield") == before
+
+
+def test_a_failing_input_shows_a_boundary_the_keys_of_its_type_from_the_catalogs_for_types(
+    cylinder_project: Path,
+) -> None:
+    """Mallard #1487's `for_types`: a farfield reads no `q` (heat-flux walls) and has no `wall_model` (walls),
+    whatever the rest of the input says; `required_for` makes `q` required only on heat-flux walls."""
+    walls = ["wall_adiabatic", "wall_heat_flux", "wall_isothermal"]
+    extra = {
+        "boundaries.q": {"for_types": ["wall_heat_flux"], "required_for": ["wall_heat_flux"]},
+        "boundaries.wall_model": {"for_types": walls},
+        "boundaries.mdot": {"for_types": ["inlet_mass_flow"]},
+        "boundaries.u": {"for_types": ["farfield", "inlet_state", "dirichlet", *walls]},
+    }
+    fake = FailingInput(extra)
+    fake.fail = True
+    s = session(cylinder_project, fake)
+    page = groups(s, "zone:farfield")
+    labels = {r["label"] for g in page.values() for r in g["rows"] if r["label"]}
+    assert "u" in labels and not labels & {"q", "mdot"}
+    assert not any(g["id"].endswith(".wall_model") for g in page.values())
+    assert not s.required('boundaries[name = "farfield"].q')

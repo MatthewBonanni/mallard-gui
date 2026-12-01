@@ -432,16 +432,29 @@ class Session:
                 )
 
     def reads(self, path: str) -> frozenset[str] | None:
-        """The keys a typed table reads, as Mallard reports them for this input; None when not known (an untyped
-        table, a stale catalog, a table the case's catalog does not have yet)."""
+        """The keys a typed table reads, as Mallard reports them for this input: per kind where the input mixes
+        kinds (kept while the input fails), else the case catalog's; failing that, by the `for_types` of the
+        general catalog's keys. None when not known."""
         cp = self.catalog_key(path)
         table = self.doc.get(path)
-        if not isinstance(table, dict) or not self.case_catalog or self.catalog_stale or cp not in self.typed_paths():
+        if not isinstance(table, dict) or cp not in self.typed_paths():
             return None
+        found: frozenset[str] | None = None
         if typed.mixed(self.doc.data, cp):
-            return self.entry_reads.get((cp, typed.signature(table)))
-        found = frozenset(k.rpartition(".")[2] for k in self.catalog if k.rpartition(".")[0] == cp)
-        return found or None
+            found = self.entry_reads.get((cp, typed.signature(table)))
+        elif self.case_catalog and not self.catalog_stale:
+            found = frozenset(k.rpartition(".")[2] for k in self.catalog if k.rpartition(".")[0] == cp) or None
+        return found if found is not None else self._type_reads(cp, table)
+
+    def _type_reads(self, cp: str, table: dict[str, Any]) -> frozenset[str] | None:
+        """The keys of a table its type reads, from the general catalog's `for_types` (Mallard #1487); None when it
+        gives none for this type: a type its inputs do not exercise is unknown, not unread."""
+        kind = table.get("type")
+        keys = self._index().get(cp, [])
+        stated = {k: i.for_types for k in keys if (i := self.general.get(f"{cp}.{k}")) and i.for_types}
+        if not isinstance(kind, str) or not any(kind in types for types in stated.values()):
+            return None
+        return frozenset(k for k in keys if kind in stated.get(k, [kind]))
 
     def refresh_species(self) -> None:
         """The mechanism's species, for composition editors and species names; a mechanism that does not load
@@ -817,7 +830,12 @@ class Session:
             return bool(info and info.required)
         info = self.general.get(key)
         segments = parse_path(path)
-        return bool(info and info.required) and len(segments) > 1 and self.doc.has(format_path(segments[:-1]))
+        if info is None or len(segments) < 2 or not self.doc.has(format_path(segments[:-1])):
+            return False
+        if info.required_for:
+            table = self.doc.get(format_path(segments[:-1]))
+            return isinstance(table, dict) and table.get("type") in info.required_for
+        return info.required
 
     def catalog_key(self, path: str) -> str:
         """A key as the catalogs name it: indices dropped, a named table's entry as its placeholder
