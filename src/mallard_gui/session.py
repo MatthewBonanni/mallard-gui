@@ -42,6 +42,7 @@ from .mallard import (
     Mallard,
     MallardError,
     Species,
+    Superseded,
     bare_literal,
     read_catalog,
     site_url,
@@ -190,6 +191,7 @@ class Group:
     models: dict[str, Any] = field(default_factory=dict)  # the gas models to choose from (`mallard list models`)
     hidden: bool = False  # under a feature that is off
     help: dict[str, Any] = field(default_factory=dict)  # the table's catalog text, where it has some
+    empty: str = ""  # what an array with no entries says, where the generic words say too little
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -204,11 +206,20 @@ class Group:
             "models": self.models,
             "hidden": self.hidden,
             "help": self.help,
+            "empty": self.empty,
             "rows": [r.to_dict() for r in self.rows],
         }
 
 
 RESUMABLE = ("stopped", "signal", "wall_time_limit")
+LOCAL_COORDINATE_KEYS = ("walls", "corners")  # read with origin and toward, by expressions of n, u and v
+# Arrays of tables headed by what they are rather than their key: (title, what having none means)
+ENTRY_HEADS = {
+    "boundaries.data": (
+        "Tables",
+        "No tables. A table reads a CSV profile whose columns this entry's expressions can use.",
+    ),
+}
 PRESET_LINES = 32  # Preset rows kept, by signature
 
 # What the key editor offers for a table the input does not set yet, by the catalog's `form`.
@@ -476,7 +487,14 @@ class Session:
         else:
             report = self.mallard.check(self.checked_path, self.view_dir, self.launch.args())
         self.report = report
-        self.gas_models = self.mallard.gas_models(self.checked_path)
+        try:
+            self.gas_models = self.mallard.gas_models(self.checked_path)
+        except Superseded:
+            raise
+        except MallardError as e:
+            self.gas_models = None
+            note = f"{e}, so Physics shows the gas keys in place of the gas model choice"
+            self.report.diagnostics.append(Diagnostic("warning", "", note, source="gui"))
         self.report.diagnostics = self._named_as_input(self.report.diagnostics)
         read, shown = self.checked_path.name, self.input_path.name
         for d in self.report.data.get("diagnostics") or []:
@@ -1721,7 +1739,8 @@ class Session:
 
     def _entries_groups(self, array: str, depth: int) -> list[Group]:
         """An array of tables inside a table: each entry's keys in place, under a heading that adds entries."""
-        head = Group(f"[[{format_path(parse_path(array)[-1:])}]]", [], id=array, depth=depth, add=self._add_spec(array))
+        title, empty = ENTRY_HEADS.get(self.catalog_key(array), (f"[[{format_path(parse_path(array)[-1:])}]]", ""))
+        head = Group(title, [], id=array, depth=depth, add=self._add_spec(array), empty=empty)
         entries = self.doc.get(array) or []
         out = [head]
         for i, el in enumerate(entries if isinstance(entries, list) else []):
@@ -2090,10 +2109,14 @@ class Session:
                 row = self._row(f"{path}.{key}", el.get(key), key in el)
                 row.widget = "pick"
                 coords.append(row)
-            groups.append(Group("COORDINATES", coords, note="pick on the view"))
+            local = [r for g in groups for r in g.rows if r.path in {f"{path}.{k}" for k in LOCAL_COORDINATE_KEYS}]
             for g in groups:
-                if g.title != "COORDINATES":
-                    g.rows = [r for r in g.rows if r.label not in COORDINATE_KEYS]
+                g.rows = [r for r in g.rows if r.label not in COORDINATE_KEYS and r not in local]
+            tables = [
+                g for g in groups if g.id == f"{path}.data" or g.id.startswith((f"{path}.data[", f"{path}.data."))
+            ]
+            groups = [g for g in groups if g not in tables] + tables
+            groups.append(Group("COORDINATES", coords + local, note="pick on the view"))
         else:
             options = (self.catalog.get("boundaries.type") or KeyInfo("boundaries.type")).values
             groups.append(

@@ -50,6 +50,8 @@ class Inspector:
         s.preset_pending = {}
         s.vec_err = {}  # a vector's components' problems, by key, until they are valid
         s.pts_err = {}  # the same for a list of points: by key, a list per point
+        s.pts_add = ""  # the list of points showing a blank point to add, until it is written
+        s.pts_draft = {}  # the point being typed: its key, index and boxes' texts, until they are written
         s.comp_ask = {}  # a switch between X and Y that would clear the values, waiting for the user
         s.oneof_ask = {}  # a switch to another alternative that would clear the keys of the one in use
         s.fpick = {"open": False}  # the field picker: its list's path, entries as picked, what they select
@@ -87,6 +89,7 @@ class Inspector:
             ("fields_apply", self.fields_apply),
             ("fields_remove", self.fields_remove),
             ("insp_expr", self.typing_expression),
+            ("insp_points", self.points),
         ):
             server.trigger(name)(fn)
 
@@ -738,7 +741,7 @@ class Inspector:
                             v_if="m.name !== g.models.current && (m.changes.length || m.missing.length)",
                         )
                 with html.Div(v_if="!g.rows.length && g.add && g.add.path", classes="prop-empty list-empty"):
-                    html.Span("None yet: the case has no {{ g.add.path }} until you add one.")
+                    html.Span("{{ g.empty || 'None yet.' }}")
                     html.Button(
                         "Add",
                         classes="btn",
@@ -816,43 +819,88 @@ class Inspector:
         texts = [[str(t) for t in r] for r in rows]
         errors = self.session.set_points(path, texts, str(unit or ""))
         kept = [r for r in texts if any(t.strip() for t in r)]
+        draft = self.state.pts_draft
+        if draft.get("path") == path and texts[draft["j"] : draft["j"] + 1] == [draft["texts"]]:
+            self.state.pts_draft = {}  # written as typed; typing since then stays
         self.state.pts_err = {path: errors, "texts": kept} if any(any(e) for e in errors) else {}
+        if kept or not any(any(e) for e in errors):
+            self.state.pts_add = ""
         if not any(any(e) for e in errors):
             self._edited(None)
 
+    def points_add(self) -> None:
+        """A list of points' Add, in its row's value cell: a blank point after the last, its first box focused."""
+        with html.Button(
+            v_if="!r.readonly && r.widget === 'points'",
+            classes="btn kadd",
+            aria_label=("'add a point to ' + r.path",),
+            click=(
+                "pts_add = r.path; (row => $nextTick(() => row.querySelector('.kpt.blank input').focus()))"
+                "($event.target.closest('.prow'))"
+            ),
+        ):
+            html.Span(v_html="icons.plus")
+            html.Span("Add a point")
+
     def points_body(self) -> None:
-        """A list of points: a row of boxes per point, a blank row to add one, a button to remove each; full width
-        under its row."""
+        """A list of points under its row: each point's components stacked in the value column like a vector's,
+        its remove button in the reset column."""
         rows = "(pts_err[r.path] ? pts_err.texts : r.points.rows)"
         collect = (
             "[...$event.target.closest('.kpts').querySelectorAll('.kvec')]"
             ".map(v => [...v.querySelectorAll('input')].map(e => e.value))"
         )
-        with html.Div(v_if="!r.readonly && r.widget === 'points'", classes="kpts"):
-            with html.Div(v_for=f"(pt, j) in [...{rows}, null]", key="j", classes="kpt"):
-                with html.Div(classes="kvec"):
-                    with html.Label(
+        write = f"trigger('insp_points', [r.path, {collect}, r.points.unit])"
+        with html.Div(
+            v_if=f"!r.readonly && r.widget === 'points' && ({rows}.length || pts_add === r.path)", classes="kpts"
+        ):
+            with html.Div(
+                v_for=f"(pt, j) in [...{rows}, ...(pts_add === r.path && !pts_err[r.path] ? [null] : [])]",
+                key="j",
+                classes=("['kpt', {blank: !pt}]",),
+                focusout=(  # a point left part-typed shows its problems; a new one left blank goes
+                    "$event.currentTarget.contains($event.relatedTarget) || "
+                    "(v => !pt && v.every(t => !t.trim()) ? (pts_add = '', pts_draft = {}) : "
+                    f"v.some(t => !t.trim()) && {write})"
+                    "([...$event.currentTarget.querySelectorAll('input')].map(e => e.value))"
+                ),
+            ):
+                html.Span("point {{ j + 1 }}", classes="kpt-lab")
+                with html.Div(classes="kvec vstack"):
+                    with html.Div(
                         v_for="(lab, i) in r.points.labels",
                         key="lab",
                         classes=("['vcomp', {bad: ((pts_err[r.path] || [])[j] || [])[i]}]",),
                         title=("((pts_err[r.path] || [])[j] || [])[i] ? lab + ': ' + pts_err[r.path][j][i] : lab",),
                     ):
-                        html.Span("{{ lab }}", classes="vlab")
-                        html.Input(
-                            value=("pt ? pt[i] : ''",),
-                            placeholder=("pt ? '' : (i ? '' : 'add a point')",),
-                            aria_label=("r.path + ' ' + (j + 1) + ' ' + lab",),
-                            spellcheck="false",
-                            change=(self.points, f"[r.path, {collect}, r.points.unit]"),
-                            keydown_enter="$event.target.blur()",
-                        )
+                        with html.Label(classes="vfield"):
+                            html.Span("{{ lab }}", classes="vlab")
+                            html.Input(
+                                value=(
+                                    "pts_draft.path === r.path && pts_draft.j === j ? pts_draft.texts[i] : "
+                                    "pt ? pt[i] : ''",
+                                ),
+                                aria_label=("r.path + ' ' + (j + 1) + ' ' + lab",),
+                                spellcheck="false",
+                                change=(
+                                    "[...$event.target.closest('.kpt').querySelectorAll('input')]"
+                                    f".some(e => !e.value.trim()) || {write}"
+                                ),
+                                input=(
+                                    "pts_draft = {path: r.path, j, texts: "
+                                    "[...$event.target.closest('.kpt').querySelectorAll('input')].map(e => e.value)}"
+                                ),
+                                keydown_enter="$event.target.blur()",
+                            )
                 html.Button(
                     v_html="icons.x",
-                    classes="icon-btn",
-                    style=("{visibility: pt ? 'visible' : 'hidden'}",),  # the blank row's boxes line up too
+                    classes="icon-btn pact",
                     title="Remove this point",
                     aria_label=("'remove point ' + (j + 1)",),
-                    click=(self.points, f"[r.path, {collect}.filter((_, k) => k !== j), r.points.unit]"),
+                    click=(
+                        f"pt ? trigger('insp_points', [r.path, {collect}.filter((_, k) => k !== j), "
+                        "r.points.unit]) : (pts_add = '', pts_draft = {})"
+                    ),
                 )
             message(
                 "(pts_err[r.path] || []).map((e, j) => e.some(Boolean) ? 'point ' + (j + 1) + ': ' + "

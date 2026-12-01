@@ -628,3 +628,20 @@ def test_a_subsection_header_carries_its_catalog_text_and_one_without_none(cylin
     page = groups(session(cylinder_project, ExtraCatalog({"les.combustion": entry})), "section:les")
     assert page["les.combustion"]["help"] == {"path": "les.combustion", "description": entry["description"], "when": ""}
     assert page["les"]["help"] == {}
+
+
+def test_a_boundarys_local_coordinate_keys_sit_with_origin_and_toward(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+    pages = [g["title"] for g in s.properties("zone:farfield")["groups"]]
+    page = groups(s, "zone:farfield")
+    coords = next(g for g in page.values() if g["title"] == "COORDINATES")
+    assert [r["label"] for r in coords["rows"]] == ["origin", "toward", "corners", "walls"]
+    condition = rows(s, "zone:farfield", 'boundaries[name = "farfield"]')
+    assert not {"origin", "toward", "corners", "walls"} & set(condition)
+    assert pages.index("wall_model") < pages.index("Tables") == pages.index("COORDINATES") - 1, pages
+
+
+def test_a_boundarys_data_tables_say_what_they_are(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+    tables = groups(s, "zone:farfield")['boundaries[name = "farfield"].data']
+    assert tables["title"] == "Tables" and "CSV" in tables["empty"] and "boundaries" not in tables["empty"]
