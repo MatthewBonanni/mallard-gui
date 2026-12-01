@@ -9,12 +9,23 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 COMPONENTS = ("_X", "_Y", "_Z")
 SURFACE = "surface probes"
 FACES = "a region of faces (a boundary zone, a surface)"
+WALL = "a wall zone as region"
+
+
+@dataclass(frozen=True)
+class Where:
+    """What an entry's regions are, as far as the check says: all regions of faces (a boundary zone, a surface,
+    a curve), all wall zones; None where it cannot tell. `what` names them for a field they cannot write."""
+
+    faces: bool | None
+    walls: bool | None
+    what: str
 
 
 @dataclass(frozen=True)
@@ -24,6 +35,7 @@ class Field:
     description: str
     group: str
     needs: str = ""
+    unavailable: str = ""  # why the entry's region cannot write it, "" when it can (or it cannot be told)
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -31,6 +43,7 @@ class Field:
             "units": pretty_units(self.units),
             "description": self.description,
             "needs": self.needs,
+            "unavailable": self.unavailable,
         }
 
 
@@ -53,7 +66,13 @@ def _matches(pattern: str, name: str) -> bool:
 class FieldCatalog:
     """What one kind of entry (`write_data`) can write in this case, grouped as Mallard groups them."""
 
-    def __init__(self, case: Mapping[str, Any], build: Mapping[str, Any] | None, target: str = "write_data") -> None:
+    def __init__(
+        self,
+        case: Mapping[str, Any],
+        build: Mapping[str, Any] | None,
+        target: str = "write_data",
+        where: Where | None = None,
+    ) -> None:
         takes = [_field(d) for d in case.get("fields") or [] if target in (d.get("available") or ())]
         self.missing = [_field(d) for d in case.get("missing") or []]
         if target == "write_data" and build:
@@ -61,16 +80,25 @@ class FieldCatalog:
             for d in build.get("fields") or []:
                 needs = str(d.get("needs", ""))
                 if d.get("group") == SURFACE and "<" not in str(d.get("name")) and "a mixture" not in needs:
-                    takes.append(replace_needs(_field(d), "a wall zone as region" if "wall" in needs else FACES))
+                    wall = "wall" in needs
+                    f = replace_needs(_field(d), WALL if wall else FACES)
+                    cannot = where is not None and ((where.walls is False) if wall else (where.faces is False))
+                    takes.append(replace(f, unavailable=f"needs {f.needs}; {where.what}") if cannot and where else f)
         self.fields = takes
         self.names = {f.name: f for f in takes}
+        self.where = where
 
     def groups(self) -> list[dict[str, Any]]:
         out: dict[str, list[Field]] = {}
         for f in self.fields:
             out.setdefault(f.group, []).append(f)
         return [
-            {"group": g, "label": "surface" if g == SURFACE else g, "fields": [f.to_dict() for f in fs]}
+            {
+                "group": g,
+                "label": "surface" if g == SURFACE else g,
+                "fields": [f.to_dict() for f in fs],
+                "off": self.where.what if self.where and any(f.unavailable for f in fs) else "",
+            }
             for g, fs in out.items()
         ]
 
@@ -84,7 +112,10 @@ class FieldCatalog:
 
     def problem(self, entry: str) -> str:
         """Why an entry writes nothing in this case, or "" when it names fields."""
-        if self.covered(entry):
+        covered = self.covered(entry)
+        if covered and all(self.names[n].unavailable for n in covered):
+            return f"{entry} {self.names[covered[0]].unavailable}"
+        if covered:
             return ""
         for f in self.missing:
             if _matches(f.name, entry) or any(_matches(f.name, entry + c) for c in COMPONENTS):
@@ -106,7 +137,7 @@ class FieldCatalog:
         entries = list(entries)
         if on:
             have = set(self.selected(entries))
-            return entries + [n for n in names if n not in have and n in self.names]
+            return entries + [n for n in names if n not in have and n in self.names and not self.names[n].unavailable]
         gone = set(names)
         out: list[str] = []
         for e in entries:
@@ -129,7 +160,7 @@ def pretty_units(units: str) -> str:
 
 
 def replace_needs(f: Field, needs: str) -> Field:
-    return Field(f.name, f.units, f.description, f.group, needs)
+    return replace(f, needs=needs)
 
 
 def toml_array(entries: Sequence[str]) -> str:
