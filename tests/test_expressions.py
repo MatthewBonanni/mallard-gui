@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from mallard_gui.mallard import Mallard
-from mallard_gui.session import Session, catalog_path
+from mallard_gui.session import Session, catalog_path, region_form
 
 from .conftest import FakeMallard, fixture_json
 
@@ -38,16 +38,21 @@ def all_rows(s: Session) -> list[dict[str, Any]]:
 def test_every_key_the_catalog_marks_as_an_expression_says_of_which_variables(cylinder_project: Path) -> None:
     s = session(cylinder_project, expression_mallard())
     rows = all_rows(s)
-    marked = [r for r in rows if catalog_path(r["path"]) in MARKED]
+
+    def key(r: dict[str, Any]) -> str:  # an inline region's keys as `[regions]` names them: one parser reads both
+        return region_form(catalog_path(r["path"]), MARKED)
+
+    marked = [r for r in rows if key(r) in MARKED]
     assert {r["widget"] for r in marked} >= {"text", "vector"}
     for r in marked:
-        entry = CATALOG[catalog_path(r["path"])]
+        entry = CATALOG[key(r)]
         variables = entry.get("expression_by_dim", {}).get("2", entry["expression"]["variables"])  # a 2D case
         assert r["expression"]["variables"] == variables, r["path"]
         assert r["help"]["expression"] == r["expression"]["of"]
     u = next(r for r in marked if r["path"] == 'boundaries[name = "farfield"].u')
     assert "theta" in CATALOG["boundaries.u"]["expression"]["variables"] and "theta" not in u["expression"]["variables"]
-    assert [r["path"] for r in rows if r["expression"] and catalog_path(r["path"]) not in MARKED] == []
+    assert [r["path"] for r in rows if r["expression"] and key(r) not in MARKED] == []
+    assert any(r["path"] == "write_data[2].region.center" for r in marked)
 
 
 def test_an_expression_being_typed_is_checked_by_mallard_without_writing_it(cylinder_project: Path) -> None:
