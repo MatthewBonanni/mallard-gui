@@ -656,11 +656,21 @@ def test_a_boundarys_local_coordinate_keys_sit_with_origin_and_toward(cylinder_p
     s = session(cylinder_project)
     pages = [g["title"] for g in s.properties("zone:farfield")["groups"]]
     page = groups(s, "zone:farfield")
-    coords = next(g for g in page.values() if g["title"] == "COORDINATES")
+    coords = next(g for g in page.values() if g["title"] == "Local coordinates")  # Mallard's name for them
     assert [r["label"] for r in coords["rows"]] == ["origin", "toward", "corners", "walls"]
+    assert coords["collapsed"]  # none set
     condition = rows(s, "zone:farfield", 'boundaries[name = "farfield"]')
     assert not {"origin", "toward", "corners", "walls"} & set(condition)
-    assert pages.index("wall_model") < pages.index("Tables") == pages.index("COORDINATES") - 1, pages
+    assert pages.index("wall_model") < pages.index("Tables") == pages.index("Local coordinates") - 1, pages
+
+
+def test_a_2d_boundary_offers_no_3d_local_coordinate(cylinder_project: Path) -> None:
+    """Mallard #1622: `corners` and `toward` are 3D only (`dims: [3]`)."""
+    general = fixture_json("general_keys.json")["keys"]
+    only_3d = {k: {**general[f"boundaries.{k}"], "dims": [3]} for k in ("corners", "toward")}
+    s = session(cylinder_project, ExtraCatalog({f"boundaries.{k}": v for k, v in only_3d.items()}))
+    coords = next(g for g in groups(s, "zone:farfield").values() if g["title"] == "Local coordinates")
+    assert [r["label"] for r in coords["rows"]] == ["origin", "walls"]
 
 
 def test_a_boundarys_data_tables_say_what_they_are(cylinder_project: Path) -> None:
