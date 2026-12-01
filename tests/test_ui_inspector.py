@@ -478,7 +478,7 @@ def test_an_unset_key_shows_what_leaving_it_out_means(unset_page: Any) -> None:
     assert pg.locator("input[aria-label='run.n_steps']").get_attribute("placeholder") == "not set: no step limit"
     assert pg.locator("input[aria-label='run.step_queue']").get_attribute("placeholder") == "3"
     pg.locator(".prow", has=wall).hover()
-    eventually(lambda: pg.locator(".key-help").inner_text(), lambda t: "default none: no wall-clock limit" in t)
+    eventually(lambda: pg.locator(".key-help").inner_text(), lambda t: "if left out: no wall-clock limit" in t)
 
 
 NEAR_WAKE_FIELDS = 'fields = ["RHO", "U", "P", "VORTICITY", "CP", "Q_CRITERION"]'
