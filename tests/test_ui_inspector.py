@@ -4,6 +4,7 @@ inspector's narrowest. Needs Google Chrome (Playwright's channel)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections.abc import Iterator
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from .test_choices import mixture
 from .test_expressions import expression_mallard
@@ -1021,7 +1023,8 @@ def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collap
     def shown() -> str:
         focus_model(pg)
         if show.count():
-            show.dispatch_event("click")
+            with contextlib.suppress(PlaywrightTimeout):  # redrawn away meanwhile: the next try clicks it
+                show.dispatch_event("click", timeout=1000)
         return " ".join(strip.all_inner_texts())
 
     eventually(shown, lambda t: "subgrid-scale" in t)
@@ -1032,11 +1035,17 @@ def test_the_help_strip_links_the_reference_and_shows_no_empty_lines(help_page: 
     select(pg, "LES")
     if pg.locator(".feature-off").count():
         turn_on(pg)
-    focus_model(pg)
     strip = pg.locator(".key-help")
-    if strip.get_by_role("button", name="Show the help").count():
-        strip.get_by_role("button", name="Show the help").dispatch_event("click")
-    text = eventually(lambda: strip.inner_text(), lambda t: "subgrid-scale" in t)
+    show = strip.get_by_role("button", name="Show the help")
+
+    def shown() -> str:  # the strip may be collapsed by the test before, and the page still redrawing
+        focus_model(pg)
+        if show.count():
+            with contextlib.suppress(PlaywrightTimeout):
+                show.dispatch_event("click", timeout=1000)
+        return strip.inner_text() if strip.locator("button.kh-ref").count() else ""
+
+    text = eventually(shown, lambda t: "subgrid-scale" in t)
     assert "2D & 3D" not in text and "default none" not in text
     assert strip.locator("button.kh-ref").inner_text() == "Reference"
     c = pg.locator("input[aria-label='les.C']")
