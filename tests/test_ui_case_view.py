@@ -209,10 +209,11 @@ def select_near_wake(pg: Any, fit: bool = True) -> None:
     pg.wait_for_function(CAMERA_READY, timeout=30_000)
     pg.locator(".tree-row", has_text=re.compile(r"^\s*near_wake\s*rectangle")).first.click()
     for attempt in range(3):  # a check still running from an earlier drag redraws the fields, dropping an edit
-        for key, value in (("center", "[3.0, 0.0]"), ("size", "[6.0, 3.0]")):
-            field = pg.locator(f"input[aria-label$='region.{key}']").first
-            field.fill(value)
-            field.press("Enter")
+        for key, values in (("center", ("3.0", "0.0")), ("size", ("6.0", "3.0"))):
+            for axis, value in zip("xy", values, strict=True):
+                field = pg.locator(f"input[aria-label$='region.{key} {axis}']").first
+                field.fill(value)
+                field.press("Enter")
         pg.evaluate("document.activeElement.blur()")  # so F is the view's key, not typed into the field
         try:
             pg.wait_for_function(
