@@ -2102,17 +2102,25 @@ class Session:
             el = self.doc.get(path) or {}
             coords = []
             for key in COORDINATE_KEYS:
+                if key not in el and not self.applies(f"{path}.{key}"):
+                    continue
                 row = self._row(f"{path}.{key}", el.get(key), key in el)
                 row.widget = "pick"
                 coords.append(row)
-            local = [r for g in groups for r in g.rows if r.path in {f"{path}.{k}" for k in LOCAL_COORDINATE_KEYS}]
+            local = [
+                r
+                for g in groups
+                for r in g.rows
+                if r.path in {f"{path}.{k}" for k in LOCAL_COORDINATE_KEYS} and (r.set or self.applies(r.path))
+            ]
             for g in groups:
                 g.rows = [r for r in g.rows if r.label not in COORDINATE_KEYS and r not in local]
             tables = [
                 g for g in groups if g.id == f"{path}.data" or g.id.startswith((f"{path}.data[", f"{path}.data."))
             ]
             groups = [g for g in groups if g not in tables] + tables
-            groups.append(Group("COORDINATES", coords + local, note="pick on the view"))
+            # docs/input.md "Local coordinates": what an entry's expressions of u, v and n read
+            groups.append(Group("Local coordinates", coords + local, note="pick on the view"))
         else:
             options = (self.catalog.get("boundaries.type") or KeyInfo("boundaries.type")).values
             groups.append(
