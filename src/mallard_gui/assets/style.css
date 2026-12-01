@@ -1282,6 +1282,8 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
   flex-direction: row-reverse; padding: 0 3px 0 8px; }
 .fswitch.on .knob { background: var(--m-on-accent); }
 .fswitch:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 2px; }
+.fswitch:disabled { cursor: not-allowed; opacity: .6; }
+.pgroup .prow.unread .plabel, .pgroup .prow.unread .ro { color: var(--m-text-muted); font-family: var(--m-font-sans, inherit); }
 .group-head .note + .fswitch { margin-left: 8px; }
 .feature-off { padding: 10px 12px 12px; border-bottom: 1px solid var(--m-divider); display: flex; flex-direction: column; gap: 8px; }
 .feature-off .fo-text { color: var(--m-text-muted); line-height: 1.45; }

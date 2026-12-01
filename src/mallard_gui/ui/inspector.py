@@ -634,7 +634,9 @@ class Inspector:
                     __properties=[("aria_checked", "aria-checked")],
                     aria_checked=("String(g.feature.on)",),
                     aria_label=("g.feature.name",),
+                    disabled=("!!g.feature.unavailable",),
                     title=(
+                        "g.feature.unavailable ? g.feature.name + ': ' + g.feature.unavailable : "
                         "g.feature.name + (g.feature.on ? ' is on' : ' is off') + (g.feature.key ? "
                         "': on while [' + g.feature.path + '] is in the input and ' + g.feature.key + ' is not false'"
                         " : ': on while the input has [' + g.feature.path + ']')",
@@ -690,6 +692,8 @@ class Inspector:
                             classes="btn danger",
                             click=(self.feature, "[g.feature.path, false, true]"),
                         )
+                with html.Template(v_else_if="g.feature.unavailable"):
+                    html.Div("{{ g.feature.blurb }} Off: {{ g.feature.unavailable }}.", classes="fo-text unavailable")
                 with html.Template(v_else=""):
                     html.Div("{{ g.feature.blurb }} Off.", classes="fo-text")
                     html.Div(

@@ -159,6 +159,7 @@ class Row:
     unit_options: list[str] = field(default_factory=list)
     origin: str = ""  # "preset" (a preset fills it) or "override" (the input sets it over the preset)
     other_dim: str = ""  # "3D only" for a key the case's dimension does not read
+    unread: str = ""  # why this case does not read a key of a table it reads (`unread_reason`)
     unset: str = ""  # "not set" (": no wall-clock limit"): an unset key with no default value
     help: dict[str, Any] = field(default_factory=dict)  # the key's catalog entry, for the key help
     entry: str = ""  # a link row's array entry (`sponges[1]`), which it can duplicate and delete
@@ -1678,6 +1679,13 @@ class Session:
                     row.severity = row.severity or "warning"
                     rows.append(row)
                 continue
+            why = "" if k in value else self.unread_reason(sub)
+            if why and not (self.is_array(sub) or self.is_named(sub) or self.is_table(sub)):
+                row = self._row(sub, None, False)
+                row.readonly, row.widget, row.value, row.unread = True, "text", why, why
+                row.placeholder = row.unset = ""
+                rows.append(row)
+                continue
             if self.is_array(sub):
                 nested += self._entries_groups(sub, depth + 1)
             elif self.is_named(sub):
@@ -1693,6 +1701,24 @@ class Session:
         note = f"{sum(r.set for r in keys)} of {len(keys)} options set" if keys else ""
         own = Group(title, rows, note=note, id=path, depth=depth, collapsed=depth > 0 and not value)
         return [own, *nested] if rows or not nested else nested
+
+    def unread_reason(self, path: str) -> str:
+        """Why the case does not read a key Mallard has for a table, or "" when it does or that cannot be told: the
+        case's fresh catalog reads keys of the table, which the input has, but not this one. Keys of another type
+        of a typed table are left out instead (`reads`)."""
+        if not self.case_catalog or self.catalog_stale:
+            return ""
+        segments = parse_path(path)
+        parent = format_path(segments[:-1])
+        if len(segments) < 2 or not isinstance(self.doc.get(parent), dict):
+            return ""
+        table, key = self.catalog_key(parent), self.catalog_key(path)
+        if key in self.catalog or table in self.typed_paths() or key not in self.general:
+            return ""
+        if not any(k.rpartition(".")[0] == table for k in self.catalog):
+            return ""
+        when = self.general[key].when
+        return f"not read in this case; applies {when}" if when else "not read with this case's settings"
 
     def alternatives(self, table: str) -> tuple[choices.Branches, ...]:
         """A table's sets of keys Mallard takes one of."""
@@ -2127,6 +2153,7 @@ class Session:
                 "content": has_content(f, value),
                 "key": f"{base}.{f.enabled_key}" if f.enabled_key else "",
                 "mechanism": not on and missing_mechanism(f, self.doc.data),
+                "unavailable": "" if on else self.unread_reason(base),
             }
             if f.enabled_key:
                 g.rows = [r for r in g.rows if r.path != g.feature["key"]]

@@ -802,3 +802,30 @@ def test_each_write_data_entry_offers_the_surface_fields_its_region_can_write(cy
     near_wake = unavailable(2)  # a rectangle: cells
     assert near_wake["MASS_FLUX"].endswith("this entry: its region covers cells, not faces")
     assert unavailable(3) == {"MASS_FLUX": "", "CF": ""}  # cut planes the check does not describe: not told
+
+
+class LesCase(FakeMallard):
+    """A case of `[les]` whose setup reads its keys but neither `combustion` (no reacting mixture) nor `Sc_t`
+    (no species), as Mallard's case catalog reports a non-reacting LES."""
+
+    def _keys(self, input_file: Path | None) -> dict[str, Any]:
+        data = super()._keys(input_file)
+        if input_file is None:
+            data["keys"]["les.combustion"]["when"] = "with a reacting viscous mixture"
+        elif "[les]" in input_file.read_text():
+            data["keys"]["les"] = {"set": True}
+            for k in ("C", "Pr_t", "model", "dynamic", "filter_width", "gradients"):
+                data["keys"][f"les.{k}"] = {"set": k == "model"}
+        return data
+
+
+def test_a_key_or_feature_the_case_does_not_read_is_greyed_with_why(cylinder_project: Path) -> None:
+    s = session(cylinder_project, LesCase())
+    s.set_value("les.model", "smagorinsky")
+    s.refresh_catalog()
+    page = groups(s, "section:les")
+    combustion = page["les.combustion"]["feature"]
+    assert combustion["unavailable"] == "not read in this case; applies with a reacting viscous mixture"
+    sc = rows(s, "section:les", "les")["Sc_t"]
+    assert (sc["readonly"], sc["unread"]) == (True, "not read with this case's settings")
+    assert not rows(s, "section:les", "les")["C"]["unread"]

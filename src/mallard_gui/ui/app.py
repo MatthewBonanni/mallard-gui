@@ -1756,7 +1756,8 @@ class App:
             key="r.path + r.label",
             classes=(
                 "['prow', r.severity, {set: r.set && !r.readonly && !!r.label, unset: !r.set && !r.readonly, "
-                "missing: r.required && !r.set && !r.readonly, odim: !!r.other_dim, link: !r.label, "
+                "missing: r.required && !r.set && !r.readonly, odim: !!r.other_dim, unread: !!r.unread, "
+                "link: !r.label, "
                 "comp: r.widget === 'composition', oneofrow: r.widget === 'oneof', nodefault: !!r.unset, "
                 "vecrow: !r.readonly && r.widget === 'vector', error: !!expr_err[r.path]}]",
             ),
