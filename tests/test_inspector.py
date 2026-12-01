@@ -89,13 +89,6 @@ def test_reset_removes_a_key_so_its_default_applies(cylinder_project: Path) -> N
     assert not row["set"] and row["placeholder"] == "wale"
 
 
-def test_keys_another_dimension_reads_are_marked(cylinder_project: Path) -> None:
-    s = session(cylinder_project)
-    write_data = rows(s, "el:write_data[0]", "write_data[0]")
-    assert write_data["fields"]["other_dim"] == ""
-    assert rows(s, "el:write_data[0]", "write_data[0]#unread")["boundary"]["other_dim"] == "3D only"
-
-
 def test_entries_of_arrays_of_tables_are_added_duplicated_and_deleted(cylinder_project: Path) -> None:
     s = session(cylinder_project)
     for array in ("sponges", "sources"):
@@ -364,26 +357,21 @@ def test_when_the_input_does_not_set_up_the_preset_bar_shows_mallards_error(cyli
 
 def test_a_2d_case_offers_no_key_only_3d_reads(cylinder_project: Path) -> None:
     """`write_data.boundary` and `boundary_type` are read in 3D only (the catalog's dims): mallard2d check rejects
-    them as unused, so a 2D write_data entry does not offer them; they are listed, not editable, folded away."""
+    them as unused, so a 2D write_data entry does not offer them, not even folded away."""
     s = session(cylinder_project)
     assert s.case_dim == 2 and s.general["write_data.boundary"].dims == [3]
     page = groups(s, "el:write_data[0]")
-    own = {r["label"]: r for r in page["write_data[0]"]["rows"]}
-    assert "boundary" not in own and "boundary_type" not in own
-    unread = page["write_data[0]#unread"]
-    assert unread["collapsed"] and unread["title"] == "not read in 2D"
-    assert {r["label"]: (r["readonly"], r["value"]) for r in unread["rows"]}["boundary"] == (True, "3D only")
-    walked = 0
+    labels = {r["label"] for g in page.values() for r in g["rows"]}
+    assert not labels & {"boundary", "boundary_type"}
+    assert not any("not read" in g["title"] for g in page.values())
     for n in s.tree():
         if n["depth"] != 0 and not n["id"].startswith("el:"):
             continue
         for g in s.properties(n["id"])["groups"]:
             for r in g["rows"]:
                 if r["path"] and ":" not in r["path"] and not s.applies(r["path"]):
-                    assert r["readonly"], (n["id"], r["path"])
-                    walked += 1
+                    assert r["set"] and r["readonly"], (n["id"], r["path"])  # only to be reset
             assert not g["add"] or s.applies(g["add"]["path"]), g["id"]
-    assert walked > 20
     # 2D reads forces.zone although no 2D catalog input does (dims [3]): the case's catalog read it typed
     assert s.general["forces.zone"].dims == [3] and not rows(s, "el:forces[0]", "forces[0]")["zone"]["readonly"]
 
@@ -395,8 +383,7 @@ def test_a_feature_whose_keys_2d_does_not_read_keeps_its_title(cylinder_project:
     page = groups(s, "el:boundaries[1]")
     model = page["boundaries[1].wall_model"]
     assert model["title"] == "wall_model" and model["feature"]["name"] == "Wall model"
-    unread = page["boundaries[1].wall_model#unread"]
-    assert not unread["feature"] and unread["hidden"]  # under the switch, which is off
+    assert "boundaries[1].wall_model#unread" not in page
 
 
 def test_a_3d_only_key_the_2d_input_sets_is_flagged_with_reset(cylinder_project: Path) -> None:

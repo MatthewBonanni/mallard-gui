@@ -1339,8 +1339,8 @@ class Session:
                 row.unset = choices.unset_meaning(default, info.description, info.unset)
             if not set_ and default is not None and not row.unset:
                 row.placeholder = default
-            if not info.applies_in(dim):
-                row.other_dim = " & ".join(f"{d}D" for d in info.dims) + " only"
+            if not self.applies(path):
+                row.other_dim = self._dims_text(path)
             row.help = {
                 "path": self.catalog_key(path),
                 "type": info.type or "",
@@ -1578,7 +1578,6 @@ class Session:
         rows: list[Row] = []
         nested: list[Group] = []
         comp = self._composition_row(path, value) if all(b in leaves for b in choices.BASES) else None
-        unread: list[Row] = []  # keys only another dimension reads: not offered, a set one flagged
         reads = self.reads(path)
         for k in leaves:
             sub = f"{path}.{k}"
@@ -1597,19 +1596,16 @@ class Session:
                 if comp not in rows:
                     rows.append(comp)
                 continue
-            if not self.applies(sub):
-                row = self._row(sub, value.get(k), k in value) if k in value else Row(sub, k, "", False)
-                row.readonly, row.widget = True, "text"
-                row.other_dim = row.other_dim or self._dims_text(sub)
+            if not self.applies(sub):  # only another dimension reads it: no option here, a set one flagged
                 if k in value:
+                    row = self._row(sub, value[k], True)
+                    row.readonly, row.widget = True, "text"
+                    row.other_dim = row.other_dim or self._dims_text(sub)
                     row.error = (
                         f"a {self.case_dim}D case does not read {k} (mallard check reports it unused): Reset removes it"
                     )
                     row.severity = row.severity or "warning"
                     rows.append(row)
-                else:
-                    row.value = row.other_dim
-                    unread.append(row)
                 continue
             if self.is_array(sub):
                 nested += self._entries_groups(sub, depth + 1)
@@ -1625,18 +1621,7 @@ class Session:
         nested[:0] = alternatives
         note = f"{sum(r.set for r in rows)} of {len(rows)} options set" if rows else ""
         own = Group(title, rows, note=note, id=path, depth=depth, collapsed=depth > 0 and not value)
-        if unread:
-            nested.append(
-                Group(
-                    f"not read in {self.case_dim}D",
-                    unread,
-                    note=str(len(unread)),
-                    id=f"{path}#unread",
-                    depth=depth + 1,
-                    collapsed=True,
-                )
-            )
-        return [own, *nested] if rows or unread or not nested else nested
+        return [own, *nested] if rows or not nested else nested
 
     def _alternatives(self, path: str, rows: list[Row], depth: int) -> tuple[list[Row], list[Group]]:
         """Keys Mallard takes one of (`dt` or `cfl`): each choice a group of its own under a selector, the one in
