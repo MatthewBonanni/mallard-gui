@@ -784,3 +784,21 @@ def test_a_failing_input_shows_a_boundary_the_keys_of_its_type_from_the_catalogs
     assert "u" in labels and not labels & {"q", "mdot"}
     assert not any(g["id"].endswith(".wall_model") for g in page.values())
     assert not s.required('boundaries[name = "farfield"].q')
+
+
+def test_each_write_data_entry_offers_the_surface_fields_its_region_can_write(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+
+    def unavailable(entry: int) -> dict[str, str]:
+        cat = s.field_catalog(f"write_data[{entry}].fields")
+        assert cat is not None
+        return {f.name: f.unavailable for f in cat.fields if f.name in ("MASS_FLUX", "CF")}
+
+    assert unavailable(0) == {  # the whole mesh
+        "MASS_FLUX": "needs a region of faces (a boundary zone, a surface); this entry writes the whole mesh",
+        "CF": "needs a wall zone as region; this entry writes the whole mesh",
+    }
+    assert unavailable(1) == {"MASS_FLUX": "", "CF": ""}  # zone cylinder, a wall
+    near_wake = unavailable(2)  # a rectangle: cells
+    assert near_wake["MASS_FLUX"].endswith("this entry: its region covers cells, not faces")
+    assert unavailable(3) == {"MASS_FLUX": "", "CF": ""}  # cut planes the check does not describe: not told

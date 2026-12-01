@@ -398,7 +398,8 @@ class Inspector:
         a group's box selects all it shows; entries that write nothing listed first, with why."""
         match = "(f.name + ' ' + f.description).toLowerCase().includes(fpick_q.trim().toLowerCase())"
         groups = f"fpick_groups.map(g => ({{...g, shown: g.fields.filter(f => {match})}})).filter(g => g.shown.length)"
-        all_on = "g.shown.every(f => fpick.sel[f.name])"
+        takes = "g.shown.filter(f => !f.unavailable)"
+        all_on = f"{takes}.length && {takes}.every(f => fpick.sel[f.name])"
         with html.Div(classes="modal-scrim fpick", v_if="fpick.open"):
             with html.Div(
                 classes="modal fpick-modal",
@@ -437,31 +438,38 @@ class Inspector:
                             html.Input(
                                 type="checkbox",
                                 checked=(all_on,),
-                                indeterminate=(f"!{all_on} && g.shown.some(f => fpick.sel[f.name])",),
+                                indeterminate=(f"!({all_on}) && g.shown.some(f => fpick.sel[f.name])",),
+                                disabled=(f"!{takes}.length",),
                                 __properties=["indeterminate"],
                                 aria_label=("'All ' + g.label + ' fields'",),
-                                change=(self.fields_toggle, "[g.shown.map(f => f.name), $event.target.checked]"),
+                                change=(self.fields_toggle, f"[{takes}.map(f => f.name), $event.target.checked]"),
                             )
                             html.Span("{{ g.label }}", classes="fpick-gname")
                             html.Span(
                                 "{{ g.shown.filter(f => fpick.sel[f.name]).length }} of {{ g.shown.length }}",
                                 classes="muted fpick-gcount",
                             )
+                        html.Div("{{ g.off }}", v_if="g.off", classes="fpick-goff")
                         with html.Label(
                             v_for="f in g.shown",
                             key="f.name",
-                            classes=("['fpick-row', {on: !!fpick.sel[f.name]}]",),
+                            classes=("['fpick-row', {on: !!fpick.sel[f.name], off: !!f.unavailable}]",),
+                            title=("f.unavailable || null",),
                         ):
                             html.Input(
                                 type="checkbox",
                                 checked=("!!fpick.sel[f.name]",),
+                                disabled=("!!f.unavailable && !fpick.sel[f.name]",),
                                 aria_label=("f.name",),
                                 change=(self.fields_toggle, "[[f.name], $event.target.checked]"),
                             )
                             html.Span("{{ f.name }}", classes="mono fpick-name")
                             with html.Span(classes="fpick-desc", title=("f.description",)):
                                 html.Span("{{ f.description }}")
-                                html.Span("on {{ f.needs }}", v_if="f.needs", classes="muted fpick-needs")
+                                html.Span(
+                                    "on {{ f.needs }}", v_if="f.needs && !f.unavailable", classes="muted fpick-needs"
+                                )
+                                html.Span("needs {{ f.needs }}", v_if="f.unavailable", classes="fpick-needs fpick-off")
                             html.Span("{{ f.units }}", classes="mono muted fpick-unit")
                     html.Div(
                         "no field matches “{{ fpick_q }}”",

@@ -517,6 +517,24 @@ def test_a_field_list_is_picked_from_the_cases_fields_and_written_as_its_array(p
     eventually(lambda: toml(pg), lambda t: f"fields = {expect}" in t)
 
 
+def test_a_surface_field_a_filled_region_cannot_write_is_greyed_with_why(page: Any) -> None:
+    pg = page
+    row = open_fields(pg)
+    row.locator("button[aria-label='Choose write_data[2].fields']").click()
+    dialog = pg.locator(".fpick-modal")
+    cf = dialog.locator(".fpick-row", has=pg.locator(".fpick-name:text-is('CF')"))
+    assert "off" in (cf.get_attribute("class") or "") and cf.locator("input").is_disabled()
+    assert cf.locator(".fpick-off").inner_text().strip() == "needs a wall zone as region"
+    assert "covers cells, not faces" in (cf.get_attribute("title") or "")
+    group = dialog.locator(".fpick-group", has=pg.locator(".fpick-gname:text-is('surface')"))
+    assert group.locator(".fpick-goff").inner_text() == "this entry: its region covers cells, not faces"
+    rho = dialog.locator(".fpick-row", has=pg.locator(".fpick-name:text-is('RHO')"))
+    assert "off" not in (rho.get_attribute("class") or "") and rho.locator("input").is_enabled()
+    surface = dialog.locator(".fpick-ghead", has_text="surface").locator("input")
+    assert surface.is_disabled()  # nothing in it to pick
+    dialog.locator("button:text-is('Cancel')").click()
+
+
 @pytest.fixture(scope="module")
 def bad_fields(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  # noqa: F811
     project, env = make_world(tmp_path_factory.mktemp("fields"), runs=False)

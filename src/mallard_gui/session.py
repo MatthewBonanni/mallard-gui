@@ -30,7 +30,7 @@ from .data.manager import DataManager
 from .data.relocate import RelocateError, Relocator, RestartCheck
 from .executables import Executables
 from .features import FEATURES, has_content, is_on, missing_mechanism
-from .fields import FieldCatalog, toml_array
+from .fields import FieldCatalog, Where, toml_array
 from .grouping import grouped
 from .input_doc import InputDocument, display_value, format_path, parse_path, parse_value
 from .live import CONTROL_FILE_INTERVAL
@@ -480,7 +480,46 @@ class Session:
         """What a field list (`write_data[2].fields`) can name, or None when it is not one Mallard lists."""
         if self.catalog_key(path) != "write_data.fields" or self.case_fields is None:
             return None
-        return FieldCatalog(self.case_fields, self.build_fields, "write_data")
+        return FieldCatalog(self.case_fields, self.build_fields, "write_data", self._writes_where(path))
+
+    def _writes_where(self, fields: str) -> Where | None:
+        """What a `[[write_data]]` entry's regions are, as the check reports them: the whole mesh; boundary zones,
+        walls or not; regions of faces (a dimension below the case's) or of cells. None before a check."""
+        entry = format_path(parse_path(fields)[:-1])
+        el = self.doc.get(entry)
+        if not isinstance(el, dict) or self.structure is None:
+            return None
+        if "region" not in el and "regions" not in el:
+            return Where(False, False, "this entry writes the whole mesh")
+        listed = el.get("regions") if "regions" in el else [el.get("region")]
+        dim = self.structure.dim or self.case_dim
+        conditions = {b["zone"]: str(b.get("condition") or "") for b in self.structure.boundaries}
+        reported = {str(r["name"]): r for r in self.structure.regions}
+        inline = setup_regions.selector_path(self.doc.data, self.doc.resolve(entry)) + ".region"
+        faces: list[bool | None] = []
+        walls: list[bool | None] = []
+        why = ""
+        for v in listed if isinstance(listed, list) else []:
+            name = v if isinstance(v, str) else ""
+            if name in conditions:
+                faces.append(True)
+                walls.append(conditions[name].startswith("wall"))
+                why = why or ("" if walls[-1] else f"zone {name} is not a wall")
+                continue
+            r = reported.get(name) if name else reported.get(inline) if "region" in el else None
+            if r is None or not isinstance(r.get("dimension"), int) or dim is None:
+                faces.append(None)
+                walls.append(None)
+                continue
+            faces.append(r["dimension"] < dim)
+            walls.append(False)
+            what = f"region {name}" if name else "its region"
+            why = why or (f"{what} is not a wall zone" if faces[-1] else f"{what} covers cells, not faces")
+        return Where(
+            None if None in faces else all(faces),
+            None if None in walls else all(walls),
+            f"this entry: {why}" if why else "",
+        )
 
     def field_entries(self, path: str) -> list[str]:
         value = self.doc.get(path)
