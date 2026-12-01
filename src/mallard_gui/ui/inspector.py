@@ -1108,7 +1108,7 @@ class Inspector:
 
     def row_extras(self) -> None:
         """A row's tags and buttons after its value: where its value comes from, Reset, Duplicate and Delete."""
-        html.Span("3D only", classes="ptag dim", v_if="r.other_dim", title=("r.other_dim",))
+        html.Span("{{ r.other_dim }}", classes="ptag dim", v_if="r.other_dim")
         html.Span(
             "{{ r.origin === 'override' ? 'override' : 'preset' }}",
             v_if="r.origin",
