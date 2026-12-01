@@ -64,6 +64,7 @@ from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
 from ..grouping import grouped
 from ..view.scene import OKABE_ITO, THEMES, Block, CaseScene
 from . import geometry as geom
+from . import high_order
 from . import lod as lod_mod
 from .catalog import Series, Snapshot, discover, particle_columns, snapshot_header
 from .colormaps import COLORMAPS, DEFAULT, DIVERGING, LEGACY, canonical, color_at, symmetric
@@ -154,6 +155,7 @@ class ResultScene(CaseScene):
         self.interactive = False
         self._cache: OrderedDict[tuple[str, int], tuple[vtkDataSet, int]] = OrderedDict()
         self._surfaces: dict[tuple[str, int], list[vtkPolyData]] = {}  # a cached snapshot's levels, with it
+        self._tessellated: tuple[vtkDataSet, vtkDataSet] | None = None  # a high-order view cut through: _cut_source
         self._geometries: OrderedDict[int, tuple[vtkDataSet, tuple[Any, Any]]] = OrderedDict()
         self._cached_bytes = 0
         self._camera_set = False
@@ -538,8 +540,11 @@ class ResultScene(CaseScene):
     def _levels(self, data: vtkDataSet) -> list[vtkPolyData]:
         """The surface a dataset shows (its boundary in 3D, itself in 2D and below), and coarser levels of it
         while it is over the budgets. Decimated levels carry the fields as point data."""
-        surface = vtkDataSetSurfaceFilter()
-        surface.SetInputData(data)
+        if high_order.has_cells(data):
+            surface = high_order.surface(data, self.budget.triangles)
+        else:
+            surface = vtkDataSetSurfaceFilter()
+            surface.SetInputData(data)
         full = _with_point_data(surface)
         levels = [full]
         for target in (self.budget.triangles, self.budget.interactive_triangles):
@@ -567,7 +572,7 @@ class ResultScene(CaseScene):
         field = self.layers["field"]
         cutter = vtkCutter()
         cutter.SetCutFunction(self.plane)
-        cutter.SetInputData(field.data)
+        cutter.SetInputData(self._cut_source(field.data))
         cut = _with_point_data(cutter)
         actor = _actor(cut)
         actor.GetProperty().SetLineWidth(3.0)
@@ -580,6 +585,15 @@ class ResultScene(CaseScene):
             actor.GetMapper().ScalarVisibilityOff()
             actor.GetProperty().LightingOff()
         self.renderer.AddActor(actor)
+
+    def _cut_source(self, data: vtkDataSet) -> vtkDataSet:
+        """What a cut goes through: a high-order view's cells as tetrahedra sampling their polynomials, made once
+        per snapshot."""
+        if not (self.dim == 3 and high_order.has_cells(data)):
+            return data
+        if self._tessellated is None or self._tessellated[0] is not data:
+            self._tessellated = (data, high_order.volume(data, self.budget.volume_cells))
+        return self._tessellated[1]
 
     def _update_mark(self) -> None:
         """Where the section plane is, drawn in the scene while it clips or slices (and the mark is wanted): a

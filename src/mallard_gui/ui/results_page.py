@@ -51,7 +51,8 @@ FULL_AFTER = 0.25  # seconds of quiet after a wheel zoom before the full-quality
 DRAG_THRESHOLD = 3.0  # css px: a smaller press-and-release is a click
 
 
-# How a cell field is drawn; a third, Mallard's high-order reconstruction sampled, is to come
+# How a cell field is drawn. A high-order view (`PREFIX_high_order`) is a series of its own, its nodes' values
+# drawn through each cell's polynomial (viewer/high_order.py)
 INTERPOLATION_CHOICES = (
     (
         "cells",
@@ -1631,7 +1632,11 @@ class ResultsPage:
                     title=("x.id",),
                 ):
                     html.Span("{{ x.label }}", classes="tlabel")
-                    html.Span("{{ x.kind }}", classes="tval", style="font-family: var(--m-font-sans)")
+                    html.Span(
+                        "{{ x.high_order_of ? 'high order' : x.kind }}",
+                        classes="tval",
+                        style="font-family: var(--m-font-sans)",
+                    )
                     html.Span("{{ x.count }}", classes="tval", style="margin-left: 8px; min-width: 24px")
             list_splitter("results-series", "the series list", v_if="v_series.length")
             with html.Div(classes="panel-head", v_if="v_series.some(x => x.kind === 'zone')"):

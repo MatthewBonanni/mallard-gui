@@ -32,6 +32,8 @@ from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
 from vtkmodules.vtkFiltersCore import vtkAppendPolyData, vtkCellDataToPointData, vtkTriangleFilter
 from vtkmodules.vtkFiltersGeometry import vtkDataSetSurfaceFilter
 
+from . import high_order
+
 SCHEMA = "mallard-surface-lod"
 VERSION = 1
 DEFAULT_TARGETS = (200_000, 2_000_000, 20_000_000)
@@ -67,9 +69,13 @@ class Accumulator:
 
 
 def triangulated(data: Any) -> vtkPolyData:
-    """A dataset's surface as triangles with its fields as point data."""
-    surface = vtkDataSetSurfaceFilter()
-    surface.SetInputData(data)
+    """A dataset's surface as triangles with its fields as point data; a high-order view's cells drawn through
+    their polynomials."""
+    if high_order.has_cells(data):
+        surface = high_order.surface(data, DEFAULT_TARGETS[-1])
+    else:
+        surface = vtkDataSetSurfaceFilter()
+        surface.SetInputData(data)
     to_points = vtkCellDataToPointData()
     to_points.SetInputConnection(surface.GetOutputPort())
     tri = vtkTriangleFilter()

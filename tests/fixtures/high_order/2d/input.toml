@@ -1,0 +1,28 @@
+[run]
+n_steps = 1
+cfl = 0.2
+[mesh]
+type = "file"
+filename = "mesh.msh"
+[initialize]
+type = "analytical"
+rho = "1.0 + 0.05 * exp(-((x - 0.45)^2 + (y - 0.55)^2) / 0.05)"
+u = ["0.0", "0.0"]
+p = "1.0"
+[[boundaries]]
+name = "sides"
+type = "outlet_extrapolation"
+[physics]
+type = "euler"
+gamma = 1.4
+p_ref = 1.0
+T_ref = 1.0
+rho_ref = 1.0
+[numerics.face_reconstruction]
+type = "TENO"
+order = 5
+[[write_data]]
+prefix = "solut/flow"
+format = "vtu"
+interval = 1000
+fields = ["RHO", "P", "TENO_SIGMA"]
