@@ -843,4 +843,4 @@ def test_a_table_leads_with_the_model_its_other_keys_depend_on(cylinder_project:
     """`les.C`'s default and what 2D accepts follow `les.model`: it comes first, not after the constants."""
     s = session(cylinder_project)
     s.set_value("les.model", "wale")
-    assert list(rows(s, "section:les", "les"))[0] == "model"
+    assert next(iter(rows(s, "section:les", "les"))) == "model"
