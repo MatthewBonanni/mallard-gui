@@ -789,6 +789,8 @@ class Session:
                 **{**vars(general), **{k: v for k, v in vars(case).items() if v not in (None, [], {}, "")}}
             )
             merged.set = case.set
+            if case.default is not None:  # what this input reads, not another input's example
+                merged.defaults_by_dim = {}
         if merged is not None and key in unit_keys.FIXED:  # a plain number in its unit: degrees, not radians
             merged = replace(merged, dimension=None)
         elif merged is not None and not merged.dimension and key in unit_keys.DIMENSIONS:
