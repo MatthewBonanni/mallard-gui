@@ -829,3 +829,11 @@ def test_a_key_or_feature_the_case_does_not_read_is_greyed_with_why(cylinder_pro
     sc = rows(s, "section:les", "les")["Sc_t"]
     assert (sc["readonly"], sc["unread"]) == (True, "not read with this case's settings")
     assert not rows(s, "section:les", "les")["C"]["unread"]
+
+
+def test_no_page_titles_a_group_in_capitals(cylinder_project: Path) -> None:
+    """Titles are Mallard's names or sentence case, as the table groups' are; never coined capitals ("ZONE")."""
+    s = session(cylinder_project)
+    titles = {g["title"] for n in s.tree() for g in s.properties(n["id"])["groups"]}
+    assert {"Boundary condition", "Zone", "Zones", "Shape", "On the mesh", "Used by", "[regions]"} <= titles
+    assert not [t for t in titles if t.isupper()]
