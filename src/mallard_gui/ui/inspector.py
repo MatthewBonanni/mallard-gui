@@ -1238,16 +1238,21 @@ class Inspector:
                 self._key_help_body()
 
     def _key_help_body(self) -> None:
-        html.Div("{{ key_help.description }}", v_if="key_help.description", classes="kh-desc")
+        html.Div(v_html="key_help.description_html", v_if="key_help.description", classes="kh-desc")
         html.Div(
             "not in the key catalog: mallard check says whether this build reads it",
             v_if="key_help.uncataloged",
             classes="kh-desc muted",
         )
         html.Div(
+            "this Mallard build's key catalog has no description of it",
+            v_if="!key_help.description && !key_help.uncataloged",
+            classes="kh-desc muted",
+        )
+        html.Div(
             "{{ [key_help.type, key_help.units, key_help.default && ('default ' + key_help.default), "
-            "key_help.dims].filter(Boolean).join(' · ') }}",
-            v_if="key_help.type || key_help.units || key_help.default || key_help.dims",
+            "key_help.required && 'required', key_help.dims].filter(Boolean).join(' · ') }}",
+            v_if="key_help.type || key_help.units || key_help.default || key_help.required || key_help.dims",
             classes="kh-meta mono",
         )
         html.Div("if left out: {{ key_help.unset }}", v_if="key_help.unset && !key_help.default", classes="kh-meta")
@@ -1267,6 +1272,13 @@ class Inspector:
                 click=(self.open_theory, "[key_help.guide]"),
             )
         html.Div("preset {{ key_help.preset }}", v_if="key_help.preset", classes="kh-meta mono")
+        html.Button(
+            "Reference",
+            v_if="key_help.reference",
+            classes="linkbtn kh-ref",
+            title=("'The input reference on ' + key_help.path",),
+            click=(self.open_theory, "[key_help.reference]"),
+        )
 
     def _key_help_and_menu(self) -> None:
         with html.Div(classes="add-scrim", v_if="add_menu.open", click="add_menu = {...add_menu, open: false}"):

@@ -1006,6 +1006,8 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .plabel.hashelp, .gtitle.hashelp { text-decoration: underline dotted var(--m-text-muted); text-underline-offset: 3px; }
 .key-help .kh-meta { color: var(--m-text-muted); }
 .key-help .kh-desc { color: var(--m-text); }
+.key-help .kh-desc code { font-family: var(--m-font-mono); }
+.key-help .kh-ref { align-self: flex-start; }
 .tree-row .tadd { width: 20px; height: 20px; flex: none; opacity: 0; }
 .tree-row:hover .tadd, .tree-row:focus-within .tadd, .tree-row.sel .tadd { opacity: .7; }
 .tree-row .tadd:hover { opacity: 1; }
