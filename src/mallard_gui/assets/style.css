@@ -1356,6 +1356,11 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .gm-title { flex: 1; }
 .gm-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--m-border-strong); flex: none; }
 .gas-model.on .gm-dot { border-color: var(--m-accent); background: var(--m-accent); box-shadow: inset 0 0 0 2px var(--m-bg); }
+.gerr { padding: 4px var(--m-pad) 6px; font-size: var(--m-small); line-height: 15px; }
+.gerr.error { color: var(--m-danger); }
+.gerr.warning { color: var(--m-warning); }
+.gm-chem { font-weight: 400; }
+.gm-chem .seg { height: 20px; padding: 0 8px; font-size: var(--m-micro); white-space: nowrap; }
 .gm-docs { display: inline-flex; color: var(--m-text-muted); }
 .gm-docs:hover { color: var(--m-accent); }
 .gm-text { font-size: var(--m-small); color: var(--m-text-muted); margin: 2px 0 0 18px; }

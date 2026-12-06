@@ -93,13 +93,18 @@ and layout kept.
 - **Presets**: a section with a `preset` key shows the preset in effect, the keys it fills, and what switching
   would change, as `mallard input resolve` reports them.
 - **Boundaries**: zones without a condition show "no condition"; choose one in Properties.
-- **Gas model**: Physics starts with Mallard's gas models (`mallard list models`): perfect gas, frozen
-  mixture, finite-rate chemistry, flamelet table, frozen flamelet table. Each names the keys switching sets and removes, and asks for
-  the file it requires (a mechanism or a table) before switching; one Undo reverts the switch.
+- **Gas model**: Physics starts with Mallard's gas models (`mallard list models`): perfect gas, finite-rate
+  chemistry and flamelet table. Each names the keys switching sets and removes, and asks for the file it requires
+  (a mechanism or a table) before switching; one Undo reverts the switch.
+  - Finite-rate chemistry and the flamelet table are Reacting or Inert. Inert writes `[chemistry] enabled = false`
+    and drops the `[chemistry]` keys an inert run refuses: species, or Z and C, are transported without reactions.
+    The Chemistry switch is the same choice.
+  - Keys the chosen model does not read are greyed with why (a mechanism with a table); a table Mallard refuses
+    (`[les.combustion]` with an inert table) shows Mallard's error under its heading.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/gas-model-dark.png">
-  <img alt="Physics: the gas model chooser, with the keys each model sets and the file it asks for" src="images/gas-model-light.png">
+  <img alt="Physics: the gas model chooser, an inert flamelet table chosen, with the keys each choice sets and removes" src="images/gas-model-light.png">
 </picture>
 
 - **`input.toml` tab**: the input as text; Apply applies the edited text, Revert discards it.
