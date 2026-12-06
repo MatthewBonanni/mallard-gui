@@ -208,6 +208,8 @@ class Group:
     hidden: bool = False  # under a feature that is off
     help: dict[str, Any] = field(default_factory=dict)  # the table's catalog text, where it has some
     empty: str = ""  # what an array with no entries says, where the generic words say too little
+    error: str = ""  # a diagnostic of the table itself (`[les.combustion] needs a reacting ...`)
+    severity: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -223,6 +225,8 @@ class Group:
             "hidden": self.hidden,
             "help": self.help,
             "empty": self.empty,
+            "error": self.error,
+            "severity": self.severity,
             "rows": [r.to_dict() for r in self.rows],
         }
 
@@ -1306,7 +1310,10 @@ class Session:
                 if not kids and sid != "boundaries" and any(self.is_array(t) or self.is_named(t) for t in tables):
                     head["value"] = head["value"] or "none"  # a list with no entries: none, not unset
                 if all(t in FEATURES for t in tables):  # a section with a list (Sources) has no one switch
-                    head["feature"] = "on" if any(is_on(FEATURES[t], data.get(t)) for t in tables) else "off"
+                    head["feature"] = "on" if any(self._feature_on(t) for t in tables) else "off"
+                    twin = next((w for t in tables if (w := self._feature_twin(t))), None)
+                    if twin:
+                        head["value"] = twin[0]
                 out.append(head)
                 for kid in kids:
                     kid.update(group=group, parent=head["id"], present=True)
@@ -1389,6 +1396,10 @@ class Session:
             title, subtitle = label_of(ident.removeprefix("regions.")), ident
         self._feature_switches(groups)
         for g in groups:
+            if g.id and g.id != g.title and isinstance(self.doc.get(g.id.split("#")[0]), dict):
+                d = self.diagnostic_for(g.id.split("#")[0])
+                if d:
+                    g.error, g.severity = f"{d.code}: {d.message}", d.severity
             try:
                 info = self.info(g.id) if g.id and g.id != g.title else None
             except (KeyError, ValueError):
@@ -1729,6 +1740,9 @@ class Session:
         """Why the case does not read a key Mallard has for a table, or "" when it does or that cannot be told: the
         case's fresh catalog reads keys of the table, which the input has, but not this one. Keys of another type
         of a typed table are left out instead (`reads`)."""
+        model = self._model_unread(path)
+        if model:
+            return model
         if not self.case_catalog or self.catalog_stale:
             return ""
         segments = parse_path(path)
@@ -1742,6 +1756,23 @@ class Session:
             return ""
         when = self.general[key].when
         return f"not read in this case; applies {when}" if when else "not read with this case's settings"
+
+    def _model_unread(self, path: str) -> str:
+        """Why the case's gas model does not read a key, from Mallard's listing: a key it removes, or one of a
+        table it removes (`[chemistry]` with a flamelet table), but for those it or its twin sets."""
+        data = self.gas_models or {}
+        models = {m.get("name"): m for m in data.get("models") or [] if isinstance(m, dict)}
+        model = models.get(data.get("current"))
+        if not model:
+            return ""
+        key = self.catalog_key(path)
+        twin = models.get(self._chemistry_twins().get(model["name"], ("", "", ""))[1]) or {}
+        if key in (model.get("sets") or {}) or key in (twin.get("sets") or {}):
+            return ""
+        for gone in model.get("removes") or []:
+            if key.startswith(gone + ".") or (key == gone and not self.is_table(path)):
+                return f"not read with {model.get('title') or model['name']}"
+        return ""
 
     def alternatives(self, table: str) -> tuple[choices.Branches, ...]:
         """A table's sets of keys Mallard takes one of."""
@@ -2138,35 +2169,62 @@ class Session:
         self.doc.commit()
 
     def _gas_model_group(self) -> Group:
-        """The gas model as one choice, from Mallard's listing; its keys (`physics.gas`) leave the rows below."""
+        """The gas model as one choice, from Mallard's listing; its keys (`physics.gas`) leave the rows below. A model
+        with an inert twin carries it: the choice shows the two as one, reacting or inert."""
         data = self.gas_models or {}
         models = [m for m in data.get("models") or [] if isinstance(m, dict) and m.get("name")]
         current = data.get("current")
         title = next((str(m.get("title") or "") for m in models if m["name"] == current), "matches none")
-        return Group(
-            "GAS MODEL",
-            [],
-            note=title,
-            id="gas_model",
-            models={
-                "current": current,
-                "options": [
-                    {
-                        "name": m["name"],
-                        "title": str(m.get("title") or m["name"]),
-                        "description": str(m.get("description") or ""),
-                        "docs": site_url(str(m.get("docs") or "")) if m.get("docs") else "",
-                        "missing": [k for k in m.get("requires") or [] if not self.doc.has(k)],
-                        "changes": self._model_changes(m),
-                    }
-                    for m in models
-                ],
-            },
-        )
+        twins = self._chemistry_twins()
+        options = [
+            {
+                "name": m["name"],
+                "title": str(m.get("title") or m["name"]),
+                "description": str(m.get("description") or ""),
+                "docs": site_url(str(m.get("docs") or "")) if m.get("docs") else "",
+                "missing": [k for k in m.get("requires") or [] if not self.doc.has(k)],
+                "changes": self._model_changes(m),
+                "chemistry": twins.get(m["name"], ("", "", ""))[0],
+            }
+            for m in models
+        ]
+        for o in options:
+            if o["chemistry"] == "reacting":
+                o["inert"] = next(i for i in options if i["name"] == twins[o["name"]][1])
+        return Group("GAS MODEL", [], note=title, id="gas_model", models={"current": current, "options": options})
+
+    def _chemistry_twins(self) -> dict[str, tuple[str, str, str]]:
+        """Models of Mallard's listing that are one gas reacting or inert: model -> ("reacting" or "inert", its
+        twin, the switch). Twins require the same keys and set the same but for one switch (`chemistry.enabled`),
+        false, unset or true from inert to reacting."""
+        models = [m for m in (self.gas_models or {}).get("models") or [] if isinstance(m, dict) and m.get("name")]
+        rank = {"false": 0, None: 1, "true": 2}
+        out: dict[str, tuple[str, str, str]] = {}
+        for i, a in enumerate(models):
+            for b in models[i + 1 :]:
+                sa, sb = a.get("sets") or {}, b.get("sets") or {}
+                differ = [k for k in {**sa, **sb} if sa.get(k) != sb.get(k)]
+                if len(differ) != 1 or sorted(a.get("requires") or []) != sorted(b.get("requires") or []):
+                    continue
+                key = differ[0]
+                if sa.get(key) not in rank or sb.get(key) not in rank:
+                    continue
+                inert, reacting = (a, b) if rank[sa.get(key)] < rank[sb.get(key)] else (b, a)
+                out[reacting["name"]] = ("reacting", inert["name"], key)
+                out[inert["name"]] = ("inert", reacting["name"], key)
+        return out
+
+    def _model_sets(self, model: dict[str, Any]) -> dict[str, str]:
+        """The keys a model sets, as the GUI writes them: an inert twin states its switch off."""
+        sets = dict(model.get("sets") or {})
+        kind, _, key = self._chemistry_twins().get(model.get("name") or "", ("", "", ""))
+        if kind == "inert":
+            sets.setdefault(key, "false")
+        return sets
 
     def _model_changes(self, model: dict[str, Any]) -> list[str]:
         """What switching to a model does to the input, as Mallard lists its keys: sets, then removes."""
-        sets = model.get("sets") or {}
+        sets = self._model_sets(model)
         out = [f"{k} = {v}" for k, v in sets.items() if self._literal(k) != v]
         for key in model.get("removes") or []:
             if not self.doc.has(key):
@@ -2193,14 +2251,20 @@ class Session:
         missing = [k for k in model.get("requires") or [] if not self.doc.has(k) and not files.get(k)]
         if missing:
             raise ValueError(f"{model.get('title', name)} needs {', '.join(missing)}")
+        sets = self._model_sets(model)
         for key in model.get("removes") or []:
             if not self.doc.has(key):
                 continue
-            if isinstance(self.doc.get(key), dict):
+            value = self.doc.get(key)
+            if isinstance(value, dict) and any(k.startswith(key + ".") for k in sets):
+                for k in list(value):  # the table stays where it is, with the model's keys
+                    if f"{key}.{k}" not in sets:
+                        self.doc.delete(f"{key}.{k}")
+            elif isinstance(value, dict):
                 self.doc.delete_table(key)
             else:
                 self.doc.delete(key)
-        for key, literal in (model.get("sets") or {}).items():
+        for key, literal in sets.items():
             self.doc.set(key, tomllib.loads(f"v = {literal}")["v"])
         for key, value in files.items():
             if key in (model.get("requires") or []):
@@ -2208,6 +2272,40 @@ class Session:
         self.doc.commit()
         if self.gas_models is not None:
             self.gas_models = {**self.gas_models, "current": name}
+
+    def _feature_on(self, path: str) -> bool:
+        """A feature on: its table in the input and not switched off, or for the switch of a gas model with a
+        twin (`[chemistry] enabled`), the case reacting."""
+        twin = self._feature_twin(path)
+        return twin[0] == "reacting" if twin else is_on(FEATURES[self.catalog_key(path)], self.doc.get(path))
+
+    def _feature_twin(self, path: str) -> tuple[str, str] | None:
+        """`_model_twin` of a feature's switch (`[chemistry] enabled`)."""
+        f = FEATURES[self.catalog_key(path)]
+        return self._model_twin(f"{path}.{f.enabled_key}" if f.enabled_key else "")
+
+    def _model_twin(self, key: str) -> tuple[str, str] | None:
+        """For the switch `key` of the case's gas model and its twin: whether the case reacts ("reacting" or
+        "inert") and what its other form does; None when the model has no twin switched by that key."""
+        data = self.gas_models or {}
+        kind, twin, switch = self._chemistry_twins().get(data.get("current") or "", ("", "", ""))
+        if not key or switch != key:
+            return None
+        names = {m.get("name"): m for m in data.get("models") or [] if isinstance(m, dict)}
+        here, other = names.get(data.get("current")) or {}, names.get(twin) or {}
+        return kind, (
+            f"Inert ({here.get('title') or data.get('current')}): {here.get('description') or ''} "
+            f"Turn on runs {other.get('title') or twin}."
+        )
+
+    def set_reacting(self, reacting: bool) -> None:
+        """The case's gas reacting or inert: its model's twin of Mallard's listing (`_chemistry_twins`)."""
+        current = (self.gas_models or {}).get("current") or ""
+        kind, twin, _ = self._chemistry_twins().get(current, ("", "", ""))
+        if not kind:
+            raise ValueError("this gas model has no reacting and inert forms")
+        if (kind == "reacting") != reacting:
+            self.set_gas_model(twin)
 
     def _feature_switches(self, groups: list[Group]) -> None:
         """A switch on each optional feature's group, on only while the input has its table; the groups under
@@ -2224,16 +2322,19 @@ class Session:
                 continue
             seen.add(base)
             value = self.doc.get(base)
-            on = is_on(f, value)
+            key = f"{base}.{f.enabled_key}" if f.enabled_key else ""
+            twin = self._model_twin(key)
+            on = self._feature_on(base)
             g.feature = {
                 "path": base,
                 "name": f.name,
-                "blurb": f.blurb,
+                "blurb": twin[1] if twin else f.blurb,
+                "twin": bool(twin),
                 "on": on,
                 "content": has_content(f, value),
-                "key": f"{base}.{f.enabled_key}" if f.enabled_key else "",
-                "mechanism": not on and missing_mechanism(f, self.doc.data),
-                "unavailable": "" if on else self.unread_reason(base),
+                "key": key,
+                "mechanism": not on and not twin and missing_mechanism(f, self.doc.data),
+                "unavailable": "" if on or twin else self.unread_reason(base),
             }
             if f.enabled_key:
                 g.rows = [r for r in g.rows if r.path != g.feature["key"]]
@@ -2246,6 +2347,9 @@ class Session:
         the default) or off (its table and everything in it): one step to undo. Chemistry needs a mixture
         with a mechanism, given as `mechanism` when the physics has none."""
         f = FEATURES[self.catalog_key(path)]
+        if f.enabled_key and self._model_twin(f"{path}.{f.enabled_key}"):
+            self.set_reacting(on)
+            return
         value = self.doc.get(path)
         if on == is_on(f, value):
             return

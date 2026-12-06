@@ -31,22 +31,25 @@ def page(pw: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Any]:  #
         browser.close()
 
 
+def cards(pg: Any) -> Any:
+    return pg.get_by_role("radiogroup", name="Gas model").locator(".gas-model")
+
+
 def test_physics_offers_mallards_gas_models_and_a_switch_asks_for_the_table(page: Any) -> None:
+    """Five models of Mallard's listing as three cards: each reacting model carries its inert twin."""
     pg = page
     pg.click(".rail button[aria-label='Case setup']")
     pg.locator(".case-tree .tree-row", has=pg.locator(".tlabel:text-is('Physics')")).first.click()
-    group = pg.get_by_role("radiogroup", name="Gas model")
-    group.wait_for()
-    models = group.get_by_role("radio")
+    pg.get_by_role("radiogroup", name="Gas model").wait_for()
+    models = cards(pg)
     assert [m.locator(".gm-title").inner_text() for m in models.all()] == [
         "Perfect gas",
-        "Frozen mixture",
         "Finite-rate chemistry",
         "Flamelet table (FPV)",
-        "Frozen flamelet table",
     ]
     assert models.first.get_attribute("aria-checked") == "true"
-    flamelet = models.nth(3)
+    assert models.first.get_by_role("radiogroup").count() == 0  # no twin, no reacting or inert choice
+    flamelet = models.nth(2)
     assert "physics.table" in flamelet.inner_text()  # what it asks for, before it is picked
     assert pg.locator("[aria-label='physics.gas']").count() == 0
 
@@ -58,18 +61,23 @@ def test_physics_offers_mallards_gas_models_and_a_switch_asks_for_the_table(page
     eventually(lambda: toml(pg), lambda t: 'gas = "flamelet"' in t and 'table = "fpv.h5"' in t)
     assert "units" not in toml(pg).split("[physics]")[1].split("[")[0]
     eventually(lambda: flamelet.get_attribute("aria-checked"), lambda v: v == "true")
+    reacting = flamelet.get_by_role("radio", name="Reacting")
+    eventually(lambda: reacting.get_attribute("aria-checked"), lambda v: v == "true")
 
 
-def test_the_inert_flamelet_table_turns_its_chemistry_off(page: Any) -> None:
-    """Picked after the reacting table, the frozen flamelet table keeps the table and writes chemistry off."""
+def test_inert_turns_the_flamelet_tables_chemistry_off_and_reacting_back_on(page: Any) -> None:
+    """The flamelet card's Inert keeps the table and writes chemistry off, saying so first; Reacting drops it."""
     pg = page
-    models = pg.get_by_role("radiogroup", name="Gas model").get_by_role("radio")
-    inert = models.nth(4)
-    assert "chemistry.enabled = false" in inert.inner_text()
-    inert.click()
+    flamelet = cards(pg).nth(2)
+    eventually(lambda: flamelet.inner_text(), lambda t: "Inert: chemistry.enabled = false" in t)
+    flamelet.get_by_role("radio", name="Inert").click()
     eventually(lambda: toml(pg), lambda t: "[chemistry]\nenabled = false" in t and 'table = "fpv.h5"' in t)
-    assert 'gas = "flamelet"' in toml(pg)
+    inert = flamelet.get_by_role("radio", name="Inert")
     eventually(lambda: inert.get_attribute("aria-checked"), lambda v: v == "true")
+    assert flamelet.get_attribute("aria-checked") == "true"
+    eventually(lambda: flamelet.locator(".gm-text").inner_text(), lambda t: t.startswith("A flamelet table without"))
+    flamelet.get_by_role("radio", name="Reacting").click()
+    eventually(lambda: toml(pg), lambda t: "[chemistry]" not in t and 'gas = "flamelet"' in t)
 
 
 @pytest.fixture(scope="module")

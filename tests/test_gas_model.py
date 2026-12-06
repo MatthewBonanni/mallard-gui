@@ -67,7 +67,7 @@ def test_both_inert_models_are_offered_and_write_their_keys(cylinder_project: Pa
     s.check()
     options = {o["name"]: o for o in physics(s)[0]["models"]["options"]}
     assert options["frozen"]["title"] == "Frozen mixture"
-    assert options["frozen"]["changes"] == ["remove chemistry"]
+    assert options["frozen"]["changes"] == ["chemistry.enabled = false", "remove chemistry.rtol"]
     inert = options["frozen_flamelet"]
     assert inert["title"] == "Frozen flamelet table" and inert["missing"] == ["physics.table"]
     assert inert["changes"] == [
@@ -83,7 +83,73 @@ def test_both_inert_models_are_offered_and_write_their_keys(cylinder_project: Pa
     assert physics(s)[0]["models"]["current"] == "frozen_flamelet"
     assert physics(s)[0]["note"] == "Frozen flamelet table"
     s.set_gas_model("frozen", {"physics.mechanism": "h2o2.yaml"})
-    assert s.doc.get("physics.gas") == "mixture" and not s.doc.has("chemistry")
+    assert s.doc.get("physics.gas") == "mixture" and dict(s.doc.get("chemistry")) == {"enabled": False}
+
+
+def test_each_reacting_model_carries_its_inert_twin_from_the_listing(cylinder_project: Path) -> None:
+    """Twins are found from what the models set, not from their names: a listing whose models are renamed pairs the
+    same way, and the perfect gas, which has no twin, stands alone."""
+    s = session(cylinder_project)
+    options = {o["name"]: o for o in physics(s)[0]["models"]["options"]}
+    assert {n: o["chemistry"] for n, o in options.items()} == {
+        "perfect": "",
+        "frozen": "inert",
+        "finite_rate": "reacting",
+        "flamelet": "reacting",
+        "frozen_flamelet": "inert",
+    }
+    assert options["finite_rate"]["inert"]["name"] == "frozen"
+    assert options["flamelet"]["inert"]["name"] == "frozen_flamelet"
+    assert "inert" not in options["perfect"]
+    listing = s.gas_models or {}
+    s.gas_models = {**listing, "models": [{**m, "name": m["name"][::-1]} for m in listing["models"]]}
+    assert physics(s)[0]["models"]["options"][2]["inert"]["name"] == "nezorf"
+
+
+def test_a_reacting_mixture_goes_inert_with_its_chemistry_off_and_back(cylinder_project: Path) -> None:
+    """Inert writes `[chemistry] enabled = false` and drops the keys an inert mixture refuses, keeping the gas and
+    mechanism; Reacting turns it back on; each is one step to undo."""
+    s = session(cylinder_project)
+    s.set_gas_model("finite_rate", {"physics.mechanism": "h2o2.yaml"})
+    s.doc.set("chemistry.rtol", 1e-8)
+    s.doc.commit()
+    s.check()
+    s.set_reacting(False)
+    assert dict(s.doc.get("chemistry")) == {"enabled": False}
+    assert s.doc.get("physics.gas") == "mixture" and s.doc.get("physics.mechanism") == "h2o2.yaml"
+    s.check()
+    assert physics(s)[0]["models"]["current"] == "frozen"
+    s.set_reacting(True)
+    assert dict(s.doc.get("chemistry")) == {"enabled": True}
+    s.doc.undo()
+    s.doc.undo()
+    assert s.doc.get("chemistry.rtol") == 1e-8 and s.doc.get("chemistry.enabled") is True
+
+
+def test_the_chemistry_switch_of_a_flamelet_case_is_its_reacting_or_inert_choice(cylinder_project: Path) -> None:
+    """A reacting flamelet table has no `[chemistry]`: its Chemistry switch was off and asked for a mechanism.
+    It is on, and turning it off and on goes inert and back without touching the table."""
+    s = session(cylinder_project)
+    s.set_gas_model("flamelet", {"physics.table": "fpv.h5"})
+    s.check()
+
+    def feature() -> dict[str, Any]:
+        return next(g["feature"] for g in s.properties("section:chemistry")["groups"] if g["feature"])
+
+    def tree() -> str:
+        node = next(n for n in s.tree() if n["id"] == "section:chemistry")
+        return f"{node['feature']} {node['value']}"
+
+    assert feature()["on"] and not feature()["mechanism"] and tree() == "on reacting"
+    s.set_feature("chemistry", False)
+    assert dict(s.doc.get("chemistry")) == {"enabled": False} and s.doc.get("physics.table") == "fpv.h5"
+    s.check()
+    off = feature()
+    assert not off["on"] and not off["mechanism"] and not off["unavailable"] and tree() == "off inert"
+    assert off["blurb"].startswith("Inert (Frozen flamelet table): A flamelet table without its progress-variable")
+    assert off["blurb"].endswith("Turn on runs Flamelet table (FPV).")
+    s.set_feature("chemistry", True)
+    assert not s.doc.has("chemistry") and s.doc.get("physics.gas") == "flamelet"
 
 
 def test_a_build_without_the_listing_keeps_the_gas_key(cylinder_project: Path) -> None:

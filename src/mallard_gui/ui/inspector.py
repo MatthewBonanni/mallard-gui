@@ -32,6 +32,10 @@ TYPING_EXPRESSION = "r.expression.variables && trigger('insp_expr', [r.path, $ev
 GROUP_OPEN = "(g.id in prop_open ? prop_open[g.id] : !g.collapsed)"
 PARENTS_OPEN = "g.parents.every(a => a.id in prop_open ? prop_open[a.id] : !a.collapsed)"
 TOGGLE_GROUP = f"prop_open = {{...prop_open, [g.id]: !{GROUP_OPEN}}}"
+# A gas model card stands for a model and its inert twin (`Session._gas_model_group`)
+MODEL_ON = "(m.name === g.models.current || (m.inert && m.inert.name === g.models.current))"
+MODEL_SHOWN = "(m.inert && m.inert.name === g.models.current ? m.inert : m)"
+MODEL_OTHER = "(m.inert && m.name === g.models.current ? m.inert : m)"
 
 
 class Inspector:
@@ -769,6 +773,12 @@ class Inspector:
                     __events=[("click_stop", "click.stop")],
                     click_stop=(self.delete, "[g.entry]"),
                 )
+            message(
+                "g.error",
+                ("['gerr', g.severity]",),
+                v_if="g.error",
+                style=("{paddingLeft: (16 + 16 * g.depth) + 'px'}",),
+            )
             with html.Div(
                 v_if="g.feature.path && (!g.feature.on || feature_confirm === g.feature.path)",
                 classes="feature-off",
@@ -789,7 +799,7 @@ class Inspector:
                 with html.Template(v_else_if="g.feature.unavailable"):
                     html.Div("{{ g.feature.blurb }} Off: {{ g.feature.unavailable }}.", classes="fo-text unavailable")
                 with html.Template(v_else=""):
-                    html.Div("{{ g.feature.blurb }} Off.", classes="fo-text")
+                    html.Div("{{ g.feature.blurb }}{{ g.feature.twin ? '' : ' Off.' }}", classes="fo-text")
                     html.Div(
                         "It needs a reacting mixture: Turn on asks for the mechanism (a Cantera YAML file) and sets "
                         "Physics' gas to mixture.",
@@ -817,34 +827,70 @@ class Inspector:
                     aria_label="Gas model",
                 ):
                     with html.Div(
-                        v_for="m in g.models.options",
+                        v_for="m in g.models.options.filter(o => o.chemistry !== 'inert')",
                         key="m.name",
                         role="radio",
                         tabindex="0",
-                        classes=("['gas-model', {on: m.name === g.models.current}]",),
+                        classes=(f"['gas-model', {{on: {MODEL_ON}}}]",),
                         __properties=[("aria_checked", "aria-checked")],
-                        aria_checked=("String(m.name === g.models.current)",),
-                        click="m.name === g.models.current || trigger('insp_gas_model', [m.name])",
-                        keydown_enter="m.name === g.models.current || trigger('insp_gas_model', [m.name])",
+                        aria_checked=(f"String({MODEL_ON})",),
+                        click=f"{MODEL_ON} || trigger('insp_gas_model', [m.name])",
+                        keydown_enter=f"{MODEL_ON} || trigger('insp_gas_model', [m.name])",
                     ):
                         with html.Div(classes="gm-head"):
                             html.Span(classes="gm-dot")
                             html.Span("{{ m.title }}", classes="gm-title")
+                            with html.Div(
+                                v_if="m.inert",
+                                classes="segmented gm-chem",
+                                role="radiogroup",
+                                aria_label=("'Chemistry of ' + m.title",),
+                            ):
+                                for label, model, tip in (
+                                    ("Reacting", "m", "m.description"),
+                                    ("Inert", "m.inert", "m.inert.title + ': ' + m.inert.description"),
+                                ):
+                                    html.Button(
+                                        label,
+                                        role="radio",
+                                        classes=(f"['seg', {{on: {model}.name === g.models.current}}]",),
+                                        __properties=[("aria_checked", "aria-checked")],
+                                        aria_checked=(f"String({model}.name === g.models.current)",),
+                                        title=(tip,),
+                                        __events=[
+                                            ("click_stop", "click.stop"),
+                                            ("keydown_enter_stop", "keydown.enter.stop"),
+                                        ],
+                                        click_stop=(
+                                            f"{model}.name === g.models.current || "
+                                            f"trigger('insp_gas_model', [{model}.name])"
+                                        ),
+                                        keydown_enter_stop=(
+                                            f"{model}.name === g.models.current || "
+                                            f"trigger('insp_gas_model', [{model}.name])"
+                                        ),
+                                    )
                             html.Button(
                                 v_html="icons.info",
-                                v_if="m.docs",
+                                v_if=f"({MODEL_SHOWN}).docs",
                                 classes="icon-btn gm-docs",
-                                title=("'The guide on ' + m.title",),
-                                aria_label=("'The guide on ' + m.title",),
+                                title=(f"'The guide on ' + ({MODEL_SHOWN}).title",),
+                                aria_label=(f"'The guide on ' + ({MODEL_SHOWN}).title",),
                                 __events=[("click_stop", "click.stop")],
-                                click_stop=(self.open_theory, "[m.docs]"),
+                                click_stop=(self.open_theory, f"[({MODEL_SHOWN}).docs]"),
                             )
-                        html.Div("{{ m.description }}", classes="gm-text")
+                        html.Div(f"{{{{ ({MODEL_SHOWN}).description }}}}", classes="gm-text")
                         html.Div(
                             "{{ m.changes.join(' · ') }}"
                             "{{ m.missing.length ? ' · asks for ' + m.missing.join(', ') : '' }}",
                             classes="gm-changes",
-                            v_if="m.name !== g.models.current && (m.changes.length || m.missing.length)",
+                            v_if=f"!({MODEL_ON}) && (m.changes.length || m.missing.length)",
+                        )
+                        html.Div(
+                            f"{{{{ ({MODEL_OTHER}).name === m.name ? 'Reacting' : 'Inert' }}}}: "
+                            f"{{{{ ({MODEL_OTHER}).changes.join(' · ') }}}}",
+                            classes="gm-changes",
+                            v_if=f"m.inert && ({MODEL_ON}) && ({MODEL_OTHER}).changes.length",
                         )
                 with html.Div(v_if="!g.rows.length && g.add && g.add.path", classes="prop-empty list-empty"):
                     html.Span("{{ g.empty || 'None yet.' }}")
