@@ -17,6 +17,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -948,7 +949,7 @@ def read_view(path: Path) -> list[tuple[str, Callable[[], vtkDataSet | None]]]:
     for ds in root.iter("DataSet"):
         name, file = ds.get("name"), ds.get("file")
         if name and file:
-            out.append((name, lambda f=path.parent / file: _read_block(f)))
+            out.append((name, partial(_read_block, path.parent / file)))
     return out
 
 
@@ -964,8 +965,7 @@ def _read_vtkhdf_view(path: Path) -> list[tuple[str, Callable[[], vtkDataSet | N
         meta = collection.GetMetaData(i)
         name = meta.Get(vtkCompositeDataSet.NAME()) if meta and meta.Has(vtkCompositeDataSet.NAME()) else ""
         if name:
-            pds = collection.GetPartitionedDataSet(i)
-            out.append((name, lambda pds=pds: _joined(pds)))
+            out.append((name, partial(_joined, collection.GetPartitionedDataSet(i))))
     return out
 
 
