@@ -7,6 +7,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from mallard_gui.mallard import KeyInfo, Mallard, parse_catalog, site_url
 from mallard_gui.presets import SetupError, compute, parse_preset_line
 from mallard_gui.session import Session, catalog_path
@@ -860,3 +862,27 @@ def test_a_region_the_entry_leaves_out_offers_its_type_alone(cylinder_project: P
     """Which keys a region takes depends on its type: before one is chosen, not another entry's region's keys."""
     s = session(cylinder_project)
     assert list(rows(s, "el:write_data[0]", "write_data[0].region")) == ["type"]
+
+
+def test_a_new_entry_or_table_writes_the_keys_mallard_requires_of_it(cylinder_project: Path) -> None:
+    """An empty [[triggers]] or [les.combustion] fails the input: what Add and Turn on ask for first. A key read
+    only for some values is required when a key beside it defaults to one of them."""
+    only = "`temperature` and `progress` only: laminar flame speed"
+    extra = {
+        "les.combustion.model": {"type": "string", "required": True, "values": ["pasr", "tfles"], "dims": [2, 3]},
+        "les.combustion.sensor": {"type": "string", "default": '"temperature"', "dims": [2, 3]},
+        "les.combustion.s_L": {"type": "number", "required": True, "description": only, "dims": [2, 3]},
+        "les.combustion.flame_table": {"type": "string", "required": True, "description": "`reaction` only, required"},
+        "les.combustion.C_u": {"type": "number", "default": "28.0", "description": "`charlette` only: constant"},
+    }
+    s = session(cylinder_project, ExtraCatalog(extra))
+    assert s.required_keys("triggers") == ["do", "when"]
+    # T_burnt, T_unburnt and delta_L: required in the captured catalog, which describes none of them
+    assert s.required_keys("les.combustion") == ["T_burnt", "T_unburnt", "delta_L", "model", "s_L"]
+    new = s.add_entry("triggers", values=s.typed_values("triggers", {"when": "t > 1", "do": "stop"}))
+    assert s.doc.get(new) == {"when": "t > 1", "do": "stop"}
+    with pytest.raises(ValueError, match="s_L: "):
+        s.typed_values("les.combustion", {"model": "tfles", "s_L": "fast"})
+    s.set_feature("les", True)
+    s.set_feature("les.combustion", True, values=s.typed_values("les.combustion", {"model": "tfles", "s_L": "0.4"}))
+    assert s.doc.get("les.combustion") == {"model": "tfles", "s_L": 0.4}

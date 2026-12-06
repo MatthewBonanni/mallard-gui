@@ -93,10 +93,38 @@ def test_add_on_a_section_writes_an_entry_and_selects_it(page: Any) -> None:
     eventually(lambda: toml(pg), lambda t: "[[sponges]]" in t)
 
 
+def test_add_on_triggers_asks_for_its_required_keys_before_writing_the_entry(page: Any) -> None:
+    """An empty [[triggers]] fails the input (when and do are required): Add asks for them first, and Cancel
+    writes nothing."""
+    pg = page
+    select(pg, "Triggers")
+    pg.locator(".group-head button[aria-label='Add triggers']").click()
+    form = pg.get_by_role("dialog", name="New [[triggers]] entry")
+    form.wait_for()
+    assert form.locator(".plabel").all_inner_texts() == ["do", "when"]
+    form.get_by_role("button", name="Cancel").click()
+    assert "[[triggers]]" not in toml(pg)
+    pg.locator(".group-head button[aria-label='Add triggers']").click()
+    form.get_by_role("button", name="Add", exact=True).click()
+    form.locator(".perr", has_text="do: required").wait_for()
+    assert "[[triggers]]" not in toml(pg)
+    form.get_by_label("when").fill("t > 1")
+    form.get_by_label("do").fill("stop")
+    form.get_by_role("button", name="Add", exact=True).click()
+    eventually(lambda: toml(pg), lambda t: '[[triggers]]\ndo = "stop"\nwhen = "t > 1"' in t)
+    assert form.count() == 0
+    pg.locator(".group-head button[title='Delete triggers[0]']").click()
+    eventually(lambda: toml(pg), lambda t: "[[triggers]]" not in t)
+
+
 def test_an_added_trigger_is_deleted_from_its_own_page_and_undone(page: Any) -> None:
     pg = page
     select(pg, "Triggers")
     pg.locator(".group-head button[aria-label='Add triggers']").click()
+    form = pg.get_by_role("dialog", name="New [[triggers]] entry")
+    form.get_by_label("when").fill("t > 1")
+    form.get_by_label("do").fill("stop")
+    form.get_by_role("button", name="Add", exact=True).click()
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" in t)
     pg.wait_for_selector(".prop-title .name:text-is('triggers[0]')")
     pg.locator(".group-head button[title='Delete triggers[0]']").click()
@@ -178,7 +206,7 @@ def test_a_dropdown_filters_as_soon_as_it_opens_and_enter_picks(page: Any) -> No
     """Click, then type at once (the search field has the focus): the list filters; arrows move, Enter picks."""
     pg = page
     select(pg, "LES")
-    if pg.locator(".feature-off").count():
+    if not pg.locator(".dd[aria-label='les.model']").count():  # LES off (not its combustion, which stays off)
         turn_on(pg)
     dd = pg.locator(".dd[aria-label='les.model']")
     dd.click()
@@ -1044,7 +1072,7 @@ def focus_model(pg: Any) -> None:
 def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collapsed(help_page: Any) -> None:
     pg, help_page_config = help_page
     select(pg, "LES")
-    if pg.locator(".feature-off").count():
+    if not pg.locator(".dd[aria-label='les.model']").count():  # LES off (not its combustion, which stays off)
         turn_on(pg)
     focus_model(pg)
     strip = pg.locator(".key-help")
@@ -1074,7 +1102,7 @@ def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collap
 def test_the_help_strip_links_the_reference_and_shows_no_empty_lines(help_page: Any) -> None:
     pg, _ = help_page
     select(pg, "LES")
-    if pg.locator(".feature-off").count():
+    if not pg.locator(".dd[aria-label='les.model']").count():  # LES off (not its combustion, which stays off)
         turn_on(pg)
     strip = pg.locator(".key-help")
     show = strip.get_by_role("button", name="Show the help")
