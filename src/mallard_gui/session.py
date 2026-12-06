@@ -2113,8 +2113,17 @@ class Session:
 
     def _model_changes(self, model: dict[str, Any]) -> list[str]:
         """What switching to a model does to the input, as Mallard lists its keys: sets, then removes."""
-        out = [f"{k} = {v}" for k, v in (model.get("sets") or {}).items() if self._literal(k) != v]
-        out += [f"remove {k}" for k in model.get("removes") or [] if self.doc.has(k)]
+        sets = model.get("sets") or {}
+        out = [f"{k} = {v}" for k, v in sets.items() if self._literal(k) != v]
+        for key in model.get("removes") or []:
+            if not self.doc.has(key):
+                continue
+            value = self.doc.get(key)
+            if isinstance(value, dict) and any(k.startswith(key + ".") for k in sets):
+                # Removed before the model's keys are set, so only the table's other keys go
+                out += [f"remove {key}.{k}" for k in value if f"{key}.{k}" not in sets]
+            else:
+                out.append(f"remove {key}")
         return out
 
     def _literal(self, path: str) -> str | None:
