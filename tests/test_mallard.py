@@ -138,14 +138,12 @@ def test_the_initial_states_input_runs_one_step_and_writes_step_zero_alone(
 def test_mallard_writes_the_initial_state_without_running_the_case(
     real_mallard: Mallard, cylinder_project: Path, tmp_path: Path
 ) -> None:
-    from vtkmodules.vtkIOXML import vtkXMLUnstructuredGridReader
+    from mallard_gui.analysis.overlays import read_dataset
 
     path = real_mallard.initial_state(cylinder_project / "input.toml", tmp_path / "analysis")
-    reader = vtkXMLUnstructuredGridReader()
-    reader.SetFileName(str(path))
-    reader.Update()
-    cells = reader.GetOutput().GetCellData()
-    assert reader.GetOutput().GetNumberOfCells() == 1536
+    data = read_dataset(path)  # VTU, or VTKHDF from an HDF5 build
+    cells = data.GetCellData()
+    assert data.GetNumberOfCells() == 1536
     lo, hi = cells.GetArray("U").GetRange(-1)
     assert 0 <= lo < 0.05 and 0.15 < hi < 0.3  # still at the wall, 0.2 far away, the kick behind the cylinder
     assert not list(cylinder_project.glob("solut*")) and not list(cylinder_project.glob("*.restart"))  # nothing left

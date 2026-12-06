@@ -454,13 +454,24 @@ class InputDocument:
         self._insert(lines, entries, segments, value)
 
     def delete(self, path: str) -> None:
+        """Remove a key: its line, or itself from the inline table or array it is written in."""
         segments = self.resolve(path)
         lines = self.text.splitlines()
         for entry in _scan(lines):
-            if not entry.header and entry.path == segments:
+            n = len(entry.path)
+            if entry.header or entry.path != segments[:n]:
+                continue
+            if n == len(segments):
                 del lines[entry.first : entry.last + 1]
                 self._commit(lines)
                 return
+            inner = copy.deepcopy(_dig(self.data, entry.path))
+            try:
+                del _dig(inner, segments[n:-1])[segments[-1]]
+            except (KeyError, IndexError, TypeError):
+                break
+            self._replace_value(lines, entry, inner)
+            return
         raise KeyError(f"{format_path(segments)} is not written in the file")
 
     def add_table(self, path: str) -> None:

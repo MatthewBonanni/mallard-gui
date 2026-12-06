@@ -194,6 +194,17 @@ def test_unknown_species_and_both_bases_are_flagged(cylinder_project: Path) -> N
     assert comp["error"] == "the mechanism has no species CH4"
 
 
+def test_a_composition_written_inline_in_its_table_is_edited_in_place(cylinder_project: Path) -> None:
+    """`fuel = {X = {...}}` (examples/triple_flame/tfles): its fractions edit where they are written."""
+    mixture(cylinder_project)
+    with (cylinder_project / "input.toml").open("a") as f:
+        f.write('\n[les.combustion]\nmodel = "tfles"\nfuel = {X = {H2 = 0.5, N2 = 0.5}}  # the fuel stream\n')
+    s = session(cylinder_project)
+    s.set_fraction("les.combustion.fuel", "H2", "0.4")
+    s.set_fraction("les.combustion.fuel", "N2", "")
+    assert "fuel = {X = {H2 = 0.4}}  # the fuel stream" in s.doc.text
+
+
 def test_editing_a_composition_adds_renames_removes_and_normalizes(cylinder_project: Path) -> None:
     mixture(cylinder_project)
     s = session(cylinder_project)
