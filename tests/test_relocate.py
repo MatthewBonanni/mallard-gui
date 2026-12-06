@@ -185,3 +185,40 @@ def test_session_moves_a_run_and_reads_it_at_its_new_home(relocator: Relocator, 
     session.backend.cancel(run.job)
     with pytest.raises(RestartError):
         session.move_run("input-1", "nowhere")
+
+
+def test_a_new_run_on_a_remote_stages_the_case_and_submits_it_with_its_ranks(
+    relocator: Relocator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mallard_gui.mallard import CheckReport, Mallard
+    from mallard_gui.session import RestartError, Session
+
+    stub = StubBackend()
+    relocator.backend = lambda remote: stub
+    project = relocator.data.project
+    session = Session(project.root, Mallard(relocator.local_mallard))
+    session._data = relocator.data
+    monkeypatch.setattr(Session, "relocator", property(lambda self: relocator))
+    session.report = CheckReport("ok", 0, 0, [], {})
+    run = session.start_run(ranks=4, where="hpc")
+    run_dir = tmp_path / "hpc" / "runs" / run.record.name
+    assert [(s.run_dir, s.ranks, s.restart) for s in stub.specs] == [(str(run_dir), 4, "")]
+    assert (run_dir / "cylinder.msh").read_bytes() == (project.root / "cylinder.msh").read_bytes()
+    assert project.run(run.record.name).home["remote"] == "hpc" and run.backend is stub
+    with pytest.raises(RestartError, match="Continue there"):
+        session.start_run("input-1", where="hpc")
+
+
+def test_the_run_dialog_offers_only_remotes_it_can_launch_on(relocator: Relocator) -> None:
+    from mallard_gui.mallard import Mallard
+    from mallard_gui.session import Session
+
+    session = Session(relocator.data.project.root, Mallard(relocator.local_mallard))
+    session._data = relocator.data
+    remotes = relocator.data.remotes.remotes
+    remotes["bare"] = Remote("bare", "bare", storage={"run_root": "/x"})
+    remotes["nowhere"] = Remote("nowhere", "nowhere", installs=[Install("/m")])
+    places = {p["value"]: p["why"] for p in session.launch_places()}
+    assert places["local"] == places["hpc"] == ""
+    assert places["bare"] == "no Mallard install: add one in Remotes"
+    assert places["nowhere"] == "no run root: set one in Remotes"

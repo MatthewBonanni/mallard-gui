@@ -20,6 +20,7 @@ from ..checkinfo import GPU_TARGETS, suggestions, summarize, target_label, with_
 from ..live import LiveControl, current_value, set_replies, settable_keys, setting_of
 from ..mallard import CheckReport
 from ..palette import Item, items, search
+from ..session import RestartError
 from ..setup import regions as rg
 from ..setup.editor import canonical
 from ..setup.geometry import Handle, Preview, Vec
@@ -93,6 +94,9 @@ class SetupTools:
             "busy": "",
             "error": "",
             "threads": app.session.backend.threads,
+            "where": "local",
+            "staging": "",
+            "places": [{"value": "local", "label": "this machine (local)", "why": ""}],
         }
         s.su_headline = []
         s.su_sweep = ""
@@ -428,9 +432,19 @@ class SetupTools:
             "open": True,
             "ranks": launch.ranks,
             "memory": launch.memory,
+            "places": self._places(),
             "error": "",
         }
         self._sizing()
+
+    def _places(self) -> list[dict[str, str]]:
+        try:
+            return self.session.launch_places()
+        except (OSError, ValueError, KeyError) as e:
+            return [
+                {"value": "local", "label": "this machine (local)", "why": ""},
+                {"value": "", "label": f"remotes: {str(e).splitlines()[0]}", "why": "unreadable"},
+            ]
 
     def close_launch(self) -> None:
         self.cancel_measure()
@@ -444,6 +458,8 @@ class SetupTools:
                 launch.ranks = max(1, int(value))
             elif key == "memory":
                 launch.memory = str(value)
+            elif key == "where":
+                value = str(value)
             elif key == "cap":
                 value = max(5, int(float(value)))
             elif key == "throughput":
@@ -456,7 +472,7 @@ class SetupTools:
         self.state.su_launch = {**self.state.su_launch, key: value, **extra, "error": ""}
         if key == "ranks":
             self._sizing()
-        if key != "cap":
+        if key not in ("cap", "where"):
             self.app._schedule_check()
 
     async def measure(self) -> None:
@@ -514,8 +530,42 @@ class SetupTools:
             self._cancel_measure.set()
 
     def start(self) -> None:
-        self.close_launch()
-        self.app.start_run("", ranks=self.session.launch.ranks)
+        where = str(self.state.su_launch.get("where") or "local")
+        if where == "local":
+            self.close_launch()
+            self.app.start_run("", ranks=self.session.launch.ranks)
+            return
+        if self.state.su_launch.get("staging") or not self.app.document.guard_run(self.start):
+            return
+        self.state.su_launch = {**self.state.su_launch, "staging": f"Staging the case on {where}", "error": ""}
+        task = asyncio.ensure_future(self._start_remote(where, self.session.launch.ranks))
+        self.app._tasks.add(task)
+        task.add_done_callback(self.app._tasks.discard)
+
+    async def _start_remote(self, where: str, ranks: int) -> None:
+        """Stage the case's files on `where` and submit it there, on a worker thread (transfers are long); the
+        dialog stays open with the reason if it fails."""
+        loop = asyncio.get_running_loop()
+
+        def progress(done: int, total: int, current: str) -> None:
+            pct = f"{round(100 * done / total)} % · " if total else ""
+            loop.call_soon_threadsafe(self._staging, where, f"{pct}{Path(current).name}")
+
+        try:
+            run = await asyncio.to_thread(self.session.start_run, "", ranks, where=where, progress=progress)
+        except (RestartError, RuntimeError, KeyError, OSError) as e:
+            with self.state:
+                self.state.su_launch = {**self.state.su_launch, "staging": "", "error": str(e).splitlines()[0][:400]}
+            return
+        with self.state:
+            self.state.su_launch = {**self.state.su_launch, "staging": "", "open": False}
+            self.app._follow(run)
+
+    def _staging(self, where: str, text: str) -> None:
+        if not self.state.su_launch.get("staging"):
+            return
+        with self.state:
+            self.state.su_launch = {**self.state.su_launch, "staging": f"Staging the case on {where}: {text}"}
 
     # The command palette
 
@@ -839,8 +889,22 @@ class SetupTools:
                 html.Span("used when you launch", classes="note")
             with html.Div(classes="su-form"):
                 with html.Div(classes="prow"):
-                    html.Div("where", classes="plabel")
-                    html.Div("this machine (local)", classes="pval ro")
+                    html.Div("where", classes="plabel", title="This machine, or a remote set up in Remotes")
+                    with (
+                        html.Div(classes="pval"),
+                        html.Select(
+                            aria_label="where",
+                            change=(self.set_launch, "['where', $event.target.value]"),
+                        ),
+                    ):
+                        html.Option(
+                            "{{ p.label }}{{ p.why ? ': ' + p.why : '' }}",
+                            v_for="p in su_launch.places",
+                            key="p.value + p.label",
+                            value=("p.value",),
+                            disabled=("!!p.why",),
+                            selected=("p.value === su_launch.where",),
+                        )
                 with html.Div(classes="prow"):
                     html.Div("ranks", classes="plabel", title="MPI ranks Launch starts (mpirun -n)")
                     with html.Div(classes="pval"):
@@ -857,10 +921,15 @@ class SetupTools:
                     html.Div("devices", classes="plabel")
                     html.Div("{{ su_devices }}", classes="pval ro", title="as this Mallard sees them")
             with html.Div(classes="su-part-foot"):
-                with html.Span(classes="muted su-launch-why", role="status", v_if="run_blocked || su_launch.busy"):
-                    html.Span(classes="spin", v_if="check.running || su_launch.busy")
+                with html.Span(
+                    classes="muted su-launch-why",
+                    role="status",
+                    v_if="run_blocked || su_launch.busy || su_launch.staging",
+                ):
+                    html.Span(classes="spin", v_if="check.running || su_launch.busy || su_launch.staging")
                     html.Span(
-                        "{{ su_launch.busy ? 'Measuring the throughput: ' + su_launch.busy "
+                        "{{ su_launch.staging ? su_launch.staging "
+                        ": su_launch.busy ? 'Measuring the throughput: ' + su_launch.busy "
                         ": check.running ? 'Waiting for the estimate…' "
                         ": run_blocked === 'check first' ? 'Check the case first' : 'Blocked: ' + run_blocked }}"
                     )
@@ -868,11 +937,12 @@ class SetupTools:
                 with html.Button(
                     classes="btn primary su-launch-btn",
                     click=self.start,
-                    disabled=("!!run_blocked || !!su_launch.busy",),
+                    disabled=("!!run_blocked || !!su_launch.busy || !!su_launch.staging",),
                 ):
                     html.Span(v_html="icons.play")
                     html.Span(
-                        "Launch on this machine, {{ su_launch.ranks }} rank{{ +su_launch.ranks === 1 ? '' : 's' }}"
+                        "Launch on {{ su_launch.where === 'local' ? 'this machine' : su_launch.where }}, "
+                        "{{ su_launch.ranks }} rank{{ +su_launch.ranks === 1 ? '' : 's' }}"
                     )
 
     def _estimate_part(self) -> None:

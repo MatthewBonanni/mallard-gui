@@ -2397,16 +2397,38 @@ class Session:
 
     # Runs
 
+    def launch_places(self) -> list[dict[str, str]]:
+        """Where the Run dialog can start a new run: this machine, then each remote, with `why` it cannot (no run
+        root, or no Mallard install on an SSH remote) where that is so."""
+        out = [{"value": LOCAL, "label": "this machine (local)", "why": ""}]
+        for name, remote in sorted(self.data.remotes.remotes.items()):
+            why = ""
+            if self.data.copy_root(RunRecord("run"), name) is None:
+                why = "no run root: set one in Remotes"
+            elif remote.backend != "k8s" and not remote.installs:
+                why = "no Mallard install: add one in Remotes"
+            kind = {"slurm": "Slurm", "k8s": "Kubernetes"}.get(remote.backend, remote.backend.upper())
+            out.append({"value": name, "label": f"{name} ({kind})", "why": why})
+        return out
+
     def start_run(
-        self, restart_from: str = "", ranks: int = 1, restart_path: str = "", converted: str = ""
+        self,
+        restart_from: str = "",
+        ranks: int = 1,
+        restart_path: str = "",
+        converted: str = "",
+        where: str = LOCAL,
+        progress: Callable[[int, int, str], None] | None = None,
     ) -> ActiveRun:
         """A new run of the case's input; `restart_from` names a run whose restart initializes it: `restart_path`,
         one of its `restarts`, else its last, or that restart `converted` to the case's gas (`convert_restart`). A
         build that polls control files gets them turned on, so the run can be changed from wherever its files
-        are."""
+        are. `where` names a remote to start it on instead, with its input files staged there (`progress`)."""
         self.require_saved()
         if self.run_blocked:
             raise RuntimeError(f"cannot run: {self.run_blocked}")
+        if where != LOCAL:
+            return self._start_remote_run(where, ranks, restart_from, progress)
         restart = ""
         if restart_from:
             record = self.project.run(restart_from)
@@ -2436,6 +2458,23 @@ class Session:
             run_dir / "mallard.jsonl", read_file=lambda path, off: self.backend.read_file(job, path, off)
         )
         run = ActiveRun(record, job, follower)
+        self.active[name] = run
+        return run
+
+    def _start_remote_run(
+        self, where: str, ranks: int, restart_from: str, progress: Callable[[int, int, str], None] | None
+    ) -> ActiveRun:
+        if restart_from:
+            raise RestartError(f"a restart on {where}: Data > Continue there checks it there first")
+        name = self.project.new_run_name(self.input_path.stem)
+        try:
+            record, job, backend = self.relocator.start(where, self.input_path, name, ranks=ranks, progress=progress)
+        except (RelocateError, RemoteError, TransferError, ValueError, KeyError, OSError) as e:
+            raise RestartError(f"{where}: {e}") from e
+        follower = RunLogFollower(
+            Path(job.run_dir) / "mallard.jsonl", read_file=lambda path, off: backend.read_file(job, path, off)
+        )
+        run = ActiveRun(record, job, follower, backend=backend)
         self.active[name] = run
         return run
 

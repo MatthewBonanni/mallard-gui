@@ -1,0 +1,963 @@
+{
+ "schema": "mallard-check",
+ "version": 1,
+ "status": "warning",
+ "errors": 0,
+ "warnings": 1,
+ "input_file": "input.toml",
+ "setup_done": true,
+ "dim": 2,
+ "environment": {
+  "build": {
+   "dim": 2,
+   "precision": "double",
+   "build_type": "Release",
+   "compiler": "AppleClang 21.0.0.21000401",
+   "cxx_flags": "-O3 -DNDEBUG",
+   "kokkos": "5.2.2",
+   "backend": "Threads",
+   "host_backend": "Threads",
+   "mpi": false,
+   "gpu_aware_mpi": false,
+   "nccl": false,
+   "hdf5": true,
+   "hdf5_parallel": false,
+   "kaminpar": false,
+   "cgns": false,
+   "zlib": false,
+   "species_layout": "right"
+  },
+  "dependencies": {
+   "compiler": "AppleClang 21.0.0.21000401",
+   "kokkos": "5.2.2",
+   "mpi": null,
+   "hdf5": "2.2.0",
+   "cgns": null,
+   "zlib": null,
+   "nccl": null,
+   "gpu_runtime": null,
+   "gpu_driver": null
+  },
+  "solvers": [
+   2
+  ],
+  "ranks": 1,
+  "hosts": 1,
+  "ranks_per_host": 1,
+  "gpu_aware_mpi": {
+   "library": null,
+   "used": false
+  },
+  "nccl": {
+   "used": false
+  },
+  "placement": [
+   {
+    "rank": 0,
+    "host": "host",
+    "device": "Apple M4 Pro",
+    "threads": 1,
+    "cpus": null,
+    "omp_bind": false,
+    "gpu": null,
+    "gpu_index": null,
+    "gpu_numa": null,
+    "gpus_visible": 0
+   }
+  ]
+ },
+ "diagnostics": [
+  {
+   "severity": "warning",
+   "code": "W-DNS-ETA",
+   "message": "DNS: cells of 6.38 eta on average (eta 0.356 m from the initial field's resolved dissipation): resolving the dissipation needs about 2 eta or less: refine to cells of 0.712 m, or model the small scales with LES ([les])",
+   "docs": "docs/guide/input_files.md#w-dns-eta"
+  }
+ ],
+ "unused_keys": [],
+ "boundaries": [
+  {
+   "zone": "cylinder",
+   "condition": "wall_adiabatic",
+   "faces": 64,
+   "details": "",
+   "turbulence": ""
+  },
+  {
+   "zone": "farfield",
+   "condition": "farfield",
+   "faces": 64,
+   "details": "",
+   "turbulence": ""
+  }
+ ],
+ "unassigned": [],
+ "periodic": [],
+ "regions": [
+  {
+   "name": "domain",
+   "of_mesh": true,
+   "dimension": 2,
+   "measure": 1959.5586694685717,
+   "per_radian": false,
+   "cells": 1536,
+   "exact": true,
+   "resolution": null,
+   "solution": false,
+   "surface": null,
+   "box": null,
+   "own": null
+  },
+  {
+   "name": "cylinder",
+   "of_mesh": true,
+   "dimension": 1,
+   "measure": 3.1403311569547525,
+   "per_radian": false,
+   "cells": 64,
+   "exact": true,
+   "resolution": null,
+   "solution": false,
+   "surface": null,
+   "box": null,
+   "own": null
+  },
+  {
+   "name": "farfield",
+   "of_mesh": true,
+   "dimension": 1,
+   "measure": 157.01655784773757,
+   "per_radian": false,
+   "cells": 64,
+   "exact": true,
+   "resolution": null,
+   "solution": false,
+   "surface": null,
+   "box": null,
+   "own": null
+  },
+  {
+   "name": "write_data[prefix = \"./solut/near_wake\"].region",
+   "of_mesh": false,
+   "dimension": 2,
+   "measure": 17.607931438681753,
+   "per_radian": false,
+   "cells": 398,
+   "exact": true,
+   "resolution": null,
+   "solution": false,
+   "surface": 18.570165578477294,
+   "box": null,
+   "own": {
+    "measure": 18,
+    "surface": 18,
+    "tolerance": 0
+   }
+  }
+ ],
+ "particle_injectors": [],
+ "case_view": "view/case.vtkhdf",
+ "case_view_images": [
+  "view/case-light.svg",
+  "view/case-dark.svg"
+ ],
+ "geometry_only": false,
+ "view": {
+  "schema": "mallard-case-view",
+  "version": 1,
+  "geometry_only": false,
+  "files": [
+   "view/case.vtkhdf",
+   "view/case-light.svg",
+   "view/case-dark.svg"
+  ],
+  "blocks": [
+   {
+    "name": "domain",
+    "kind": "mesh",
+    "key": null,
+    "element": null,
+    "index": null,
+    "zone": null,
+    "cells": 1536
+   },
+   {
+    "name": "cylinder",
+    "kind": "boundary",
+    "key": "boundaries[name = \"cylinder\"]",
+    "element": "boundaries[name = \"cylinder\"]",
+    "index": 0,
+    "zone": "cylinder",
+    "cells": 64
+   },
+   {
+    "name": "farfield",
+    "kind": "boundary",
+    "key": "boundaries[name = \"farfield\"]",
+    "element": "boundaries[name = \"farfield\"]",
+    "index": 1,
+    "zone": "farfield",
+    "cells": 64
+   },
+   {
+    "name": "write_data[prefix = \"._solut_near_wake\"].region",
+    "kind": "snapshot",
+    "key": "write_data[prefix = \"./solut/near_wake\"].region",
+    "element": "write_data[prefix = \"./solut/near_wake\"]",
+    "index": 2,
+    "zone": null,
+    "cells": 398
+   },
+   {
+    "name": "probes[name = \"wake_point\"]",
+    "kind": "probe",
+    "key": "probes[name = \"wake_point\"]",
+    "element": "probes[name = \"wake_point\"]",
+    "index": 0,
+    "zone": null,
+    "cells": 1
+   },
+   {
+    "name": "probes[name = \"wake_arc\"]",
+    "kind": "probe",
+    "key": "probes[name = \"wake_arc\"]",
+    "element": "probes[name = \"wake_arc\"]",
+    "index": 1,
+    "zone": null,
+    "cells": 90
+   },
+   {
+    "name": "probes[name = \"wall\"]",
+    "kind": "probe",
+    "key": "probes[name = \"wall\"]",
+    "element": "probes[name = \"wall\"]",
+    "index": 2,
+    "zone": null,
+    "cells": 64
+   }
+  ]
+ },
+ "initial_file": null,
+ "mesh_quality": {
+  "NON_ORTHOGONALITY": {
+   "name": "non-orthogonality",
+   "min": 0,
+   "max": 1.4787793334710982e-06,
+   "mean": 5.724274115027608e-07,
+   "units": "deg",
+   "limit": 70,
+   "above_limit": 0,
+   "histogram": {
+    "edges": [
+     0,
+     7.39389666735549e-08,
+     1.478779333471098e-07,
+     2.2181690002066473e-07,
+     2.957558666942196e-07,
+     3.6969483336777454e-07,
+     4.4363380004132947e-07,
+     5.175727667148844e-07,
+     5.915117333884392e-07,
+     6.654507000619941e-07,
+     7.393896667355491e-07,
+     8.13328633409104e-07,
+     8.872676000826589e-07,
+     9.612065667562138e-07,
+     1.0351455334297688e-06,
+     1.1090845001033236e-06,
+     1.1830234667768784e-06,
+     1.2569624334504335e-06,
+     1.3309014001239883e-06,
+     1.4048403667975433e-06,
+     1.4787793334710982e-06
+    ],
+    "counts": [
+     661,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     515,
+     0,
+     0,
+     0,
+     0,
+     342,
+     0,
+     0,
+     18
+    ]
+   },
+   "worst": [
+    {
+     "value": 1.4787793334710982e-06,
+     "cell": 130,
+     "x": [
+      0.6281171690890842,
+      0.1573351603290928
+     ]
+    },
+    {
+     "value": 1.4787793334710982e-06,
+     "cell": 141,
+     "x": [
+      0.1573351603290928,
+      0.6281171690890842
+     ]
+    },
+    {
+     "value": 1.4787793334710982e-06,
+     "cell": 146,
+     "x": [
+      -0.1573351603290928,
+      0.6281171690890842
+     ]
+    },
+    {
+     "value": 1.4787793334710982e-06,
+     "cell": 173,
+     "x": [
+      -0.157335160329093,
+      -0.6281171690890841
+     ]
+    },
+    {
+     "value": 1.4787793334710982e-06,
+     "cell": 237,
+     "x": [
+      -0.17720696302732547,
+      -0.7074498524473543
+     ]
+    }
+   ]
+  },
+  "SKEWNESS": {
+   "name": "skewness",
+   "min": 0.00040926420040694744,
+   "max": 0.01685776231874214,
+   "mean": 0.0062308161399728425,
+   "units": "dimensionless",
+   "limit": 0.5,
+   "above_limit": 0,
+   "histogram": {
+    "edges": [
+     0.00040926420040694744,
+     0.001231689106323707,
+     0.0020541140122404666,
+     0.002876538918157226,
+     0.0036989638240739857,
+     0.004521388729990745,
+     0.005343813635907505,
+     0.006166238541824264,
+     0.006988663447741024,
+     0.007811088353657783,
+     0.008633513259574543,
+     0.009455938165491302,
+     0.010278363071408062,
+     0.011100787977324823,
+     0.011923212883241581,
+     0.012745637789158342,
+     0.0135680626950751,
+     0.01439048760099186,
+     0.015212912506908618,
+     0.016035337412825378,
+     0.01685776231874214
+    ],
+    "counts": [
+     128,
+     128,
+     64,
+     128,
+     128,
+     128,
+     192,
+     256,
+     0,
+     64,
+     0,
+     64,
+     0,
+     64,
+     0,
+     64,
+     0,
+     0,
+     64,
+     64
+    ]
+   },
+   "worst": [
+    {
+     "value": 0.01685776231874214,
+     "cell": 47,
+     "x": [
+      -0.025748947181813173,
+      -0.5241318607369023
+     ]
+    },
+    {
+     "value": 0.01685776231874214,
+     "cell": 48,
+     "x": [
+      0.025748947181812983,
+      -0.5241318607369023
+     ]
+    },
+    {
+     "value": 0.016857762318742094,
+     "cell": 0,
+     "x": [
+      0.5241318607369023,
+      0.02574894718181315
+     ]
+    },
+    {
+     "value": 0.016857762318742094,
+     "cell": 63,
+     "x": [
+      0.5241318607369023,
+      -0.02574894718181315
+     ]
+    },
+    {
+     "value": 0.016857762318742073,
+     "cell": 32,
+     "x": [
+      -0.5241318607369023,
+      -0.025748947181813114
+     ]
+    }
+   ]
+  },
+  "ASPECT_RATIO": {
+   "name": "aspect ratio",
+   "min": 1.0484276566173518,
+   "max": 2.007155229476555,
+   "mean": 1.7017548362184567,
+   "units": "dimensionless",
+   "limit": 1000,
+   "above_limit": 0,
+   "histogram": {
+    "edges": [
+     1.0484276566173518,
+     1.096364035260312,
+     1.1443004139032722,
+     1.1922367925462323,
+     1.2401731711891926,
+     1.2881095498321526,
+     1.3360459284751127,
+     1.383982307118073,
+     1.431918685761033,
+     1.4798550644039934,
+     1.5277914430469535,
+     1.5757278216899135,
+     1.6236642003328738,
+     1.671600578975834,
+     1.7195369576187942,
+     1.7674733362617543,
+     1.8154097149047144,
+     1.8633460935476747,
+     1.9112824721906347,
+     1.959218850833595,
+     2.007155229476555
+    ],
+    "counts": [
+     128,
+     0,
+     64,
+     0,
+     64,
+     0,
+     64,
+     0,
+     64,
+     64,
+     0,
+     64,
+     64,
+     64,
+     64,
+     64,
+     64,
+     128,
+     192,
+     384
+    ]
+   },
+   "worst": [
+    {
+     "value": 2.007155229476555,
+     "cell": 1482,
+     "x": [
+      11.751241797295103,
+      19.605762479226897
+     ]
+    },
+    {
+     "value": 2.007155229476555,
+     "cell": 1498,
+     "x": [
+      -19.605762479226897,
+      11.751241797295103
+     ]
+    },
+    {
+     "value": 2.007155229476555,
+     "cell": 1514,
+     "x": [
+      -11.751241797295103,
+      -19.605762479226897
+     ]
+    },
+    {
+     "value": 2.007155229476555,
+     "cell": 1530,
+     "x": [
+      19.605762479226897,
+      -11.751241797295103
+     ]
+    },
+    {
+     "value": 2.0071552294765524,
+     "cell": 1477,
+     "x": [
+      19.605762479226897,
+      11.751241797295098
+     ]
+    }
+   ]
+  },
+  "VOLUME_RATIO": {
+   "name": "volume ratio",
+   "min": 1.3426064777395257,
+   "max": 1.471389381097276,
+   "mean": 1.4331786909433044,
+   "units": "dimensionless",
+   "limit": 10,
+   "above_limit": 0,
+   "histogram": {
+    "edges": [
+     1.3426064777395257,
+     1.3490456229074133,
+     1.3554847680753008,
+     1.3619239132431882,
+     1.3683630584110757,
+     1.3748022035789633,
+     1.3812413487468507,
+     1.3876804939147382,
+     1.3941196390826258,
+     1.4005587842505134,
+     1.406997929418401,
+     1.4134370745862883,
+     1.4198762197541759,
+     1.4263153649220635,
+     1.4327545100899508,
+     1.4391936552578384,
+     1.445632800425726,
+     1.4520719455936135,
+     1.458511090761501,
+     1.4649502359293884,
+     1.471389381097276
+    ],
+    "counts": [
+     64,
+     64,
+     0,
+     64,
+     0,
+     64,
+     0,
+     64,
+     0,
+     64,
+     64,
+     0,
+     64,
+     64,
+     64,
+     64,
+     128,
+     128,
+     128,
+     448
+    ]
+   },
+   "worst": [
+    {
+     "value": 1.471389381097276,
+     "cell": 1445,
+     "x": [
+      -16.18294829811007,
+      -9.699685928854304
+     ]
+    },
+    {
+     "value": 1.471389381097276,
+     "cell": 1509,
+     "x": [
+      -19.605762479226897,
+      -11.751241797295098
+     ]
+    },
+    {
+     "value": 1.4713893810972747,
+     "cell": 1461,
+     "x": [
+      9.699685928854304,
+      -16.18294829811007
+     ]
+    },
+    {
+     "value": 1.4713893810972747,
+     "cell": 1525,
+     "x": [
+      11.751241797295098,
+      -19.605762479226897
+     ]
+    },
+    {
+     "value": 1.471389381097258,
+     "cell": 1412,
+     "x": [
+      17.055758455646135,
+      8.066772975631157
+     ]
+    }
+   ]
+  }
+ },
+ "mesh_fields_file": null,
+ "stencil_file": null,
+ "time_step": {
+  "t": 0,
+  "dt": 0.018807806314041584,
+  "dt_cfl1": 0.018807806314041584,
+  "cfl": 1,
+  "cfl_limit": 1.2,
+  "integrator": "SSPRK3",
+  "set_by": "CFL",
+  "limiting_cell": 1,
+  "limiting_x": [
+   0.519084184398386,
+   0.07699886510827238
+  ],
+  "region_cells": 64,
+  "region_lo": [
+   -0.5241318607369023,
+   -0.5241318607369023
+  ],
+  "region_hi": [
+   0.5241318607369023,
+   0.5241318607369023
+  ]
+ },
+ "resolution": {
+  "cell_size_min": {
+   "quantity": "cell size V^(1/2), smallest",
+   "value": 0.05072425389940124,
+   "units": "m",
+   "target": "",
+   "status": "none",
+   "basis": "over every cell",
+   "x": null,
+   "region": null
+  },
+  "cell_size_mean": {
+   "quantity": "cell size V^(1/2), mean",
+   "value": 2.272242804499824,
+   "units": "m",
+   "target": "",
+   "status": "none",
+   "basis": "volume-weighted",
+   "x": null,
+   "region": null
+  },
+  "cell_size_max": {
+   "quantity": "cell size V^(1/2), largest",
+   "value": 3.1256895490669874,
+   "units": "m",
+   "target": "",
+   "status": "none",
+   "basis": "over every cell",
+   "x": [
+    16.936489704383995,
+    -15.350339496690353
+   ],
+   "region": null
+  },
+  "u_tau": {
+   "quantity": "friction velocity u_tau",
+   "value": 0.05591862026938848,
+   "units": "m/s",
+   "target": "",
+   "status": "none",
+   "basis": "root mean square over the walls' area, from a flat plate's laminar mean skin friction at Re_L = 111 (the walls' length 1 along the mean flow, the largest initial speed 0.222991)",
+   "x": null,
+   "region": null
+  },
+  "y_plus_max": {
+   "quantity": "first-cell y+, largest",
+   "value": 0.709222397997822,
+   "units": "wall units",
+   "target": "<= 1 (DNS)",
+   "status": "ok",
+   "basis": "first cell centers of the walls without a wall model",
+   "x": [
+    -0.17678765419370784,
+    -0.49408839395920395
+   ],
+   "region": null
+  },
+  "y_plus_mean": {
+   "quantity": "first-cell y+, mean",
+   "value": 0.7092223979978132,
+   "units": "wall units",
+   "target": "",
+   "status": "none",
+   "basis": "area-weighted over every wall",
+   "x": null,
+   "region": null
+  },
+  "x_plus_max": {
+   "quantity": "wall-cell x+, largest",
+   "value": 1.3718983241084797,
+   "units": "wall units",
+   "target": "<= 15 (DNS)",
+   "status": "ok",
+   "basis": "wall faces' extent along the flow",
+   "x": null,
+   "region": null
+  },
+  "epsilon": {
+   "quantity": "dissipation epsilon, mean",
+   "value": 4.976334773955855e-07,
+   "units": "m^2/s^3",
+   "target": "",
+   "status": "none",
+   "basis": "the initial field's resolved dissipation, mass-weighted",
+   "x": null,
+   "region": null
+  },
+  "nu": {
+   "quantity": "kinematic viscosity nu, mean",
+   "value": 0.0019999999999999996,
+   "units": "m^2/s",
+   "target": "",
+   "status": "none",
+   "basis": "the mean mu over the mean rho",
+   "x": null,
+   "region": null
+  },
+  "eta": {
+   "quantity": "Kolmogorov length eta",
+   "value": 0.35607796517702345,
+   "units": "m",
+   "target": "",
+   "status": "none",
+   "basis": "(nu^3 / epsilon)^(1/4)",
+   "x": null,
+   "region": null
+  },
+  "delta_over_eta_mean": {
+   "quantity": "cell size / eta, mean",
+   "value": 6.381306979695256,
+   "units": "dimensionless",
+   "target": "<= 2 (DNS)",
+   "status": "warning",
+   "basis": "the volume-weighted mean cell size over eta",
+   "x": null,
+   "region": null
+  },
+  "delta_over_eta_max": {
+   "quantity": "cell size / eta, largest",
+   "value": 8.77810438933804,
+   "units": "dimensionless",
+   "target": "",
+   "status": "none",
+   "basis": "the largest cell size over eta",
+   "x": [
+    16.936489704383995,
+    -15.350339496690353
+   ],
+   "region": null
+  },
+  "u_prime": {
+   "quantity": "velocity fluctuation u'",
+   "value": 0.0028066948752893963,
+   "units": "m/s",
+   "target": "",
+   "status": "none",
+   "basis": "root mean square per component about the mass-weighted mean velocity",
+   "x": null,
+   "region": null
+  },
+  "taylor": {
+   "quantity": "Taylor microscale lambda",
+   "value": 0.6891298063701168,
+   "units": "m",
+   "target": "",
+   "status": "none",
+   "basis": "(15 nu u'^2 / epsilon)^(1/2)",
+   "x": null,
+   "region": null
+  },
+  "cells_per_taylor": {
+   "quantity": "cells across lambda, mean",
+   "value": 0.30328176416948144,
+   "units": "dimensionless",
+   "target": "",
+   "status": "none",
+   "basis": "lambda over the mean cell size",
+   "x": null,
+   "region": null
+  }
+ },
+ "memory": {
+  "device_memory": false,
+  "ranks": 1,
+  "bytes": 9127824,
+  "bytes_peak": 14497760,
+  "local_cells": 1536,
+  "local_owned": 1536,
+  "target_ranks": 1,
+  "target_owned": 1536,
+  "target_halo": 0,
+  "target_neighbors": 0,
+  "target_remote_neighbors": 0,
+  "target_halo_remote": 0,
+  "target_bytes": 9127824,
+  "target_bytes_peak": 14497760,
+  "device_capacity": 0,
+  "outside_kokkos": 0,
+  "view_entries_per_cell": 80,
+  "view_max_local_cells": 53687091,
+  "steps_timed": 0,
+  "at_setup_peak": {
+   "solution and stages": 8,
+   "faces and gradients": 0,
+   "reconstruction tables": 6322640,
+   "mesh and geometry": 530832,
+   "boundaries and models": 27208,
+   "chemistry": 0,
+   "diagnostics": 0,
+   "output staging": 0,
+   "halo buffers": 0,
+   "work memory": 0,
+   "setup": 7617072,
+   "runtime and pages": 0,
+   "other": 0
+  },
+  "steady": {
+   "solution and stages": 356872,
+   "faces and gradients": 1835016,
+   "reconstruction tables": 3883424,
+   "mesh and geometry": 607256,
+   "boundaries and models": 27480,
+   "chemistry": 0,
+   "diagnostics": 561624,
+   "output staging": 627040,
+   "halo buffers": 0,
+   "work memory": 0,
+   "setup": 0,
+   "runtime and pages": 0,
+   "other": 1229112
+  },
+  "released_on_devices": {
+   "solution and stages": 0,
+   "faces and gradients": 0,
+   "reconstruction tables": 0,
+   "mesh and geometry": 106504,
+   "boundaries and models": 0,
+   "chemistry": 0,
+   "diagnostics": 0,
+   "output staging": 0,
+   "halo buffers": 0,
+   "work memory": 0,
+   "setup": 0,
+   "runtime and pages": 0,
+   "other": 0
+  }
+ },
+ "outputs": [
+  {
+   "prefix": "./solut/cylinder",
+   "format": "vtkhdf",
+   "bytes": 49152,
+   "high_order_bytes": 442368
+  },
+  {
+   "prefix": "./solut/near_wake",
+   "format": "vtkhdf",
+   "bytes": 28656,
+   "high_order_bytes": 0
+  },
+  {
+   "prefix": "./solut/phase",
+   "format": "vtkhdf",
+   "bytes": 442368,
+   "high_order_bytes": 0
+  }
+ ],
+ "sizing": null,
+ "cost": {
+  "cells": 1536,
+  "ranks": 1,
+  "throughput": 1228999.9999999993,
+  "throughput_measured": false,
+  "steps_timed": 0,
+  "wall_per_time": 1.3234077471334191,
+  "throughput_source": "model",
+  "throughput_basis": "measured: 2D TENO-E 3, NS on Apple M4 Pro per thread times 1 threads (ns2d-teno3, 2026-11-23; +-20% between cases of one key)",
+  "throughput_uncertainty": 0.1999,
+  "measured_throughput": 0,
+  "device": "cpu-apple-m",
+  "hardware": "Apple M4 Pro",
+  "threads": 1,
+  "reconstruction": "teno3",
+  "physics": "ns",
+  "species": 0,
+  "particles": 0,
+  "ranks_per_node": 0,
+  "efficiency": 1,
+  "uncertainty": 0.38240817198381105,
+  "model": {
+   "device": "cpu-apple-m",
+   "t0": 0.0236406,
+   "beta": 1.51961,
+   "gamma": 4.46957e-16,
+   "delta": 0,
+   "particle": 1.16633e-08,
+   "particle_mpi": 0.00787553,
+   "runs": 15,
+   "cases": 4,
+   "fit_error": 0.0916,
+   "held_out_error": 0.326,
+   "held_out": "cpu-ns2d-muscl-384@13327c0 30.0%, cpu-ns2d-teno5-256@13327c0 24.2%, cpu-ns3d-muscl-48@13327c0 24.2%, cpu-ns3d-teno5-32@13327c0 49.2%",
+   "basis": "Apple M4 Pro, 2026-11-23"
+  },
+  "scaling": [
+   {
+    "ranks": 1,
+    "nodes": 1,
+    "owned": 1536,
+    "halo": 0,
+    "neighbors": 0,
+    "remote_neighbors": 0,
+    "halo_remote": 0,
+    "step": 0.02489039658258747,
+    "efficiency": 1,
+    "wall_per_time": 1.3234077471334191,
+    "hours_per_time": 0.0003676132630926164
+   }
+  ],
+  "flow_through_time": 250.29476701285722,
+  "t_stop": 160,
+  "n_steps": 0
+ }
+}

@@ -28,12 +28,10 @@ if TYPE_CHECKING:
 
 EXPRESSION_DEBOUNCE = 0.3  # s of no typing before an expression is checked
 TYPING_EXPRESSION = "r.expression.variables && trigger('insp_expr', [r.path, $event.target.value])"
-GROUP_OPEN = "(g.collapsed === prop_toggled.includes(g.id))"
-PARENTS_OPEN = "g.parents.every(a => a.collapsed === prop_toggled.includes(a.id))"
-
-
-def _toggle(var: str, item: str) -> str:
-    return f"{var} = {var}.includes({item}) ? {var}.filter(x => x !== {item}) : [...{var}, {item}]"
+# A group the user opened or closed stays so (`prop_open`, by id): its default can change with what it holds.
+GROUP_OPEN = "(g.id in prop_open ? prop_open[g.id] : !g.collapsed)"
+PARENTS_OPEN = "g.parents.every(a => a.id in prop_open ? prop_open[a.id] : !a.collapsed)"
+TOGGLE_GROUP = f"prop_open = {{...prop_open, [g.id]: !{GROUP_OPEN}}}"
 
 
 class Inspector:
@@ -44,7 +42,7 @@ class Inspector:
         self._seq = itertools.count(1)
         self._preset_task: asyncio.Future[None] | None = None
         s = self.state
-        s.prop_toggled = []  # groups opened or closed against their default
+        s.prop_open = {}  # groups the user opened (true) or closed (false), by id
         s.key_help = None
         s.add_menu = {"open": False, "items": [], "x": 0, "y": 0}
         s.undo_notice = {}
@@ -712,7 +710,7 @@ class Inspector:
         with html.Div(v_for="g in props.groups", key="g.id", v_show=PARENTS_OPEN, classes="pgroup"):
             with disclosure(
                 GROUP_OPEN,
-                _toggle("prop_toggled", "g.id"),
+                TOGGLE_GROUP,
                 classes="group-head",
                 style=("{paddingLeft: (4 + 16 * g.depth) + 'px'}",),
             ):

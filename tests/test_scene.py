@@ -276,3 +276,22 @@ def test_a_renderer_left_empty_still_tells_the_browser_to_remove_its_actors() ->
     renderer.RemoveAllViewProps()
     assert ["removeViewProp", [f"instance:${{{name}}}"]] in calls()
     assert not [c for c in calls() if c[0] == "removeViewProp"]  # told once
+
+
+def test_an_hdf5_builds_case_view_loads_as_its_vtm_does() -> None:
+    """Builds with HDF5 write the case view as one VTKHDF collection (case.vtkhdf), not case.vtm and its files."""
+    report = fixture_json("cylinder_hdf5_check.json")
+    assert report["view"]["files"][0].endswith("case.vtkhdf")
+    s = CaseScene(offscreen=True)
+    s.load(FIXTURES / "cylinder_hdf5_view" / "case.vtkhdf", report)
+    blocks = {name: (b.kind, b.cells) for name, b in s.blocks.items()}
+    assert blocks == {
+        "domain": ("mesh", 1536),
+        "cylinder": ("zone", 64),
+        "farfield": ("zone", 64),
+        'write_data[prefix = "./solut/near_wake"].region': ("region", 398),
+        'probes[name = "wake_point"]': ("probe", 1),
+        'probes[name = "wake_arc"]': ("probe", 90),
+        'probes[name = "wall"]': ("probe", 64),
+    }
+    assert [b["name"] for b in report["view"]["blocks"]] == [n.replace("/", "_") for n in blocks]

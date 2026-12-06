@@ -136,6 +136,29 @@ def test_an_added_trigger_is_deleted_from_its_own_page_and_undone(page: Any) -> 
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" not in t)
 
 
+def test_a_folded_group_opened_and_then_set_stays_open(page: Any) -> None:
+    """An empty nested table is folded by default and open once it sets a key: opening it and setting its first
+    key flipped the default, and the group folded under the cursor."""
+    pg = page
+    select(pg, "Numerics")
+    head = pg.locator(".pgroup .group-head", has=pg.locator(".gtitle:text-is('hybrid')"))
+    assert head.get_attribute("aria-expanded") == "false"
+    head.click()
+    field = pg.locator("input[aria-label='numerics.hybrid.sensor_threshold']")
+    field.fill("0.2")
+    field.press("Enter")
+    eventually(lambda: toml(pg), lambda t: "sensor_threshold = 0.2" in t)
+    pg.wait_for_timeout(500)
+    assert head.get_attribute("aria-expanded") == "true" and field.is_visible()
+    head.click()
+    assert head.get_attribute("aria-expanded") == "false" and not field.is_visible()
+    head.click()
+    pg.locator("button[aria-label='Reset numerics.hybrid.sensor_threshold']").click()
+    eventually(lambda: toml(pg), lambda t: "sensor_threshold" not in t)
+    pg.wait_for_timeout(500)
+    assert head.get_attribute("aria-expanded") == "true"
+
+
 def test_applying_a_preset_resolves_it_again_without_reselecting(page: Any) -> None:
     pg = page
     select(pg, "Numerics")
