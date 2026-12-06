@@ -105,7 +105,8 @@ beside the Case title counts errors and warnings; click it for the report.
 
 Run (bottom right of Case setup) opens the Run dialog.
 
-- **RUN**: ranks (`mpirun -n` above 1) and threads per rank (from Settings); "Launch on this machine" starts it.
+- **RUN**: where (this machine or a remote, [below](#run-on-a-remote)), ranks (`mpirun -n` above 1) and threads
+  per rank (from Settings); "Launch on …" starts it.
 - **ESTIMATE** (cost only): the memory per rank to size for (this machine or a GPU model) and throughput in
   cells/s per rank, by default from this project's earlier runs, else Mallard's published table. Measure times
   steady stepping on one rank here until the median is known to ±3 % or the time limit is reached.
@@ -170,9 +171,13 @@ any alert, while the GUI is open. Both are per run; a new run takes the last val
 
 ## Run on a remote
 
-The Run dialog launches on this machine. A run reaches a remote through the Data page: Continue starts a new
-run there from an existing run's restart; Move makes the remote the run's home. The Remotes page sets remotes
-up, in `remotes.toml` in the config directory ([Files](#files)).
+The Run dialog's **where** launches a new run on a remote: the case's input and the files it names (mesh, data
+tables) are staged by content into `<run root>/<input>-<N>/` and the job is submitted to the scheduler (or as a
+Kubernetes Job) with the dialog's ranks and the remote's job defaults; the Runs page follows it as a local run.
+A remote without a run root, or an SSH remote without a Mallard install, is listed but disabled, with why. A
+run from an existing run's restart reaches a remote through the Data page: Continue checks the restart there
+and starts a new run from it; Move makes the remote the run's home. The Remotes page sets remotes up, in
+`remotes.toml` in the config directory ([Files](#files)).
 
 - **Add**: name; host (an alias from `~/.ssh/config`; keys, agents and MFA stay with OpenSSH); backend (`slurm`,
   `pbs`, `lsf`, or `k8s`); run root; install root; job defaults (partition or queue, account, time, gres, CPUs,
