@@ -860,3 +860,21 @@ def test_a_region_the_entry_leaves_out_offers_its_type_alone(cylinder_project: P
     """Which keys a region takes depends on its type: before one is chosen, not another entry's region's keys."""
     s = session(cylinder_project)
     assert list(rows(s, "el:write_data[0]", "write_data[0].region")) == ["type"]
+
+
+def test_a_key_the_catalog_lists_without_a_word_is_left_out_unless_set(cylinder_project: Path) -> None:
+    """Mallard's catalog lists `write_data.type` (and `boundary`, `start`, ...) for every [[write_data]] because
+    the probe path looks them up on the entry, with neither a description nor values: a blank, undescribed row
+    leading every entry. A catalog that describes its keys leaves such a key out until the input sets it."""
+    extra = {
+        "write_data.type": {"dims": [2, 3]},
+        "write_data.start": {"dims": [2, 3]},
+        "write_data.prefix": {"type": "string", "required": True, "description": "The output's path prefix"},
+    }
+    s = session(cylinder_project, ExtraCatalog(extra))
+    shown = rows(s, "el:write_data[0]", "write_data[0]")
+    assert "type" not in shown and "start" not in shown and "prefix" in shown and "fields" in shown
+    undescribed = session(cylinder_project, ExtraCatalog({"write_data.start": {"dims": [2, 3]}}))
+    assert "start" in rows(undescribed, "el:write_data[0]", "write_data[0]")  # a build that describes no key
+    s.set_value("write_data[0].start", "1")
+    assert rows(s, "el:write_data[0]", "write_data[0]")["start"]["set"]
