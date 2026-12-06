@@ -94,7 +94,7 @@ and layout kept.
   would change, as `mallard input resolve` reports them.
 - **Boundaries**: zones without a condition show "no condition"; choose one in Properties.
 - **Gas model**: Physics starts with Mallard's gas models (`mallard list models`): perfect gas, frozen
-  mixture, finite-rate chemistry, flamelet table. Each names the keys switching sets and removes, and asks for
+  mixture, finite-rate chemistry, flamelet table, frozen flamelet table. Each names the keys switching sets and removes, and asks for
   the file it requires (a mechanism or a table) before switching; one Undo reverts the switch.
 
 <picture>
