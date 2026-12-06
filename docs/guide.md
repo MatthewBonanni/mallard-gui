@@ -46,6 +46,23 @@ and layout kept.
   A key that takes several of a list of values (`[particles] forces`) is a checkbox per value, with what each
   does and, where Mallard rates it, its cost (cheap, moderate, expensive) and why; a dropdown shows a value's
   cost beside it.
+- **Keys the case does not read** are greyed, with why ("not read with this case's settings"), as Mallard's
+  catalog says; they stay editable.
+- **Alternatives** (`interval` or `time_interval`, `region` or `regions`) are one selector named by Mallard's
+  keys; only the chosen one's fields show, and the other is left out of the input.
+- **Help strip** (bottom of Properties): the hovered key's description from Mallard's catalog, its
+  type and unit, and a Reference link to its entry in Mallard's input reference.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/inspector-greyed-dark.png">
+  <img alt="Properties of [statistics]: keys the case does not read greyed, with the help strip" src="images/inspector-greyed-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/inspector-alternatives-dark.png">
+  <img alt="Properties of a write_data entry: the interval and region alternatives as selectors" src="images/inspector-alternatives-light.png">
+</picture>
+
 - **Units**: a dimensional key takes a number in the selected unit, or a quantity such as `1 cm`, which also
   sets the selector. The input stores the SI number; the selector changes only how it is shown. A unit of the
   wrong dimension is an error. Nondimensional cases take plain numbers. Units are written with raised
@@ -67,12 +84,24 @@ and layout kept.
   monospace and units with true superscripts, in the GUI's plots and their exports alike. The camera button
   exports the plot (SVG or PNG); Apply writes the expression to the field, one component at a time for a vector
   (a component's own `f(x)` opens the builder on it).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/expression-builder-dark.png">
+  <img alt="Expression builder: initialize.u with its live preview over the mesh" src="images/expression-builder-light.png">
+</picture>
+
 - **Presets**: a section with a `preset` key shows the preset in effect, the keys it fills, and what switching
   would change, as `mallard input resolve` reports them.
 - **Boundaries**: zones without a condition show "no condition"; choose one in Properties.
 - **Gas model**: Physics starts with Mallard's gas models (`mallard list models`): perfect gas, frozen
-  mixture, finite-rate chemistry, flamelet table. Each names the keys switching sets and removes, and asks for
+  mixture, finite-rate chemistry, flamelet table, frozen flamelet table. Each names the keys switching sets and removes, and asks for
   the file it requires (a mechanism or a table) before switching; one Undo reverts the switch.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/gas-model-dark.png">
+  <img alt="Physics: the gas model chooser, with the keys each model sets and the file it asks for" src="images/gas-model-light.png">
+</picture>
+
 - **`input.toml` tab**: the input as text; Apply applies the edited text, Revert discards it.
 - **Files tab**: every file the setup reads, with role, resolved path and size; missing files flagged.
 
@@ -129,6 +158,7 @@ Select a run on the Runs page.
   dropped, mass moved per element, energy change, clamped cells. An inexact conversion needs its mapping rule
   accepted; Convert writes `converted/<run>-<restart>.restart`, the case is checked against it, and the run
   starts from it.
+
 - **Plots**: four live plots, each with a chosen source (dt, CFL, monitors, forces, probes, reductions). Wheel
   zooms (Shift for y), drag a box, pan; a zoom pauses following and loads full-resolution data, and a
   double-click resumes.
@@ -141,6 +171,12 @@ Select a run on the Runs page.
   for each kind of view is kept in the settings.
 - **Events**: the run log (`mallard.jsonl`). **Log**: `stdout.txt`. **Control**: keys a running local run takes
   (CFL, output intervals, stop time), applied from the next step. **Outputs**: snapshots and restarts.
+  A restarted run's Outputs start with its lineage: the restart it started from and the runs before it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/lineage-dark.png">
+  <img alt="A restarted run, with its lineage on the Outputs tab" src="images/lineage-light.png">
+</picture>
 
 **Health** lists alerts as they occur, each with when (step and time), what it judged and, for Mallard's own, a
 link to the docs that explain its code:
@@ -153,6 +189,11 @@ link to the docs that explain its code:
   log with no end record is judged by when Mallard wrote its last heartbeat, so a run killed or hung while the
   GUI was closed shows stalled too.
 - **Diverging**: a `max_*` monitor or the conservation-ledger residual grows 100× over 6 rows.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/health-dark.png">
+  <img alt="Health: a W-HEALTH warning with when, the values Mallard judged and a docs link" src="images/health-light.png">
+</picture>
 
 A run log of a Mallard before its health events (no `heartbeat_interval` in the run's resolved input) gets the
 GUI's checks of the numbers instead:
@@ -221,6 +262,8 @@ a growing file), `partial` (an interrupted transfer) or `absent`.
 The Results page opens any snapshot of a run where the run is, without copying it.
 
 - **Left**: runs, series, zone surfaces shown alongside, particles, the snapshot's details. Below: a time bar.
+- **High-order series** (a `[[write_data]]` with `high_order = true`, marked `high order` in the series list)
+  are drawn through each cell's polynomial, as Mallard's high-order view writes them.
 - **Toolbar**: view presets, Ortho, 2D lock, Clip, Slice (computed where the data is), X-ray, Compare (a second
   view, same camera, another field), Probe, Line, ParaView, frame, image export, fit.
 - **Field**: field, component, rendering (Cell values or Interpolated; probes, lines and statistics always use
@@ -236,6 +279,16 @@ The Results page opens any snapshot of a run where the run is, without copying i
 - **Export**: the view over every snapshot (at most 240 frames) as GIF, or MP4 with `ffmpeg` on `PATH`.
 - A volume over 5 million cells shows its zone surfaces and offers a parallel viewer job (Start it); surfaces
   over 2 million triangles are decimated.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/results-high-order-dark.png">
+  <img alt="Results: a high-order series drawn through each cell's polynomial" src="images/results-high-order-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/image-export-dark.png">
+  <img alt="The image export dialog: PNG or SVG at a chosen resolution" src="images/image-export-light.png">
+</picture>
 
 **Viewer**: the GUI process reads local runs; a viewer job next to the data, one per remote, reads remote runs
 and exits when the GUI closes or after 900 s idle. If none starts, the page says why and offers Use the login
