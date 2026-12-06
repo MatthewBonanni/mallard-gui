@@ -1279,6 +1279,7 @@ class App:
                 self.health.layout_toasts()
             self.setup.launch_dialog()
             self.inspector.fields_dialog()
+            self.inspector.new_dialog()
             self.paths.layout()
             self.expression_builder.layout()
             self.images.layout()  # above the builder, which exports through it

@@ -93,10 +93,38 @@ def test_add_on_a_section_writes_an_entry_and_selects_it(page: Any) -> None:
     eventually(lambda: toml(pg), lambda t: "[[sponges]]" in t)
 
 
+def test_add_on_triggers_asks_for_its_required_keys_before_writing_the_entry(page: Any) -> None:
+    """An empty [[triggers]] fails the input (when and do are required): Add asks for them first, and Cancel
+    writes nothing."""
+    pg = page
+    select(pg, "Triggers")
+    pg.locator(".group-head button[aria-label='Add triggers']").click()
+    form = pg.get_by_role("dialog", name="New [[triggers]] entry")
+    form.wait_for()
+    assert form.locator(".plabel").all_inner_texts() == ["do", "when"]
+    form.get_by_role("button", name="Cancel").click()
+    assert "[[triggers]]" not in toml(pg)
+    pg.locator(".group-head button[aria-label='Add triggers']").click()
+    form.get_by_role("button", name="Add", exact=True).click()
+    form.locator(".perr", has_text="do: required").wait_for()
+    assert "[[triggers]]" not in toml(pg)
+    form.get_by_label("when").fill("t > 1")
+    form.get_by_label("do").fill("stop")
+    form.get_by_role("button", name="Add", exact=True).click()
+    eventually(lambda: toml(pg), lambda t: '[[triggers]]\ndo = "stop"\nwhen = "t > 1"' in t)
+    assert form.count() == 0
+    pg.locator(".group-head button[title='Delete triggers[0]']").click()
+    eventually(lambda: toml(pg), lambda t: "[[triggers]]" not in t)
+
+
 def test_an_added_trigger_is_deleted_from_its_own_page_and_undone(page: Any) -> None:
     pg = page
     select(pg, "Triggers")
     pg.locator(".group-head button[aria-label='Add triggers']").click()
+    form = pg.get_by_role("dialog", name="New [[triggers]] entry")
+    form.get_by_label("when").fill("t > 1")
+    form.get_by_label("do").fill("stop")
+    form.get_by_role("button", name="Add", exact=True).click()
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" in t)
     pg.wait_for_selector(".prop-title .name:text-is('triggers[0]')")
     pg.locator(".group-head button[title='Delete triggers[0]']").click()
