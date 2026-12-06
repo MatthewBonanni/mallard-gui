@@ -978,6 +978,16 @@ class Session:
         """Whether a table holds entries under names the input chooses (`[regions] name = {...}`)."""
         return self.form(path) == "named" or any(k.startswith("<") for k in self.children(path))
 
+    def entry_type(self, path: str) -> str | None:
+        """The type of a named table's entries when they are values (`units = {n_m = "mm"}`), from the entries the
+        catalog has; None for a table of tables (`[regions]`) or one that is not named."""
+        kids = self.children(path) if self.is_named(path) else []
+        infos = [self.info(f"{path}.{k}") for k in kids if not k.startswith("<")]
+        if not kids or len(infos) < len(kids) or any(i is None or i.type in (None, "table") for i in infos):
+            return None
+        types = {i.type for i in infos if i is not None}
+        return types.pop() if len(types) == 1 else ""
+
     def is_table(self, path: str) -> bool:
         """Whether a key is a table of keys the inspector lists one by one (not a value, an array or named)."""
         value = self.doc.get(path)
@@ -1922,7 +1932,15 @@ class Session:
         """A table of named entries (`[regions]`): links to each name, and Add."""
         value = self.doc.get(table)
         names = list(value) if isinstance(value, dict) else []
-        rows = [Row(f"{table}.{n}", "", n, True, readonly=True, entry=f"{table}.{n}") for n in names]
+        rows = []
+        for n in names:
+            path = format_path([*parse_path(table), n])
+            if isinstance(value[n], dict):
+                rows.append(Row(path, "", n, True, readonly=True, entry=path))
+            else:
+                row = self._row(path, value[n], True)
+                row.entry = path
+                rows.append(row)
         return Group(
             f"[{table}]" if depth == 0 else format_path(parse_path(table)[-1:]),
             rows,
@@ -2085,6 +2103,8 @@ class Session:
         ("`a` and `b` only: ...", "(`a`) ...") is required when a key beside it defaults to one of them; one read
         in a case named in words ("(mixtures) ...") is not asked for. An entry's `name` and `prefix` are not among
         them: Add makes them up."""
+        if self.entry_type(table) is not None:
+            return ["name", "value"]
         cp = self.catalog_key(table)
         keys = self.children(table)
         defaults: set[str] = set()
@@ -2110,6 +2130,17 @@ class Session:
     def typed_values(self, table: str, texts: dict[str, str]) -> dict[str, Any]:
         """Keys of `table` from texts as typed, typed by the catalog (a dimensional number in SI or with its
         unit); ValueError naming the key whose text is not valid or is empty."""
+        entry = self.entry_type(table)
+        if entry is not None:
+            name, text = texts.get("name", "").strip(), texts.get("value", "")
+            if not name:
+                raise ValueError("name: required")
+            if not text.strip():
+                raise ValueError("value: required")
+            try:
+                return {"name": name, "value": parse_value(text, entry or None)}
+            except ValueError as e:
+                raise ValueError(f"value: {e}") from None
         cp = self.catalog_key(table)
         out: dict[str, Any] = {}
         for k, text in texts.items():
@@ -2132,6 +2163,16 @@ class Session:
         `required_keys`), and a `name` (and `prefix`) the catalog requires made unique."""
         doc = self.doc
         leaf = str(parse_path(array)[-1])
+        if self.entry_type(array) is not None:
+            name = str((values or {}).get("name", ""))
+            if not name or "value" not in (values or {}):
+                raise ValueError(f"[{array}]: a new entry needs a name and a value")
+            if name in (doc.get(array) or {}):
+                raise ValueError(f"{name}: already set")
+            path = format_path([*parse_path(array), name])
+            doc.set(path, (values or {})["value"])
+            doc.commit()
+            return path
         if self.is_named(array):
             names = doc.get(array) or {}
             n = 1

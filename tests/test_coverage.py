@@ -143,13 +143,17 @@ def controls(s: Session) -> dict[str, set[str]]:
     return found
 
 
-def bound(key: str, found: dict[str, set[str]], containers: set[str]) -> bool:
+def bound(key: str, found: dict[str, set[str]], containers: set[str], named: set[str]) -> bool:
     """A table is bound when it has a group or a link; a value when it has a control, a composition's species
-    when its table has the composition editor."""
+    when its table has the composition editor, and an entry of a named table (`units.n_m`: a name some input
+    chose) when that table has its group, which edits and adds its entries."""
     parts = key.split(".")
     for n in (1, 2):  # `initialize.X` and `initialize.X.N2`: the editor of `initialize`
         if len(parts) > n and parts[-n] in ("X", "Y") and "composition" in found.get(".".join(parts[:-n]), ()):
             return True
+    table = key.rpartition(".")[0]
+    if table in named and not parts[-1].startswith("<"):
+        return "group" in found.get(table, set())
     widgets = found.get(key, set())
     if key in containers:
         return bool(widgets & {"group", "readonly"})
@@ -179,7 +183,8 @@ def test_every_catalog_key_has_a_control_or_a_reason(
     general, found = inspector_bindings(mallard, tmp_path)
     excused: dict[str, str] = allowlist()["keys"]
     containers = {k.rpartition(".")[0] for k in general}
-    unbound = {k for k in general if not bound(k, found, containers)}
+    named = {k for k, info in general.items() if info.form == "named"}
+    unbound = {k for k in general if not bound(k, found, containers, named)}
     assert all(r.strip() for r in excused.values()), "every excuse has a reason"
     report(
         capsys,

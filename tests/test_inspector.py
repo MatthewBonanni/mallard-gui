@@ -886,3 +886,21 @@ def test_a_new_entry_or_table_writes_the_keys_mallard_requires_of_it(cylinder_pr
     s.set_feature("les", True)
     s.set_feature("les.combustion", True, values=s.typed_values("les.combustion", {"model": "tfles", "s_L": "0.4"}))
     assert s.doc.get("les.combustion") == {"model": "tfles", "s_L": 0.4}
+
+
+def test_a_named_table_of_values_edits_its_entries_and_adds_one_by_name(cylinder_project: Path) -> None:
+    """`[[boundaries.data]] units = {n_m = "mm"}`: its entries are values under names the input chooses. They once
+    showed as bare links with no value, and Add wrote a table (`units_1 = {n_m = "..."}`) that Mallard rejects."""
+    s = session(cylinder_project, ExtraCatalog({"boundaries.data.units": {"dims": [2], "form": "named"}}))
+    s.add_entry('boundaries[name = "farfield"].data', values={"name": "wall", "file": "w.csv"})
+    units = 'boundaries[name = "farfield"].data[0].units'
+    s.doc.set(f"{units}.n_m", "mm")
+    shown = rows(s, "zone:farfield", units)["n_m"]
+    assert (shown["value"], shown["readonly"], shown["entry"]) == ("mm", False, f"{units}.n_m")
+    assert s.required_keys(units) == ["name", "value"]
+    new = s.add_entry(units, values=s.typed_values(units, {"name": "T", "value": "degC"}))
+    assert s.doc.get(units) == {"n_m": "mm", "T": "degC"}
+    with pytest.raises(ValueError, match="already set"):
+        s.add_entry(units, values={"name": "T", "value": "K"})
+    s.set_value(new, "K")
+    assert s.doc.get(new) == "K"
