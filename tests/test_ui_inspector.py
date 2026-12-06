@@ -183,7 +183,7 @@ def test_a_dropdown_filters_as_soon_as_it_opens_and_enter_picks(page: Any) -> No
     """Click, then type at once (the search field has the focus): the list filters; arrows move, Enter picks."""
     pg = page
     select(pg, "LES")
-    if pg.locator(".feature-off").count():
+    if not pg.locator(".dd[aria-label='les.model']").count():  # LES off (not its combustion, which stays off)
         turn_on(pg)
     dd = pg.locator(".dd[aria-label='les.model']")
     dd.click()
@@ -1049,7 +1049,7 @@ def focus_model(pg: Any) -> None:
 def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collapsed(help_page: Any) -> None:
     pg, help_page_config = help_page
     select(pg, "LES")
-    if pg.locator(".feature-off").count():
+    if not pg.locator(".dd[aria-label='les.model']").count():  # LES off (not its combustion, which stays off)
         turn_on(pg)
     focus_model(pg)
     strip = pg.locator(".key-help")
@@ -1079,7 +1079,7 @@ def test_focusing_a_field_fills_the_help_strip_which_stays_collapsed_once_collap
 def test_the_help_strip_links_the_reference_and_shows_no_empty_lines(help_page: Any) -> None:
     pg, _ = help_page
     select(pg, "LES")
-    if pg.locator(".feature-off").count():
+    if not pg.locator(".dd[aria-label='les.model']").count():  # LES off (not its combustion, which stays off)
         turn_on(pg)
     strip = pg.locator(".key-help")
     show = strip.get_by_role("button", name="Show the help")

@@ -230,6 +230,8 @@ class Group:
 RESUMABLE = ("stopped", "signal", "wall_time_limit")
 # A catalog description that opens with the values a key is read for: "`temperature` and `progress` only: ...".
 ONLY_FOR = re.compile(r"((?:`[^`]+`(?:,\s*|\s+and\s+|\s+or\s+)?)+)\s+only\b")
+# Or with the case it is read in, in parentheses: "(`table`) ...", "(mixtures) ...".
+READ_IN = re.compile(r"\(([^)]*)\)")
 LOCAL_COORDINATE_KEYS = ("walls", "corners")  # read with origin and toward, by expressions of n, u and v
 # Arrays of tables headed by what they are rather than their key: (title, what having none means)
 ENTRY_HEADS = {
@@ -2049,8 +2051,9 @@ class Session:
     def required_keys(self, table: str, type_: str = "") -> list[str]:
         """The keys a new entry or table at `table` (of type `type_`) must set before Mallard accepts it: required
         by the catalog with no default, read by its type. A key the catalog describes as read only for some values
-        (`a` and `b` only: ...) is required when a key beside it defaults to one of them. An entry's `name` and
-        `prefix` are not among them: Add makes them up."""
+        ("`a` and `b` only: ...", "(`a`) ...") is required when a key beside it defaults to one of them; one read
+        in a case named in words ("(mixtures) ...") is not asked for. An entry's `name` and `prefix` are not among
+        them: Add makes them up."""
         cp = self.catalog_key(table)
         keys = self.children(table)
         defaults: set[str] = set()
@@ -2067,7 +2070,7 @@ class Session:
                 continue
             if (info.required_for or info.for_types) and type_ not in (info.required_for or info.for_types):
                 continue
-            only = ONLY_FOR.match(info.description)
+            only = ONLY_FOR.match(info.description) or READ_IN.match(info.description)
             if only and not set(re.findall(r"`([^`]+)`", only.group(1))) & defaults:
                 continue
             out.append(k)
