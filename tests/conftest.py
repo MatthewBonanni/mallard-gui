@@ -214,8 +214,12 @@ class FakeMallard:
         physics = tomllib.loads(input_file.read_text(encoding="utf-8")).get("physics", {})
         chemistry = tomllib.loads(input_file.read_text(encoding="utf-8")).get("chemistry")
         gas = physics.get("gas", "perfect")
-        reacting = isinstance(chemistry, dict) and chemistry.get("enabled", True)
-        data["current"] = {"mixture": "finite_rate" if reacting else "frozen"}.get(gas, gas)
+        enabled = not isinstance(chemistry, dict) or chemistry.get("enabled", True)
+        reacting = isinstance(chemistry, dict) and enabled
+        data["current"] = {
+            "mixture": "finite_rate" if reacting else "frozen",
+            "flamelet": "flamelet" if enabled else "frozen_flamelet",
+        }.get(gas, gas)
         return data
 
     def restart_convert(
