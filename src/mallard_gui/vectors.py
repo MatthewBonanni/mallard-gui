@@ -44,6 +44,7 @@ POINTS = {
     "particles.lattice.lo",
     "particles.lattice.hi",
     "particles.gravity",
+    "particles.injectors.direction",
     "particles.quantities.winding.point",
     "particles.quantities.winding.axis",
     "statistics.phase.probe",
