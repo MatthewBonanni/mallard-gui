@@ -43,6 +43,7 @@ def test_physics_offers_mallards_gas_models_and_a_switch_asks_for_the_table(page
         "Frozen mixture",
         "Finite-rate chemistry",
         "Flamelet table (FPV)",
+        "Frozen flamelet table",
     ]
     assert models.first.get_attribute("aria-checked") == "true"
     flamelet = models.nth(3)
@@ -57,6 +58,18 @@ def test_physics_offers_mallards_gas_models_and_a_switch_asks_for_the_table(page
     eventually(lambda: toml(pg), lambda t: 'gas = "flamelet"' in t and 'table = "fpv.h5"' in t)
     assert "units" not in toml(pg).split("[physics]")[1].split("[")[0]
     eventually(lambda: flamelet.get_attribute("aria-checked"), lambda v: v == "true")
+
+
+def test_the_inert_flamelet_table_turns_its_chemistry_off(page: Any) -> None:
+    """Picked after the reacting table, the frozen flamelet table keeps the table and writes chemistry off."""
+    pg = page
+    models = pg.get_by_role("radiogroup", name="Gas model").get_by_role("radio")
+    inert = models.nth(4)
+    assert "chemistry.enabled = false" in inert.inner_text()
+    inert.click()
+    eventually(lambda: toml(pg), lambda t: "[chemistry]\nenabled = false" in t and 'table = "fpv.h5"' in t)
+    assert 'gas = "flamelet"' in toml(pg)
+    eventually(lambda: inert.get_attribute("aria-checked"), lambda v: v == "true")
 
 
 @pytest.fixture(scope="module")

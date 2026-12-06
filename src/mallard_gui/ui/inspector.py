@@ -17,6 +17,7 @@ from ..fields import FieldCatalog
 from ..input_doc import format_path, parse_path
 from ..mallard import SITE, Mallard, MallardError, Superseded
 from ..session import SECTIONS, catalog_path
+from ..units import dimension_of, si_unit
 from .copy import message
 from .disclosure import disclosure
 from .dropdown import dropdown
@@ -27,12 +28,10 @@ if TYPE_CHECKING:
 
 EXPRESSION_DEBOUNCE = 0.3  # s of no typing before an expression is checked
 TYPING_EXPRESSION = "r.expression.variables && trigger('insp_expr', [r.path, $event.target.value])"
-GROUP_OPEN = "(g.collapsed === prop_toggled.includes(g.id))"
-PARENTS_OPEN = "g.parents.every(a => a.collapsed === prop_toggled.includes(a.id))"
-
-
-def _toggle(var: str, item: str) -> str:
-    return f"{var} = {var}.includes({item}) ? {var}.filter(x => x !== {item}) : [...{var}, {item}]"
+# A group the user opened or closed stays so (`prop_open`, by id): its default can change with what it holds.
+GROUP_OPEN = "(g.id in prop_open ? prop_open[g.id] : !g.collapsed)"
+PARENTS_OPEN = "g.parents.every(a => a.id in prop_open ? prop_open[a.id] : !a.collapsed)"
+TOGGLE_GROUP = f"prop_open = {{...prop_open, [g.id]: !{GROUP_OPEN}}}"
 
 
 class Inspector:
@@ -43,7 +42,7 @@ class Inspector:
         self._seq = itertools.count(1)
         self._preset_task: asyncio.Future[None] | None = None
         s = self.state
-        s.prop_toggled = []  # groups opened or closed against their default
+        s.prop_open = {}  # groups the user opened (true) or closed (false), by id
         s.key_help = None
         s.add_menu = {"open": False, "items": [], "x": 0, "y": 0}
         s.undo_notice = {}
@@ -54,7 +53,9 @@ class Inspector:
         s.pts_draft = {}  # the point being typed: its key, index and boxes' texts, until they are written
         s.comp_ask = {}  # a switch between X and Y that would clear the values, waiting for the user
         s.oneof_ask = {}  # a switch to another alternative that would clear the keys of the one in use
-        s.fpick = {"open": False}  # the field picker: its list's path, entries as picked, what they select
+        s.fpick = {"open": False}
+        s.insp_new = {"open": False}  # a new entry or table's required keys, asked before it is written
+        s.insp_new_texts = {}  # the field picker: its list's path, entries as picked, what they select
         s.fpick_groups = []
         s.fpick_q = ""
         s.feature_confirm = ""  # a feature with settings of the user's, asked before it is turned off
@@ -90,6 +91,7 @@ class Inspector:
             ("fields_remove", self.fields_remove),
             ("insp_expr", self.typing_expression),
             ("insp_points", self.points),
+            ("insp_new_add", self.new_add),
         ):
             server.trigger(name)(fn)
 
@@ -157,12 +159,102 @@ class Inspector:
         if path in ("regions", "probes"):  # placed in the domain by the setup editor
             app.setup.act("add_region" if path == "regions" else "add_probe", type_)
             return
+        if self._ask_required("entry", path, type_):
+            return
         try:
             new = self.session.add_entry(path, type_)
         except (KeyError, ValueError) as e:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
         self._edited(new)
+
+    def _ask_required(self, kind: str, path: str, type_: str = "") -> bool:
+        """Open the form of the keys a new entry or table must set (`Session.required_keys`), if it has any: it is
+        written once they are filled, so the input never holds a table Mallard rejects."""
+        keys = self.session.required_keys(path, type_)
+        if not keys:
+            return False
+        cp = self.session.catalog_key(path)
+        rows = []
+        for k in keys:
+            info = self.session.info(f"{cp}.{k}")
+            dim = dimension_of(info.dimension) if info and not self.session.nondimensional else None
+            rows.append(
+                {
+                    "key": k,
+                    "values": list(info.values) if info else [],
+                    "type": (info.type or "") if info else "",
+                    "unit": si_unit(dim[1]) if dim else "",
+                    "description": (info.description if info else "").split(". ")[0],
+                }
+            )
+        what = f"[[{path}]]" if kind == "entry" and self.session.is_array(path) else f"[{path}]"
+        title = f"New {what} entry" + (f": {type_}" if type_ else "") if kind == "entry" else f"Turn on {what}"
+        self.state.insp_new = {"open": True, "kind": kind, "path": path, "type": type_, "title": title, "keys": rows}
+        self.state.insp_new_texts = {r["key"]: (r["values"][0] if r["values"] else "") for r in rows}
+        return True
+
+    def new_add(self, texts: dict[str, str]) -> None:
+        new = dict(self.state.insp_new)
+        try:
+            values = self.session.typed_values(new["path"], {k: str(v) for k, v in texts.items()})
+            if new["kind"] == "entry":
+                path: str | None = self.session.add_entry(new["path"], new["type"], values)
+            else:
+                self.session.set_feature(new["path"], True, values=values)
+                path = None
+        except (KeyError, ValueError) as e:
+            self.state.insp_new = {**new, "error": str(e)}
+            return
+        self.state.insp_new = {"open": False}
+        self._edited(path)
+
+    def new_dialog(self) -> None:
+        with html.Div(classes="modal-scrim insp-new", v_if="insp_new.open"):
+            with html.Div(
+                classes="modal insp-new-modal",
+                role="dialog",
+                aria_label=("insp_new.title",),
+                keydown_esc="insp_new = {open: false}",
+            ):
+                with html.Div(classes="modal-head"):
+                    html.Span("{{ insp_new.title }}")
+                    html.Div(classes="grow")
+                    html.Span("required before it is written", classes="muted")
+                with html.Div(classes="modal-body insp-new-body"):
+                    with html.Div(v_for="k in insp_new.keys", key="k.key", classes="prow stack"):
+                        html.Div("{{ k.key }}", classes="plabel mono")
+                        with html.Div(classes="pval"):
+                            with html.Select(
+                                v_if="k.values.length",
+                                aria_label=("k.key",),
+                                change="insp_new_texts = {...insp_new_texts, [k.key]: $event.target.value}",
+                            ):
+                                html.Option(
+                                    "{{ v }}",
+                                    v_for="v in k.values",
+                                    key="v",
+                                    value=("v",),
+                                    selected=("v === insp_new_texts[k.key]",),
+                                )
+                            html.Input(
+                                v_else=True,
+                                aria_label=("k.key",),
+                                value=("insp_new_texts[k.key]",),
+                                spellcheck="false",
+                                input="insp_new_texts = {...insp_new_texts, [k.key]: $event.target.value}",
+                            )
+                            html.Span("{{ k.unit }}", classes="unit", v_if="k.unit")
+                        html.Div("{{ k.description }}", classes="muted insp-new-why", v_if="k.description")
+                message("insp_new.error", "perr", v_if="insp_new.error")
+                with html.Div(classes="actions"):
+                    html.Div(classes="grow")
+                    html.Button("Cancel", classes="btn", click="insp_new = {open: false}")
+                    html.Button(
+                        "Add",
+                        classes="btn primary",
+                        click="trigger('insp_new_add', [insp_new_texts])",
+                    )
 
     def duplicate(self, path: str) -> None:
         try:
@@ -189,6 +281,8 @@ class Inspector:
             self.state.feature_confirm = path
             return
         self.state.feature_confirm = ""
+        if on and self.session.doc.get(path) is None and self._ask_required("feature", path):
+            return
         try:
             self.session.set_feature(path, on)
         except (KeyError, ValueError) as e:
@@ -616,7 +710,7 @@ class Inspector:
         with html.Div(v_for="g in props.groups", key="g.id", v_show=PARENTS_OPEN, classes="pgroup"):
             with disclosure(
                 GROUP_OPEN,
-                _toggle("prop_toggled", "g.id"),
+                TOGGLE_GROUP,
                 classes="group-head",
                 style=("{paddingLeft: (4 + 16 * g.depth) + 'px'}",),
             ):

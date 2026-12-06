@@ -6,6 +6,7 @@ This is the GUI's logic without the UI: the trame app binds it to widgets, the t
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import threading
 import tomllib
@@ -227,6 +228,10 @@ class Group:
 
 
 RESUMABLE = ("stopped", "signal", "wall_time_limit")
+# A catalog description that opens with the values a key is read for: "`temperature` and `progress` only: ...".
+ONLY_FOR = re.compile(r"((?:`[^`]+`(?:,\s*|\s+and\s+|\s+or\s+)?)+)\s+only\b")
+# Or with the case it is read in, in parentheses: "(`table`) ...", "(mixtures) ...".
+READ_IN = re.compile(r"\(([^)]*)\)")
 LOCAL_COORDINATE_KEYS = ("walls", "corners")  # read with origin and toward, by expressions of n, u and v
 # Arrays of tables headed by what they are rather than their key: (title, what having none means)
 ENTRY_HEADS = {
@@ -2043,9 +2048,57 @@ class Session:
             self.doc.delete(key)
         self.doc.commit()
 
-    def add_entry(self, array: str, type_: str = "") -> str:
-        """A new entry of an array of tables or a named table: its `type` when chosen, a `name` (and `prefix`)
-        the catalog requires made unique, the other required keys left for the user (flagged until set)."""
+    def required_keys(self, table: str, type_: str = "") -> list[str]:
+        """The keys a new entry or table at `table` (of type `type_`) must set before Mallard accepts it: required
+        by the catalog with no default, read by its type. A key the catalog describes as read only for some values
+        ("`a` and `b` only: ...", "(`a`) ...") is required when a key beside it defaults to one of them; one read
+        in a case named in words ("(mixtures) ...") is not asked for. An entry's `name` and `prefix` are not among
+        them: Add makes them up."""
+        cp = self.catalog_key(table)
+        keys = self.children(table)
+        defaults: set[str] = set()
+        for k in keys:
+            info = self.info(f"{cp}.{k}")
+            if info is not None and info.default is not None:
+                defaults.add(str(parse_value(info.default, None)))
+        if type_:
+            defaults.add(type_)
+        out = []
+        for k in keys:
+            info = self.info(f"{cp}.{k}")
+            if info is None or not info.required or info.default is not None or k in ("type", "name", "prefix"):
+                continue
+            if (info.required_for or info.for_types) and type_ not in (info.required_for or info.for_types):
+                continue
+            only = ONLY_FOR.match(info.description) or READ_IN.match(info.description)
+            if only and not set(re.findall(r"`([^`]+)`", only.group(1))) & defaults:
+                continue
+            out.append(k)
+        return out
+
+    def typed_values(self, table: str, texts: dict[str, str]) -> dict[str, Any]:
+        """Keys of `table` from texts as typed, typed by the catalog (a dimensional number in SI or with its
+        unit); ValueError naming the key whose text is not valid or is empty."""
+        cp = self.catalog_key(table)
+        out: dict[str, Any] = {}
+        for k, text in texts.items():
+            info = self.info(f"{cp}.{k}")
+            if not text.strip():
+                raise ValueError(f"{k}: required")
+            try:
+                if info is not None and info.dimension:
+                    value, _ = store(text, "", info.dimension, self.nondimensional)
+                    expression = info.expression is not None
+                    out[k] = parse_value(text, None if expression else info.type) if isinstance(value, str) else value
+                else:
+                    out[k] = parse_value(text, info.type if info and info.type != "array|string" else None)
+            except (ValueError, UnitError) as e:
+                raise ValueError(f"{k}: {e}") from None
+        return out
+
+    def add_entry(self, array: str, type_: str = "", values: dict[str, Any] | None = None) -> str:
+        """A new entry of an array of tables or a named table: its `type` when chosen, the `values` given (its
+        `required_keys`), and a `name` (and `prefix`) the catalog requires made unique."""
         doc = self.doc
         leaf = str(parse_path(array)[-1])
         if self.is_named(array):
@@ -2054,7 +2107,7 @@ class Session:
             while f"{type_ or leaf}_{n}" in names:
                 n += 1
             path = f"{array}.{type_ or leaf}_{n}"
-            doc.set(path, {"type": type_} if type_ else {})
+            doc.set(path, ({"type": type_} if type_ else {}) | (values or {}))
             doc.commit()
             return path
         existing = doc.get(array) or []
@@ -2062,7 +2115,7 @@ class Session:
         n = len(existing) + 1
         while f"{leaf}_{n}" in taken or f"./solut/{leaf}_{n}" in taken:
             n += 1
-        values: dict[str, Any] = {"type": type_} if type_ else {}
+        values = ({"type": type_} if type_ else {}) | (values or {})
         for k in self.children(array):
             info = self.info(f"{array}.{k}")
             if info is None or not info.required or info.default is not None or k in values:
@@ -2113,8 +2166,17 @@ class Session:
 
     def _model_changes(self, model: dict[str, Any]) -> list[str]:
         """What switching to a model does to the input, as Mallard lists its keys: sets, then removes."""
-        out = [f"{k} = {v}" for k, v in (model.get("sets") or {}).items() if self._literal(k) != v]
-        out += [f"remove {k}" for k in model.get("removes") or [] if self.doc.has(k)]
+        sets = model.get("sets") or {}
+        out = [f"{k} = {v}" for k, v in sets.items() if self._literal(k) != v]
+        for key in model.get("removes") or []:
+            if not self.doc.has(key):
+                continue
+            value = self.doc.get(key)
+            if isinstance(value, dict) and any(k.startswith(key + ".") for k in sets):
+                # Removed before the model's keys are set, so only the table's other keys go
+                out += [f"remove {key}.{k}" for k in value if f"{key}.{k}" not in sets]
+            else:
+                out.append(f"remove {key}")
         return out
 
     def _literal(self, path: str) -> str | None:
@@ -2179,9 +2241,9 @@ class Session:
                 off.append(base)
                 g.collapsed = False
 
-    def set_feature(self, path: str, on: bool, mechanism: str = "") -> None:
-        """Turn a table feature on (its table, empty; or its `enabled` key back to the default) or off (its
-        table and everything in it): one step to undo. Chemistry needs a mixture
+    def set_feature(self, path: str, on: bool, mechanism: str = "", values: dict[str, Any] | None = None) -> None:
+        """Turn a table feature on (its table, with `values`, its `required_keys`; or its `enabled` key back to
+        the default) or off (its table and everything in it): one step to undo. Chemistry needs a mixture
         with a mechanism, given as `mechanism` when the physics has none."""
         f = FEATURES[self.catalog_key(path)]
         value = self.doc.get(path)
@@ -2199,6 +2261,8 @@ class Session:
                 self.doc.set(path, {k: v for k, v in value.items() if k != f.enabled_key})
         elif on:
             self.doc.add_table(path)
+            for k, v in (values or {}).items():
+                self.doc.set(f"{path}.{k}", v)
         else:
             self.doc.delete_table(path)
         self.doc.commit()
