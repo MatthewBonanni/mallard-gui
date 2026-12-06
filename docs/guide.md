@@ -159,11 +159,6 @@ Select a run on the Runs page.
   accepted; Convert writes `converted/<run>-<restart>.restart`, the case is checked against it, and the run
   starts from it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/restart-check-dark.png">
-  <img alt="Restart from: the run's restarts and Mallard's answer for each key the case changed" src="images/restart-check-light.png">
-</picture>
-
 - **Plots**: four live plots, each with a chosen source (dt, CFL, monitors, forces, probes, reductions). Wheel
   zooms (Shift for y), drag a box, pan; a zoom pauses following and loads full-resolution data, and a
   double-click resumes.
@@ -197,7 +192,7 @@ link to the docs that explain its code:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/health-dark.png">
-  <img alt="Health: Mallard's W-HEALTH warnings with when, the values it judged and a docs link" src="images/health-light.png">
+  <img alt="Health: a W-HEALTH warning with when, the values Mallard judged and a docs link" src="images/health-light.png">
 </picture>
 
 A run log of a Mallard before its health events (no `heartbeat_interval` in the run's resolved input) gets the
