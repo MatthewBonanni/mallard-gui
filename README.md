@@ -36,7 +36,7 @@
 - Runs: cost and memory estimate before launch; live plots, health alerts, Stop, Checkpoint and live key changes
 - Results: snapshots viewed where the run is, probes and lines over time, statistics, animations, Open in ParaView
 - Analysis: signal statistics and spectra, force coefficients, line and wall extracts, run comparison
-- Remotes: SSH (Slurm, PBS, LSF) and Kubernetes, Mallard installs, verified transfers, runs continued or moved there
+- Remotes: SSH (Slurm, PBS, LSF) and Kubernetes, Mallard installs, verified transfers, runs launched, continued or moved there
 - No solver logic of its own: keys, defaults, diagnostics and run data come from the `mallard` command line
 
 ## Docs

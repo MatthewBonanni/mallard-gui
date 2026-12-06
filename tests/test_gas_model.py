@@ -31,7 +31,7 @@ def test_physics_leads_with_mallards_gas_models_in_place_of_the_gas_key(cylinder
     first = physics(s)[0]
     assert first["title"] == "GAS MODEL" and first["note"] == "Perfect gas"
     options = first["models"]["options"]
-    assert [o["name"] for o in options] == ["perfect", "frozen", "finite_rate", "flamelet"]
+    assert [o["name"] for o in options] == ["perfect", "frozen", "finite_rate", "flamelet", "frozen_flamelet"]
     assert first["models"]["current"] == "perfect"
     reacting = next(o for o in options if o["name"] == "finite_rate")
     assert reacting["missing"] == ["physics.mechanism"]
@@ -55,6 +55,35 @@ def test_switching_sets_requires_and_removes_mallards_keys_in_one_step(cylinder_
     assert not s.doc.has("physics.mechanism") and not s.doc.has("chemistry")
     s.doc.undo()
     assert s.doc.get("physics.gas") == "mixture" and s.doc.has("chemistry")
+
+
+def test_both_inert_models_are_offered_and_write_their_keys(cylinder_project: Path) -> None:
+    """A reacting mixture switched to the inert flamelet table: the option says it keeps `chemistry.enabled` (set
+    to false) and drops the finite-rate keys, not the whole table, and the input then holds exactly that."""
+    s = session(cylinder_project)
+    s.set_gas_model("finite_rate", {"physics.mechanism": "h2o2.yaml"})
+    s.doc.set("chemistry.rtol", 1e-8)
+    s.doc.commit()
+    s.check()
+    options = {o["name"]: o for o in physics(s)[0]["models"]["options"]}
+    assert options["frozen"]["title"] == "Frozen mixture"
+    assert options["frozen"]["changes"] == ["remove chemistry"]
+    inert = options["frozen_flamelet"]
+    assert inert["title"] == "Frozen flamelet table" and inert["missing"] == ["physics.table"]
+    assert inert["changes"] == [
+        'physics.gas = "flamelet"',
+        "chemistry.enabled = false",
+        "remove physics.mechanism",
+        "remove chemistry.rtol",
+    ]
+    s.set_gas_model("frozen_flamelet", {"physics.table": "fpv.h5"})
+    assert s.doc.get("physics.gas") == "flamelet" and s.doc.get("physics.table") == "fpv.h5"
+    assert dict(s.doc.get("chemistry")) == {"enabled": False} and not s.doc.has("physics.mechanism")
+    s.check()
+    assert physics(s)[0]["models"]["current"] == "frozen_flamelet"
+    assert physics(s)[0]["note"] == "Frozen flamelet table"
+    s.set_gas_model("frozen", {"physics.mechanism": "h2o2.yaml"})
+    assert s.doc.get("physics.gas") == "mixture" and not s.doc.has("chemistry")
 
 
 def test_a_build_without_the_listing_keeps_the_gas_key(cylinder_project: Path) -> None:

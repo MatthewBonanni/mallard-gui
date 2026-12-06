@@ -17,6 +17,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,17 +25,21 @@ from typing import Any, cast
 import vtkmodules.vtkInteractionStyle
 from vtkmodules.vtkCommonCore import reference, vtkCommand
 from vtkmodules.vtkCommonDataModel import (
+    vtkCompositeDataSet,
     vtkDataObject,
     vtkDataSet,
+    vtkPartitionedDataSet,
+    vtkPartitionedDataSetCollection,
     vtkPlane,
     vtkPolyData,
     vtkSelectionNode,
     vtkStaticCellLocator,
 )
-from vtkmodules.vtkFiltersCore import vtkAppendPolyData, vtkCleanPolyData, vtkCutter, vtkFeatureEdges
+from vtkmodules.vtkFiltersCore import vtkAppendFilter, vtkAppendPolyData, vtkCleanPolyData, vtkCutter, vtkFeatureEdges
 from vtkmodules.vtkFiltersGeometry import vtkGeometryFilter
 from vtkmodules.vtkFiltersSources import vtkCubeSource, vtkLineSource, vtkOutlineSource
 from vtkmodules.vtkInteractionWidgets import vtkImplicitPlaneRepresentation, vtkImplicitPlaneWidget2
+from vtkmodules.vtkIOHDF import vtkHDFReader
 from vtkmodules.vtkIOXML import vtkXMLGenericDataObjectReader
 from vtkmodules.vtkRenderingCore import (
     vtkActor,
@@ -290,7 +295,7 @@ class CaseScene:
         real = {r["name"].replace("/", "_"): r["name"] for r in report.get("regions", [])}
         colors = {"zone": 0, "region": 3, "probe": 4}
         self.skipped = []
-        for name, path in read_vtm(vtm):
+        for name, read in read_view(vtm):
             # The case view writes '/' in block names as '_'; the report has the names as written.
             name = real.get(name, name)
             kind = (
@@ -307,7 +312,7 @@ class CaseScene:
                 # TODO(#1313): surface-only case views would draw cell zones by their boundaries.
                 self.skipped.append(name)
                 continue
-            block = _read_block(path)
+            block = read()
             if block is None:
                 continue
             color = THEMES[self.theme]["mesh"] if kind == "mesh" else OKABE_ITO[colors[kind] % len(OKABE_ITO)]
@@ -933,15 +938,47 @@ def _centered(xs: Sequence[float], zs: Sequence[float], cz: float, lo: float, hi
     return (lo + hi) / 2
 
 
-def read_vtm(path: Path) -> list[tuple[str, Path]]:
-    """The named blocks of a `.vtm` file, read one by one so volume blocks can be left out."""
+def read_view(path: Path) -> list[tuple[str, Callable[[], vtkDataSet | None]]]:
+    """The named blocks of a case view, each read on request: a `.vtm` multiblock of files read one by one (so
+    volume blocks can be left out), or a VTKHDF partitioned dataset collection (builds with HDF5), read whole
+    with each block's partitions (one per rank) joined."""
+    if path.suffix == ".vtkhdf":
+        return _read_vtkhdf_view(path)
     root = ET.parse(path).getroot()
-    out = []
+    out: list[tuple[str, Callable[[], vtkDataSet | None]]] = []
     for ds in root.iter("DataSet"):
         name, file = ds.get("name"), ds.get("file")
         if name and file:
-            out.append((name, path.parent / file))
+            out.append((name, partial(_read_block, path.parent / file)))
     return out
+
+
+def _read_vtkhdf_view(path: Path) -> list[tuple[str, Callable[[], vtkDataSet | None]]]:
+    reader = vtkHDFReader()
+    reader.SetFileName(str(path))
+    reader.Update()
+    collection = reader.GetOutputDataObject(0)
+    if not isinstance(collection, vtkPartitionedDataSetCollection):
+        raise ValueError(f"{path.name}: not a partitioned dataset collection")
+    out: list[tuple[str, Callable[[], vtkDataSet | None]]] = []
+    for i in range(collection.GetNumberOfPartitionedDataSets()):
+        meta = collection.GetMetaData(i)
+        name = meta.Get(vtkCompositeDataSet.NAME()) if meta and meta.Has(vtkCompositeDataSet.NAME()) else ""
+        if name:
+            out.append((name, partial(_joined, collection.GetPartitionedDataSet(i))))
+    return out
+
+
+def _joined(pds: vtkPartitionedDataSet) -> vtkDataSet | None:
+    parts = [pds.GetPartition(j) for j in range(pds.GetNumberOfPartitions())]
+    parts = [p for p in parts if isinstance(p, vtkDataSet)]
+    if len(parts) <= 1:
+        return parts[0] if parts else None
+    append = vtkAppendFilter()
+    for p in parts:
+        append.AddInputData(p)
+    append.Update()
+    return cast(vtkDataSet, append.GetOutput())
 
 
 def _read_block(path: Path) -> vtkDataSet | None:

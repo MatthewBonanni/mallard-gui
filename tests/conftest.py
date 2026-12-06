@@ -188,8 +188,9 @@ class FakeMallard:
             data = sized(data, extra)
         report = CheckReport.from_json(data, self.stderr)
         if self.view and view_dir is not None:
-            own = FIXTURES / self.check_fixture.replace("_check.json", "_view") / "case.vtm"  # box_check: box_view
-            report.view = own if own.exists() else FIXTURES / "cylinder_view" / "case.vtm"
+            own = FIXTURES / self.check_fixture.replace("_check.json", "_view")  # box_check: box_view
+            found = [own / f for f in ("case.vtm", "case.vtkhdf") if (own / f).exists()]
+            report.view = found[0] if found else FIXTURES / "cylinder_view" / "case.vtm"
         return report
 
     def capabilities(self) -> Capabilities:
@@ -213,8 +214,12 @@ class FakeMallard:
         physics = tomllib.loads(input_file.read_text(encoding="utf-8")).get("physics", {})
         chemistry = tomllib.loads(input_file.read_text(encoding="utf-8")).get("chemistry")
         gas = physics.get("gas", "perfect")
-        reacting = isinstance(chemistry, dict) and chemistry.get("enabled", True)
-        data["current"] = {"mixture": "finite_rate" if reacting else "frozen"}.get(gas, gas)
+        enabled = not isinstance(chemistry, dict) or chemistry.get("enabled", True)
+        reacting = isinstance(chemistry, dict) and enabled
+        data["current"] = {
+            "mixture": "finite_rate" if reacting else "frozen",
+            "flamelet": "flamelet" if enabled else "frozen_flamelet",
+        }.get(gas, gas)
         return data
 
     def restart_convert(

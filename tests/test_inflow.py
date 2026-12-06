@@ -15,7 +15,7 @@ from mallard_gui.setup.inflow import (
     speed,
     subsample,
 )
-from mallard_gui.view.scene import read_vtm
+from mallard_gui.view.scene import read_view
 
 from .conftest import FIXTURES, fixture_json
 
@@ -120,10 +120,7 @@ def test_initial_state_reads_uniform_numbers_or_the_reference() -> None:
 
 
 def test_faces_of_a_case_view_zone_have_outward_normals() -> None:
-    from mallard_gui.view.scene import _read_block
-
-    path = dict(read_vtm(FIXTURES / "cylinder_view" / "case.vtm"))["farfield"]
-    block = _read_block(path)
+    block = dict(read_view(FIXTURES / "cylinder_view" / "case.vtm"))["farfield"]()
     from vtkmodules.vtkFiltersGeometry import vtkGeometryFilter
 
     g = vtkGeometryFilter()
