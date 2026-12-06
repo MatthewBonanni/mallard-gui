@@ -23,7 +23,7 @@ from vtkmodules.vtkIOHDF import vtkHDFReader
 from vtkmodules.vtkIOXML import vtkXMLGenericDataObjectReader
 from vtkmodules.vtkRenderingCore import vtkActor, vtkColorTransferFunction, vtkPolyDataMapper
 
-from ..view.scene import THEMES, CaseScene, flat, read_vtm
+from ..view.scene import THEMES, CaseScene, flat, read_view
 from ..viewer.colormaps import DEFAULT, DIVERGING, canonical, symmetric, transfer_function
 from .report import Histogram
 
@@ -63,7 +63,11 @@ def uppercase_arrays(data: vtkDataSet) -> vtkDataSet:
 
 def zone_blocks(view: Path) -> dict[str, vtkDataSet]:
     """The case view's blocks by name, the domain's cells left out."""
-    return {name: uppercase_arrays(read_dataset(path)) for name, path in read_vtm(view) if name != "domain"}
+    out = {}
+    for name, read in read_view(view):
+        if name != "domain" and (block := read()) is not None:
+            out[name] = uppercase_arrays(block)
+    return out
 
 
 def lookup_table(colormap: str, lo: float, hi: float) -> vtkColorTransferFunction:
