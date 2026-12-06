@@ -316,7 +316,8 @@ class Session:
         self.preferred_units: dict[Dim, str] = {}  # settings.toml's [units]: where empty fields start
         self.shown_units: dict[str, str] = {}  # by key path: the unit its field shows, as last chosen or typed
         self.general: dict[str, KeyInfo] = {}  # every key Mallard knows, for sections the input does not set
-        self._describes: tuple[dict[str, KeyInfo] | None, bool] = (None, False)  # whether `general` describes keys
+        self._described: tuple[dict[str, KeyInfo] | None, set[str]] = (None, set())  # tables most keys of which
+        # `general` describes
         self.general_error = ""  # why this build gave no general catalog
         self.presets: dict[str, PresetView] = {}  # by preset key, for the text they were resolved from
         self._presets_text = ""
@@ -1724,15 +1725,18 @@ class Session:
         return [own, *nested] if rows or not nested else nested
 
     def undocumented(self, path: str) -> bool:
-        """A plain key the catalog lists with neither a description nor values while it describes the others: a
-        lookup Mallard records without documenting it, such as `write_data.type`, which the probe path reads of
-        every entry (the old top-level form). Unset, it has nothing to offer: it is left out."""
+        """A plain key the catalog lists with neither a description nor values while it describes most keys of its
+        table: a lookup Mallard records without documenting it, such as `write_data.type`, which the probe path
+        reads of every entry (the old top-level form). Unset, it has nothing to offer: it is left out."""
         info = self.info(path)
         if info is None or info.description or info.values or info.form or info.type in ("array", "table"):
             return False
-        if self._describes[0] is not self.general:
-            self._describes = (self.general, any(i.description for i in self.general.values()))
-        return self._describes[1]
+        if self._described[0] is not self.general:
+            counts: dict[str, list[int]] = {}
+            for key, i in self.general.items():
+                counts.setdefault(key.rpartition(".")[0], [0, 0])[bool(i.description)] += 1
+            self._described = (self.general, {t for t, (bare, told) in counts.items() if told > bare})
+        return self.catalog_key(path).rpartition(".")[0] in self._described[1]
 
     def unread_reason(self, path: str) -> str:
         """Why the case does not read a key Mallard has for a table, or "" when it does or that cannot be told: the

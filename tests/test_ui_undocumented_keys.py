@@ -1,10 +1,12 @@
 """An entry of [[write_data]] does not lead with the blank, undescribed `type` row Mallard's catalog lists for it
-(the probe path's lookup of the old top-level form): a catalog that describes its keys leaves such a key out."""
+(the probe path's lookup of the old top-level form): a catalog that describes most keys of the table leaves such a
+key out."""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,9 +17,10 @@ from .ui.world import make_world, serve
 pytestmark = pytest.mark.ui
 pytest.importorskip("playwright.sync_api")
 
+GENERAL = json.loads((Path(__file__).parent / "fixtures" / "general_keys.json").read_text())["keys"]
 KEYS = {
+    **{k: {**v, "description": k} for k, v in GENERAL.items() if k.rpartition(".")[0] == "write_data"},
     "write_data.type": {"dims": [2, 3], "case": True},
-    "write_data.prefix": {"type": "string", "required": True, "description": "The output's path prefix"},
 }
 
 
