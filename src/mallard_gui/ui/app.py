@@ -28,6 +28,7 @@ from ..checkinfo import diagnostic_text, suggestions
 from ..export import safe_name
 from ..mallard import Diagnostic, Mallard, MallardError, Superseded
 from ..pagelog import PageLog
+from ..project import RunRecord
 from ..runlog import RunState
 from ..session import ActiveRun, RestartError, Session
 from ..tokens import css_variables, load_tokens
@@ -1163,7 +1164,7 @@ class App:
             {"k": "restart of", "v": _restart_of(start)},
             {"k": "parts", "v": str(st.starts) if st.starts > 1 else "1"},
             {"k": "directory", "v": record.home.get("directory", "")},
-            {"k": "job", "v": f"{record.home.get('remote', 'local')} · pid {record.job}" if record.job else "–"},
+            {"k": "job", "v": _job_text(record) if record.job else "–"},
         ]
         tiles = [
             ("step", last.get("step"), ""),
@@ -1925,6 +1926,7 @@ class App:
                         "r.status === 'stopped' ? '□' : r.status === 'stalled' ? '!' : '·' }}"
                     )
                     html.Span("{{ r.name }}")
+                    html.Span("{{ r.remote }}", classes="muted mono", v_if="r.remote !== 'local'")
                     html.Span("{{ r.status }}", classes="rv")
                 html.Div("No runs yet", classes="notice", v_if="!runs.length")
             list_splitter("runs-list", "the run list")
@@ -2306,6 +2308,11 @@ def _conversion_view(summary: dict[str, Any]) -> dict[str, Any]:
         "reasons": [str(r) for r in summary.get("reasons") or []],
         "rows": [{"k": k, "v": v} for k, v in rows],
     }
+
+
+def _job_text(record: RunRecord) -> str:
+    where = record.home.get("remote", "local")
+    return f"{where} · {'pid' if where == 'local' else 'job'} {record.job}"
 
 
 def _restart_of(start: dict[str, Any]) -> str:

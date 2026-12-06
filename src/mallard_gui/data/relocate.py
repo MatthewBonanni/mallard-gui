@@ -221,6 +221,20 @@ class Relocator:
             raise RelocateError(
                 f"{dst} cannot continue from {posixpath.basename(restart)}: {'; '.join(check.problems)}"
             )
+        new, job, backend = self.start(dst, input_file, name, restart=restart, progress=progress)
+        return Continuation(new, job, backend, check)
+
+    def start(
+        self,
+        dst: str,
+        input_file: Path,
+        name: str,
+        restart: str = "",
+        ranks: int = 1,
+        progress: Callable[[int, int, str], None] | None = None,
+    ) -> tuple[RunRecord, Job, Backend]:
+        """A new run `name` of the case at `dst`: on a remote, in `<run_root>/<name>` with the files its input
+        names staged beside it, submitted to the remote's scheduler or cluster."""
         remote = self._remote(dst)
         if remote is None:
             run_dir = str(self.data.project.root / "runs" / name)
@@ -237,7 +251,7 @@ class Relocator:
         endpoint = Endpoint(self.data.location(dst), run_dir)
         if remote is not None:
             self.stage_inputs(input_file, endpoint, progress)
-        job = backend.submit(RunSpec(name, input_file, run_dir, restart=restart))
+        job = backend.submit(RunSpec(name, input_file, run_dir, ranks=max(1, ranks), restart=restart))
         home = {"remote": dst, "directory": directory}
         if remote is not None:
             home["remote_id"] = remote.id
@@ -250,7 +264,7 @@ class Relocator:
             job=job.id,
         )
         self.data.project.save_run(new)
-        return Continuation(new, job, backend, check)
+        return new, job, backend
 
     def move(
         self, record: RunRecord, dst: str, progress: Callable[[int, int, str], None] | None = None
