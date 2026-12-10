@@ -21,6 +21,38 @@ Check a download against the release's `SHA256SUMS` in the directory holding bot
 `sha256sum -c --ignore-missing SHA256SUMS` on Linux, `shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS,
 or compare `Get-FileHash <file>` with its line on Windows.
 
+## Desktop app from a terminal
+
+Each command downloads the latest app and checks it against `SHA256SUMS`.
+
+macOS, into `/Applications`:
+
+```sh
+cd "$(mktemp -d)" && u=https://github.com/MatthewBonanni/mallard-gui/releases/latest/download &&
+curl -fL --remote-name-all "$u/Mallard-macos-arm64.zip" "$u/SHA256SUMS" &&
+grep ' Mallard-macos-arm64.zip$' SHA256SUMS | shasum -a 256 -c &&
+ditto -x -k Mallard-macos-arm64.zip . && rm -rf /Applications/Mallard.app && mv Mallard.app /Applications/
+```
+
+Linux, as `~/.local/bin/Mallard.AppImage`:
+
+```sh
+cd "$(mktemp -d)" && u=https://github.com/MatthewBonanni/mallard-gui/releases/latest/download &&
+curl -fL --remote-name-all "$u/Mallard-linux-x86_64.AppImage" "$u/SHA256SUMS" &&
+grep ' Mallard-linux-x86_64.AppImage$' SHA256SUMS | sha256sum -c &&
+install -Dm755 Mallard-linux-x86_64.AppImage ~/.local/bin/Mallard.AppImage
+```
+
+Windows (PowerShell), runs the installer:
+
+```powershell
+$ProgressPreference = "SilentlyContinue"; $u = "https://github.com/MatthewBonanni/mallard-gui/releases/latest/download"; $d = New-Item -ItemType Directory "$env:TEMP\mallard-$(Get-Random)"
+Invoke-WebRequest -UseBasicParsing "$u/Mallard-windows-x86_64-setup.exe" -OutFile "$d\setup.exe"
+Invoke-WebRequest -UseBasicParsing "$u/SHA256SUMS" -OutFile "$d\SHA256SUMS"
+$sum = Select-String " Mallard-windows-x86_64-setup.exe$" "$d\SHA256SUMS"
+if ($sum -and (Get-FileHash "$d\setup.exe").Hash -eq $sum.Line.Split(" ")[0]) { Start-Process "$d\setup.exe" -Wait } else { throw "SHA256 mismatch" }
+```
+
 ## First open of the unsigned app
 
 The app is not notarized (macOS) or code-signed (Windows) yet.
@@ -47,7 +79,7 @@ The same GUI served to a browser, for remote or headless machines and for develo
 server only and needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
-uv tool install git+https://github.com/MatthewBonanni/mallard-gui
+uv tool install mallard-gui
 mallard-gui path/to/case            # opens a browser
 ```
 
