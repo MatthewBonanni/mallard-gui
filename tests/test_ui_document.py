@@ -111,6 +111,26 @@ def test_cmd_z_outside_a_field_undoes_the_last_edit(page: object) -> None:
     pg.wait_for_function("!document.title.startsWith('•')")  # type: ignore[attr-defined]
 
 
+def test_the_topbar_undo_and_redo_buttons_step_through_edits(page: object) -> None:
+    pg = page  # playwright Page
+    undo, redo = pg.get_by_role("button", name="Undo"), pg.get_by_role("button", name="Redo")  # type: ignore[attr-defined]
+    set_t_stop(pg, "321")
+    pg.wait_for_function("document.title.startsWith('•')")  # type: ignore[attr-defined]
+    undo.click()
+    pg.wait_for_function(f"document.querySelector(\"{FIELD}\").value === '123'")  # type: ignore[attr-defined]
+    redo.click()
+    pg.wait_for_function(f"document.querySelector(\"{FIELD}\").value === '321'")  # type: ignore[attr-defined]
+    assert redo.is_disabled()
+    pg.get_by_role("button", name="History").click()  # type: ignore[attr-defined]
+    menu = pg.get_by_role("menu", name="Edit history")  # type: ignore[attr-defined]
+    assert "Set run.t_stop = 321" in menu.inner_text()
+    menu.get_by_role("menuitemradio", name="Opened").click()
+    pg.wait_for_function("document.querySelector(\"button[aria-label='Undo']\").disabled")  # type: ignore[attr-defined]
+    assert redo.is_enabled()
+    pg.keyboard.press("ControlOrMeta+Shift+z")  # type: ignore[attr-defined]  # the history stays: redo walks it again
+    pg.wait_for_function("!document.querySelector(\"button[aria-label='Undo']\").disabled")  # type: ignore[attr-defined]
+
+
 def test_a_run_with_unsaved_edits_asks_to_save_first(page: object) -> None:
     pg = page  # playwright Page
     set_t_stop(pg, "789")

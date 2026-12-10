@@ -1294,6 +1294,52 @@ class App:
                     with html.Span(classes="doc-name mono", title=("doc_info.path",)):
                         html.Span("{{ input_name }}")
                         html.Span("•", classes="doc-dot", v_if="doc_edited", title="Edited: not saved yet")
+                with html.Div(classes="undo-redo"):
+                    html.Button(
+                        v_html="icons.undo",
+                        classes="icon-btn",
+                        title="Undo the last edit (⌘Z)",
+                        aria_label="Undo",
+                        disabled=("!doc_can_undo",),
+                        click=(self.document.command, "['undo']"),
+                    )
+                    html.Button(
+                        v_html="icons.redo",
+                        classes="icon-btn",
+                        title="Redo (⇧⌘Z)",
+                        aria_label="Redo",
+                        disabled=("!doc_can_redo",),
+                        click=(self.document.command, "['redo']"),
+                    )
+                    html.Button(
+                        v_html="icons.history",
+                        classes=("['icon-btn', {on: doc_history_open}]",),
+                        title="History: go back or forward to any recent edit",
+                        aria_label="History",
+                        aria_haspopup="menu",
+                        aria_expanded=("doc_history_open ? 'true' : 'false'",),
+                        disabled=("doc_history.length < 2",),
+                        click="doc_history_open = !doc_history_open",
+                    )
+                    with html.Div(
+                        v_if="doc_history_open",
+                        classes="history-menu",
+                        role="menu",
+                        aria_label="Edit history",
+                        tabindex="-1",
+                        keydown_esc="doc_history_open = false",
+                    ):
+                        with html.Button(
+                            v_for="h in doc_history",
+                            key="h.i",
+                            role="menuitemradio",
+                            aria_checked=("h.i === doc_at ? 'true' : 'false'",),
+                            classes=("{now: h.i === doc_at, ahead: h.i > doc_at}",),
+                            title=("h.i === doc_at ? 'Now' : (h.i > doc_at ? 'Redo to here' : 'Go back to here')",),
+                            click=(self.document.command, "['go_to', h.i]"),
+                        ):
+                            html.Span("{{ h.label }}", classes="mono")
+                            html.Span("now", classes="muted", v_if="h.i === doc_at")
                 html.Div(classes="topbar-sep")
                 with html.Div(classes="crumbs"):
                     html.Span(

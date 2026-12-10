@@ -78,6 +78,20 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
   min-width: var(--m-control); padding: 0;
   cursor: pointer; color: var(--m-text-muted); display: inline-flex; align-items: center; justify-content: center; }
 .icon-btn:hover { background: var(--m-hover); color: var(--m-text); }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.icon-btn:disabled:hover { background: none; color: var(--m-text-muted); }
+.undo-redo { display: inline-flex; gap: 2px; margin-left: 8px; position: relative; }
+.undo-redo .icon-btn.on { background: var(--m-hover); color: var(--m-text); }
+.history-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 50; min-width: 280px; max-width: 460px;
+  max-height: 60vh; overflow: auto; padding: 4px; background: var(--m-surface); border: 1px solid var(--m-border);
+  border-radius: var(--m-radius); box-shadow: var(--m-shadow); display: flex;
+  flex-direction: column; }
+.history-menu button { display: flex; justify-content: space-between; gap: 12px; text-align: left; background: none;
+  border: 0; border-radius: var(--m-radius); padding: 5px 8px; color: var(--m-text); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-menu button:hover { background: var(--m-hover); }
+.history-menu button.now { background: var(--m-hover); font-weight: 600; }
+.history-menu button.ahead { color: var(--m-text-muted); }
 
 /* A page's side panes take their splitters' sizes (--<page>-left, --<page>-right: panes.js); a window too narrow
    for them shrinks both alike down to a floor, keeping the center's minimum. Panes are separated by a seam of the
