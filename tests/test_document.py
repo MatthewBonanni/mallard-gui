@@ -16,7 +16,7 @@ import pytest
 from trame.app import get_server
 
 from mallard_gui import recent, switch
-from mallard_gui.input_doc import InputDocument
+from mallard_gui.input_doc import InputDocument, describe
 from mallard_gui.session import Session, UnsavedChanges
 from mallard_gui.ui.app import App
 
@@ -391,3 +391,26 @@ def test_about_names_the_gui_and_the_solver_apart(app: App, monkeypatch: pytest.
     monkeypatch.setattr(app.session.mallard, "version", gone)
     app.document.command("about")
     assert app.state.doc_about["solver"].startswith("Solver: not found")
+
+
+def test_the_history_labels_each_step_and_go_to_moves_back_and_forward(cylinder_project: Path) -> None:
+    doc = InputDocument(cylinder_project / "input.toml")
+    original = doc.text
+    doc.set("run.cfl", 0.5)
+    doc.commit()
+    doc.set("run.cfl", 0.6)
+    doc.commit()
+    doc.label_last("Faster")
+    assert doc.history == ["Opened", "Set run.cfl = 0.5", "Faster"] and doc.at == 2
+    assert doc.go_to(0) and doc.text == original and doc.can_redo
+    assert doc.go_to(2) and doc.get("run.cfl") == 0.6
+    assert doc.go_to(1) and doc.get("run.cfl") == 0.5
+    doc.set("run.cfl", 0.9)
+    doc.commit()
+    assert doc.history == ["Opened", "Set run.cfl = 0.5", "Set run.cfl = 0.9"]  # a new edit drops what was ahead
+
+
+def test_describe_names_removed_tables_by_their_entry() -> None:
+    old = {"periodic": [{"a": "left", "b": "right"}], "run": {"cfl": 0.5}}
+    assert describe(old, {"periodic": [], "run": {"cfl": 0.5}}) == "Removed periodic[0]"
+    assert describe({"run": {}}, {"run": {"cfl": 0.5}}) == "Set run.cfl = 0.5"

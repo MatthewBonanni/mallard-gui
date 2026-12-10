@@ -78,6 +78,9 @@ class DocumentPanel:
         s.doc_error = ""
         s.doc_busy = ""
         s.doc_recent = []
+        s.doc_history = []
+        s.doc_at = 0
+        s.doc_history_open = False
         s.doc_info = {}
         doc = self.session.doc
         s.doc_recovered = (
@@ -104,6 +107,9 @@ class DocumentPanel:
         s.doc_edited = doc.dirty
         s.doc_can_undo = doc.can_undo
         s.doc_can_redo = doc.can_redo
+        # Newest first, at most the last 30: the history menu beside Undo and Redo.
+        s.doc_history = [{"i": i, "label": label} for i, label in enumerate(doc.history)][::-1][:30]
+        s.doc_at = doc.at
         s.trame__title = f"{'• ' if doc.dirty else ''}{name} - {ses.project.name} - Mallard"
         s.doc_recent = [
             {"path": str(p), "label": f"{p.parent.name}/{p.name}"} for p in recent.load() if p != ses.input_path
@@ -142,6 +148,10 @@ class DocumentPanel:
                 self._edited()
         elif name == "redo":
             if self.session.doc.redo():
+                self._edited()
+        elif name == "go_to":
+            self.state.doc_history_open = False
+            if self.session.doc.go_to(int(arg)):
                 self._edited()
         elif name in GUARDED:
             self.guard(name, arg)

@@ -60,7 +60,7 @@ def test_chemistry_turns_on_after_its_mechanism_and_off_after_asking(app: App) -
     assert doc.has("chemistry") and app.state.feature_confirm == "chemistry"  # asked, not done
     app.inspector.feature("chemistry", False, True)
     assert not doc.has("chemistry") and "[chemistry]" not in doc.text and "rtol" not in doc.text
-    app.inspector.undo()
+    app.document.command("undo")
     assert app.session.doc.get("chemistry.rtol") == 1e-8
 
 
