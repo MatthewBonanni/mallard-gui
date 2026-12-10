@@ -297,6 +297,14 @@ class ActiveRun:
         return self.follower.state.starts >= self.starts
 
 
+def entries_noun(paths: list[str]) -> str:
+    """What entries of the input are called together: their array's name when they share one that reads as a
+    plural (`probes`, `regions`), else entries."""
+    tables = {p.split("[")[0].split(".")[0] for p in paths}
+    table = tables.pop() if len(tables) == 1 else ""
+    return table.replace("_", " ") if table.endswith("s") else "entries"
+
+
 class Session:
     def __init__(
         self,

@@ -201,6 +201,58 @@ def _scan(lines: list[str]) -> list[_Entry]:
 HISTORY = 200
 
 
+@dataclass
+class Step:
+    """One state of a document's history: its text, what the edit that made it did, and its parsed data."""
+
+    text: str
+    label: str
+    data: dict[str, Any]
+
+
+def _flat(node: Any, prefix: str = "") -> dict[str, Any]:
+    if isinstance(node, dict):
+        out: dict[str, Any] = {}
+        for k, v in node.items():
+            out.update(_flat(v, f"{prefix}.{k}" if prefix else str(k)))
+        return out
+    if isinstance(node, list) and all(isinstance(v, dict) for v in node):  # an empty one is no keys at all
+        out = {}
+        for i, v in enumerate(node):
+            out.update(_flat(v, f"{prefix}[{i}]"))
+        return out
+    return {prefix: node}
+
+
+def _owner(keys: list[str]) -> str:
+    """The deepest table or array entry holding every key."""
+    parts = [re.split(r"\.(?![^\[]*\])", k) for k in keys]
+    common: list[str] = []
+    for level in zip(*parts, strict=False):
+        if len(set(level)) != 1:
+            break
+        common.append(level[0])
+    return ".".join(common)
+
+
+def describe(old: dict[str, Any], new: dict[str, Any]) -> str:
+    """A short label for the edit from `old` to `new`: "Set run.cfl = 0.5", "Removed periodic[0]"."""
+    a, b = _flat(old), _flat(new)
+    added = [k for k in b if k not in a]
+    removed = [k for k in a if k not in b]
+    changed = [k for k in b if k in a and a[k] != b[k]]
+    if changed and not added and not removed and len(changed) == 1:
+        return f"Set {changed[0]} = {display_value(b[changed[0]])}"
+    if added and not removed and not changed:
+        if len(added) > 1:
+            return f"Added {_owner(added) or added[0]}"
+        return f"Set {added[0]} = {display_value(b[added[0]])}"
+    if removed and not added and not changed:
+        return f"Removed {_owner(removed) or removed[0]}"
+    keys = changed + added + removed
+    return f"Edited {_owner(keys)}" if _owner(keys) else f"Edited {len(keys)} keys"
+
+
 def recovery_path(path: Path) -> Path:
     """Where a document's unsaved text is kept: hidden beside it, so `mallard check` resolves its relative paths."""
     return path.with_name(f".{path.stem}.unsaved{path.suffix}")
@@ -217,13 +269,13 @@ class InputDocument:
         self.data: dict[str, Any] = {}
         self.saved_text = ""
         self.recovered = 0.0  # the restored recovery file's time, else 0
-        self._undo: list[str] = []
-        self._redo: list[str] = []
+        self._history: list[Step] = []
+        self._at = 0
         if text is None:
             self.reload()
         else:
             self._set(text)
-        self._committed = self.text
+            self._history = [Step(self.text, "Opened", copy.deepcopy(self.data))]
 
     @property
     def dirty(self) -> bool:
@@ -236,9 +288,9 @@ class InputDocument:
     def reload(self) -> None:
         """Take the file as it is on disk, forgetting the history."""
         self._set(self.path.read_text(encoding="utf-8"))
-        self.saved_text = self._committed = self.text
-        self._undo.clear()
-        self._redo.clear()
+        self.saved_text = self.text
+        self._history = [Step(self.text, "Opened", copy.deepcopy(self.data))]
+        self._at = 0
 
     def set_text(self, text: str) -> None:
         """Replace the whole text (the side-by-side TOML editor); raises on a syntax error."""
@@ -247,41 +299,59 @@ class InputDocument:
     # The document
 
     @property
+    def _committed(self) -> str:
+        return self._history[self._at].text
+
+    @property
     def can_undo(self) -> bool:
-        return bool(self._undo) or self.text != self._committed
+        return self._at > 0 or self.text != self._committed
 
     @property
     def can_redo(self) -> bool:
-        return bool(self._redo)
+        return self._at < len(self._history) - 1
 
-    def commit(self) -> None:
-        """Close an edit: an undo step, and the unsaved text in the recovery file."""
+    @property
+    def history(self) -> list[str]:
+        """Each step's label, oldest first (the first is the document as opened); `at` is the current one."""
+        return [step.label for step in self._history]
+
+    @property
+    def at(self) -> int:
+        return self._at
+
+    def commit(self, label: str | None = None) -> None:
+        """Close an edit: a history step, labelled `label` or by what changed, and the unsaved text in the
+        recovery file. Steps after the current one (what Redo would bring back) go."""
         if self.text == self._committed:
             return
-        self._undo.append(self._committed)
-        del self._undo[:-HISTORY]
-        self._redo.clear()
-        self._committed = self.text
+        data = copy.deepcopy(self.data)
+        del self._history[self._at + 1 :]
+        self._history.append(Step(self.text, label or describe(self._history[self._at].data, data), data))
+        del self._history[1 : max(1, len(self._history) - HISTORY)]  # the oldest edits go; "Opened" stays
+        self._at = len(self._history) - 1
         self.keep_recovery()
+
+    def label_last(self, label: str) -> None:
+        """Name the current step (an edit whose caller knows better than the diff what it did)."""
+        if self._at:
+            self._history[self._at].label = label
+
+    def go_to(self, index: int) -> bool:
+        """Move to a step of the history, back or forward; the steps stay, so it is undone the same way."""
+        self.commit()
+        if not 0 <= index < len(self._history) or index == self._at:
+            return False
+        self._at = index
+        self._set(self._history[index].text)
+        self.keep_recovery()
+        return True
 
     def undo(self) -> bool:
         self.commit()
-        if not self._undo:
-            return False
-        self._redo.append(self.text)
-        self._set(self._undo.pop())
-        self._committed = self.text
-        self.keep_recovery()
-        return True
+        return self.go_to(self._at - 1) if self._at else False
 
     def redo(self) -> bool:
-        if not self._redo:
-            return False
-        self._undo.append(self.text)
-        self._set(self._redo.pop())
-        self._committed = self.text
-        self.keep_recovery()
-        return True
+        return self.go_to(self._at + 1)
 
     def save(self, path: Path | None = None) -> None:
         """Write the text to the file (or to `path`, which the document then is) through a temporary file renamed
