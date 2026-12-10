@@ -158,6 +158,7 @@ class AnalysisPage:
         server = app.server
         server.trigger("chart_range")(self.on_range)
         server.trigger("chart_span")(self.on_span)
+        server.trigger("analysis_export")(self.export)
         self._reference_fields()
 
     # The run
@@ -827,8 +828,10 @@ class AnalysisPage:
         for key in CHARTS:
             client.ClientStateChange(value=key, change=f"window.mallardChart && window.mallardChart.update('{key}')")
 
-    def _chart(self, key: str, height: str = "100%") -> None:
-        html.Div(classes="m-chart", id=key, style=f"height: {height}")
+    def _chart(self, key: str, height: str, export: str) -> None:
+        csv = f"trigger('analysis_export', ['{export}', 'csv'])"
+        menu = self.app.exports.plot_menu(export, f"#{key}", True, csv, classes="m-chart")
+        html.Div(id=key, style=f"height: {height}", **menu)
 
     def _export_buttons(self, key: str, chart: str, csv_title: str = "The plot's data as CSV") -> None:
         images = self.app.images
@@ -959,7 +962,7 @@ class AnalysisPage:
                     "a_chart_hist",
                     "Every sample of these signals in the view, read from the run's files",
                 )
-            self._chart("a_chart_hist", "calc(100% - 32px)")
+            self._chart("a_chart_hist", "calc(100% - 32px)", "analysis-hist")
 
     def _histories_right(self) -> None:
         with html.Div(v_if="a_tab === 'histories'"):
@@ -981,17 +984,17 @@ class AnalysisPage:
                 with html.Div(classes="plot-head"):
                     html.Span("Signal, its running mean and 95 % interval over the window")
                     self._export_buttons("analysis-signal", "a_chart_sig")
-                self._chart("a_chart_sig", "calc(100% - 32px)")
+                self._chart("a_chart_sig", "calc(100% - 32px)", "analysis-signal")
             with html.Div(classes="a-cell"):
                 with html.Div(classes="plot-head"):
                     html.Span("Power spectral density (Welch)")
                     self._export_buttons("analysis-psd", "a_chart_psd")
-                self._chart("a_chart_psd", "calc(100% - 32px)")
+                self._chart("a_chart_psd", "calc(100% - 32px)", "analysis-psd")
             with html.Div(classes="a-cell"):
                 with html.Div(classes="plot-head"):
                     html.Span("Autocorrelation")
                     self._export_buttons("analysis-acf", "a_chart_acf")
-                self._chart("a_chart_acf", "calc(100% - 32px)")
+                self._chart("a_chart_acf", "calc(100% - 32px)", "analysis-acf")
 
     def _signal_right(self) -> None:
         with html.Div(v_if="a_tab === 'signal'"):
@@ -1045,7 +1048,7 @@ class AnalysisPage:
                         selected=("f.id === a_force",),
                     )
                 self._export_buttons("analysis-coef", "a_chart_coef")
-            self._chart("a_chart_coef", "calc(60% - 32px)")
+            self._chart("a_chart_coef", "calc(60% - 32px)", "analysis-coef")
             with html.Table(classes="a-table", v_if="a_coef.length"):
                 with html.Tr():
                     for h in ("", "mean", "95 %", "rms′", "min", "max", "amplitude", ""):
@@ -1170,7 +1173,7 @@ class AnalysisPage:
                     )
                     html.Span("/ L")
                 self._export_buttons("analysis-line", "a_chart_line")
-            self._chart("a_chart_line", "calc(100% - 56px)")
+            self._chart("a_chart_line", "calc(100% - 56px)", "analysis-line")
             html.Div("{{ a_ex_note }}", classes="muted a-note")
 
     def set_point(self, which: str, i: int, value: str) -> None:

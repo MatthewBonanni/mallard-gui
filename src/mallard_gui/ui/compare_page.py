@@ -242,7 +242,13 @@ class ComparePage:
                                 value=("x.id",),
                                 selected=("x.id === c_source",),
                             )
-                html.Div(v_html="c_plot", classes="plot", v_if="c_plot", id="c-plot", style="border-right: none")
+                html.Div(
+                    v_html="c_plot",
+                    v_if="c_plot",
+                    id="c-plot",
+                    style="border-right: none",
+                    **self.app.exports.plot_menu("compare", "#c-plot", classes="plot"),
+                )
                 html.Div("No probe or force series in these runs.", classes="notice", v_if="!c_sources.length")
                 with html.Div(classes="group-head"):
                     html.Span("REFERENCE DATA")

@@ -29,6 +29,7 @@ from ..export import (
     series_files,
 )
 from ..health import CRITICAL, INFO
+from .menu import context_menu
 
 if TYPE_CHECKING:
     from .app import App
@@ -46,6 +47,7 @@ class ExportPanel:
         self.state.x_pv = {"found": True, "title": ""}  # ParaView as it was last looked for (check_paraview)
         self._pv_poll: asyncio.TimerHandle | None = None
         self._cancel = False
+        app.server.trigger("plot_csv")(self.export_csv)
 
     def remember(self, key: str, spec: PlotSpec | None, source: CsvSeries | None = None) -> None:
         if spec is None:
@@ -267,6 +269,22 @@ class ExportPanel:
                 title="The plot's data as CSV (a probe file: every sample, with units)",
             )
             self.app.images.button(key, figure)
+
+    def plot_menu(self, key: str, figure: str, fit: bool = False, csv: str = "", **attrs: Any) -> dict[str, Any]:
+        """A plot's context menu: the CSV (`csv`, else this panel's) and image of its head, and for a chart that
+        zooms, Fit (its double click)."""
+        chart = figure.removeprefix("#")
+        fit_item = "{id: 'fit', label: 'Fit', shortcut: 'double-click', icon: icons.fit}, {separator: true}, "
+        items = (
+            ("[" + fit_item if fit else "[") + "{id: 'csv', label: 'Export CSV', icon: icons.download}, "
+            "{id: 'image', label: 'Export image ...', icon: icons.camera}]"
+        )
+        pick = (
+            f"$event.detail === 'fit' ? window.mallardChart.reset('{chart}') : "
+            f"$event.detail === 'csv' ? {csv or f"trigger('plot_csv', ['{key}'])"} : "
+            f"trigger('image_open', ['{key}', window.mallardImage.size('{figure}'), null])"
+        )
+        return context_menu(items, pick, label="'Plot'", **attrs)
 
     def layout_results_rows(self) -> None:
         """The results viewer's export rows, in its right panel."""

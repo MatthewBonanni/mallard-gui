@@ -5,8 +5,8 @@
 // {id, label, shortcut, icon (SVG markup), danger, disabled, reason} or {separator: true}; a disabled item stays
 // in the menu with its reason. A pick is a `menu-pick` event on the element whose detail is the item's id. The
 // element's own contextmenu handler runs first (a list selects the item there), and the menu is read after the
-// page has drawn that. `mallardContext.open(el, items, x, y, pick)` opens one from script. Arrow keys, Home and
-// End move, Enter or Space picks, Escape or Tab closes; the focus goes back to the element, or to its list when
+// page has drawn that (with `data-menu-pending`, once it is cleared). `mallardContext.open(el, items, x, y,
+// pick)` opens one from script. Arrow keys, Home and End move, Enter or Space picks, Escape or Tab closes; the focus goes back to the element, or to its list when
 // a pick removed it.
 //
 // Lists. A container with `data-list` holds items with `data-key`; `mallardList.click($event, sel)` is the
@@ -164,14 +164,25 @@
     (first || entries()[0])?.focus();
   }
 
+  // An element whose items wait for the server (`data-menu-pending`, a run's state after it is selected) opens
+  // once they are in, or after 2 s as they are.
+  function openWhenReady(owner, x, y, since = Date.now()) {
+    if (owner.dataset.menuPending && owner.isConnected && Date.now() - since < 2000) {
+      setTimeout(() => openWhenReady(owner, x, y, since), 50);
+      return;
+    }
+    if (owner.isConnected) open(owner, parse(owner), x, y);
+  }
+
   document.addEventListener("contextmenu", (ev) => {
     const owner = ev.target instanceof Element && ev.target.closest("[data-menu]");
     if (!owner || editable(ev.target)) return; // a right click closed any menu on its mousedown
+    if (!owner.dataset.menuPending && !owner.hasAttribute("data-key") && !parse(owner).length) return; // none here
     ev.preventDefault();
     if (ev.detail === -1) return; // ours, sent for a key below: opened there
     if (cur && cur.owner === owner && Date.now() - opened < 300) return; // the browser's after a key we took
     const x = ev.clientX, y = ev.clientY;
-    setTimeout(() => open(owner, parse(owner), x, y), 0); // after the element's handler has been drawn
+    setTimeout(() => openWhenReady(owner, x, y), 0); // after the element's handler has been drawn
   });
 
   document.addEventListener("keydown", (ev) => {
@@ -184,7 +195,7 @@
     const x = r.left + Math.min(24, r.width / 2), y = r.top + r.height;
     // The element's own handler sees a context menu event, as for a right click
     owner.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: -1 }));
-    setTimeout(() => open(owner, parse(owner), x, y), 0);
+    setTimeout(() => openWhenReady(owner, x, y), 0);
   });
 
   document.addEventListener("mousedown", (ev) => { if (cur && !cur.pop.contains(ev.target)) close(false); }, true);
