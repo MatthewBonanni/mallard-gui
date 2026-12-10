@@ -56,7 +56,7 @@ def dropdown(
             ("data_free", "data-free"),
             ("data_units", "data-units"),
         ],
-        __events=[("dd_pick", "dd-pick")],
+        __events=[("dd_pick", "dd-pick"), ("dd_active", "dd-active")],
         dd_pick=pick,
         **attrs,
     ):

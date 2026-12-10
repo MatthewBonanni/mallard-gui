@@ -206,6 +206,33 @@ def _r(x: float) -> float:
     return float(f"{x:.4g}")
 
 
+def _n(x: Any) -> str:
+    return f"{float(x):.4g}" if isinstance(x, (int, float)) and not isinstance(x, bool) else str(x)
+
+
+def summary(table: Any) -> str:
+    """A region in one line, to tell it from others in a list: its type and where it is ("box 0–1 × 0–0.5",
+    "sphere r=0.1 at (0.5, 0.5, 0)")."""
+    if not isinstance(table, Mapping):
+        return ""
+    kind = str(table.get("type") or "region")
+    c, size, r = table.get("center"), table.get("size"), table.get("radius")
+    lo, hi = table.get("min") or table.get("lo"), table.get("max") or table.get("hi")
+    numbers = (int, float)
+    if (
+        isinstance(c, list)
+        and isinstance(size, list)
+        and len(c) == len(size)
+        and all(isinstance(v, numbers) for v in [*c, *size])
+    ):
+        lo, hi = [a - b / 2 for a, b in zip(c, size, strict=True)], [a + b / 2 for a, b in zip(c, size, strict=True)]
+    if isinstance(lo, list) and isinstance(hi, list) and len(lo) == len(hi):
+        return f"{kind} " + " × ".join(f"{_n(a)}–{_n(b)}" for a, b in zip(lo, hi, strict=True))
+    if isinstance(r, numbers) and isinstance(c, list):
+        return f"{kind} r={_n(r)} at ({', '.join(_n(v) for v in c)})"
+    return kind
+
+
 # Edits
 
 

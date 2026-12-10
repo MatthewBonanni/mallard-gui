@@ -2736,19 +2736,22 @@
 2,
 3
 ],
-"type": "bool"
+"type": "bool",
+"description": "`true`: write the running time averages of the samples instead (columns `MEAN_<variable>`), sampled on the `[statistics]` schedule (below); default `false`"
 },
 "probes.boundary": {
 "dims": [
 2,
 3
-]
+],
+"description": "Instead of a type: a boundary zone name, or a list of them; each face is a sample (below)"
 },
 "probes.boundary_type": {
 "dims": [
 2,
 3
-]
+],
+"description": "Instead of, or with, `boundary`: every zone whose `[[boundaries]]` condition has this `type`, or `wall` for all walls"
 },
 "probes.copies": {
 "default": "\"combined\"",
@@ -2760,13 +2763,15 @@
 "values": [
 "combined",
 "each"
-]
+],
+"description": "`\"combined\"` (default): a region with `repeat` is one region; `\"each\"`: one probe per copy, `<name>_copy<k>`, each writing its reductions to `reductions_file` with `_copy<k>` before the extension ([Arrays of copies](docs/guide/geometry.md#arrays-of-copies))"
 },
 "probes.end": {
 "dims": [
 2,
 3
-]
+],
+"description": "(`line`, or without `type`) The ends of the line [m]"
 },
 "probes.fields": {
 "dims": [
@@ -2774,7 +2779,8 @@
 3
 ],
 "required": true,
-"type": "array"
+"type": "array",
+"description": "Any of the `[statistics]` fields, `U` and `RHOU` for all components, `Y_*` and `RHOY_*` for every species; and the averages `[statistics]` keeps (`MEAN_<A>`, `MEAN_U`, `COV_<A>_<B>`, `PHASE_<bin>_<A>`), each sample's the value of its cell in both `sampling` modes"
 },
 "probes.file": {
 "default": "\"probe_inlet_p.csv\"",
@@ -2786,7 +2792,8 @@
 2,
 3
 ],
-"type": "string"
+"type": "string",
+"description": "Output file, default `probe_<name>.csv`, `.h5`, `.vtkhdf` or `.pvd`; with `format = \"planes\"` a directory, default `probe_<name>.planes`"
 },
 "probes.format": {
 "default": "\"csv\"",
@@ -2800,7 +2807,8 @@
 "hdf5",
 "vtkhdf",
 "vtp"
-]
+],
+"description": "`csv` (default), `hdf5` (builds with `-DMallard_ENABLE_HDF5=ON`), `vtkhdf` (likewise: one VTKHDF `PolyData` file of the samples, as vertices or polylines, with their point values at every output time; ParaView opens it as a time series), `vtp`, or for a `plane`, `planes`: one file `<file>/<n>.plane` per output, which a [precursor inflow](docs/input.md#precursor-inflow-boundariesprecursor) reads ([format](docs/guide/probes.md#planes-for-precursor-inflows))"
 },
 "probes.interval": {
 "default": "1",
@@ -2808,14 +2816,16 @@
 2,
 3
 ],
-"type": "integer"
+"type": "integer",
+"description": "Every this many steps (default 1) / this much simulation time; with `time_interval` the time step is shortened to land on each output time, as for `[[write_data]]`"
 },
 "probes.moment_center": {
 "dimension": "length (m)",
 "dims": [
 2
 ],
-"type": "array"
+"type": "array",
+"description": "Point about which `moment` takes the moments, default the origin"
 },
 "probes.n_points": {
 "default": "0",
@@ -2823,7 +2833,8 @@
 2,
 3
 ],
-"type": "integer"
+"type": "integer",
+"description": "Samples of a curve, `[n_u, n_v]` of a `surface`, or a grid of samples of a region (below)"
 },
 "probes.name": {
 "dims": [
@@ -2831,19 +2842,22 @@
 3
 ],
 "required": true,
-"type": "string"
+"type": "string",
+"description": "Probe name"
 },
 "probes.pivot": {
 "dims": [
 2,
 3
-]
+],
+"description": "Transform of the geometry, as for [regions](docs/input.md#regions): scaled (a factor, or one per axis), then rotated (2D: `rotate = <degrees>`; 3D: `rotate = {axis = [x, y, z], angle = <degrees>}` or `{axes = [[...], [...], [...]]}`), both about `pivot` (default the origin), then translated"
 },
 "probes.point": {
 "dims": [
 2,
 3
-]
+],
+"description": "(`point`, `cut_plane`, or without `type`) The point [m]"
 },
 "probes.reductions": {
 "default": "[]",
@@ -2860,7 +2874,8 @@
 "min",
 "moment",
 "rms"
-]
+],
+"description": "Any of `integral`, `mean`, `favre`, `min`, `max`, `rms`, and for boundary probes `moment` (below); default none, and `[\"integral\", \"mean\", \"min\", \"max\"]` with `region`"
 },
 "probes.reductions_file": {
 "default": "\"probe_inlet_p_reductions.csv\"",
@@ -2872,19 +2887,22 @@
 2,
 3
 ],
-"type": "string"
+"type": "string",
+"description": "Default `probe_<name>_reductions.csv`"
 },
 "probes.reference": {
 "dims": [
 2,
 3
-]
+],
+"description": "`{rho, u = [...], p}`: free stream of `CF` and `CP`. Default: `[output] reference`"
 },
 "probes.region": {
 "dims": [
 2,
 3
-]
+],
+"description": "Instead of `type`: a [region](docs/input.md#regions), or the name of one in [`[regions]`](#named-regions-regions) or of the mesh, whose cells the probe reduces (below): weighted by `f V` for a filled region, or with `sampling = \"point\"` the reconstruction integrated over each cell's part inside; a surface, curve or points at its quadrature points (with `sampling`, and fluxes through surfaces, 2D curves); a 3D surface with `n_points` on a grid of samples, and a filled region with `n_points` samples at the nodes of a grid inside it too (below). Default none"
 },
 "probes.region.a": {
 "dims": [
@@ -3112,7 +3130,8 @@
 "dims": [
 2,
 3
-]
+],
+"description": "Transform of the geometry, as for [regions](docs/input.md#regions): scaled (a factor, or one per axis), then rotated (2D: `rotate = <degrees>`; 3D: `rotate = {axis = [x, y, z], angle = <degrees>}` or `{axes = [[...], [...], [...]]}`), both about `pivot` (default the origin), then translated"
 },
 "probes.samples": {
 "default": "true",
@@ -3120,7 +3139,8 @@
 2,
 3
 ],
-"type": "bool"
+"type": "bool",
+"description": "`false` writes only the reductions (default `true`)"
 },
 "probes.sampling": {
 "default": "\"cell\"",
@@ -3132,37 +3152,43 @@
 "values": [
 "cell",
 "point"
-]
+],
+"description": "`cell` (default): the average of the cell holding each sample. `point`: the value at the sample, from the reconstruction (see below); for a filled region, the reconstruction integrated over the region (below)"
 },
 "probes.scale": {
 "dims": [
 2,
 3
-]
+],
+"description": "Transform of the geometry, as for [regions](docs/input.md#regions): scaled (a factor, or one per axis), then rotated (2D: `rotate = <degrees>`; 3D: `rotate = {axis = [x, y, z], angle = <degrees>}` or `{axes = [[...], [...], [...]]}`), both about `pivot` (default the origin), then translated"
 },
 "probes.spectra": {
 "dims": [
 2,
 3
-]
+],
+"description": "Time spectra of the samples or reductions (table below); default none"
 },
 "probes.start": {
 "dims": [
 2,
 3
-]
+],
+"description": "(`line`, or without `type`) The ends of the line [m]"
 },
 "probes.time_interval": {
 "dims": [
 2,
 3
-]
+],
+"description": "Every this many steps (default 1) / this much simulation time; with `time_interval` the time step is shortened to land on each output time, as for `[[write_data]]`"
 },
 "probes.translate": {
 "dims": [
 2,
 3
-]
+],
+"description": "Transform of the geometry, as for [regions](docs/input.md#regions): scaled (a factor, or one per axis), then rotated (2D: `rotate = <degrees>`; 3D: `rotate = {axis = [x, y, z], angle = <degrees>}` or `{axes = [[...], [...], [...]]}`), both about `pivot` (default the origin), then translated"
 },
 "probes.type": {
 "default": "\"\"",
@@ -3179,7 +3205,8 @@
 "point",
 "points",
 "polyline"
-]
+],
+"description": "`point`, `points`, `line`, `polyline`, `circle`, `arc`, `curve`, `cut_plane`, `plane`, and in 3D `surface` (below); without it, `point` or `start`/`end` select a point or a line"
 },
 "radiation": {
 "dims": [

@@ -6,10 +6,11 @@ This is the GUI's logic without the UI: the trame app binds it to widgets, the t
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import threading
 import tomllib
-from collections.abc import Callable, Container
+from collections.abc import Callable, Container, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -178,6 +179,9 @@ class Row:
     help: dict[str, Any] = field(default_factory=dict)  # the key's catalog entry, for the key help
     entry: str = ""  # a link row's array entry (`sponges[1]`), which it can duplicate and delete
     free: bool = False  # its dropdown also takes a value not listed (names the check may not know yet)
+    new: str = ""  # its dropdown ends with "New…", which makes one of these ("regions") and names it
+    option_notes: dict[str, str] = field(default_factory=dict)  # option -> what it is, in one line
+    reference: str = ""  # it names something the case view draws ("regions", "zones"): its options preview it
     file: bool = False  # it names a file, chosen with the file dialog
     comp: dict[str, Any] = field(default_factory=dict)  # a composition's editor: basis, entries, sum, species
     fields: list[dict[str, str]] = field(default_factory=list)  # a field list's entries: problem, names covered
@@ -271,6 +275,22 @@ REQUIRED_NOTES = {
     "probes.fields": "Choose at least one field to sample",
 }
 REQUIRED_NOTE = "Required: the case can't run until this is set"
+# Catalog descriptions that say which values of the table's `type` read a key: "(`line`, or without `type`) ...",
+# or that it is an alternative to another key: "Instead of `type`: ...", "Instead of, or with, `boundary`: ...".
+FOR_VALUES = re.compile(r"^\((?P<list>(?:`[^`]+`|,|\s|or|and|without)+)\)")
+INSTEAD_OF = re.compile(r"^Instead of(?:, or with,)? (?:`(?P<key>[^`]+)`|a (?P<word>type)\b)")
+WHEN_TYPE = re.compile(r'^type = (?P<list>"[^"]+"(?:(?:, | or )"[^"]+")*)$')
+# FALLBACK, until Mallard's catalog says when these apply (no `for_types` or `when` for them): read only with some
+# values of the table, as `src/solver/probes.cpp` reads them. Each is (key, predicate on the entry, why not).
+APPLIES_FALLBACK: dict[str, tuple[Callable[[dict[str, Any]], bool], str]] = {
+    "probes.n_points": (
+        lambda e: "region" in e or e.get("type") not in ("point", "points", None),
+        "a point probe has one sample",
+    ),
+    "probes.copies": (lambda e: "region" in e, "only a probe over a region has copies"),
+    "probes.moment_center": (lambda e: "moment" in (e.get("reductions") or []), "read with the moment reduction"),
+    "probes.pivot": (lambda e: "rotate" in e or "scale" in e, "the center of rotate and scale"),
+}
 LOCAL_COORDINATE_KEYS = ("walls", "corners")  # read with origin and toward, by expressions of n, u and v
 # Arrays of tables headed by what they are rather than their key: (title, what having none means)
 ENTRY_HEADS = {
@@ -543,11 +563,21 @@ class Session:
         except (MallardError, OSError):
             pass
 
+    def field_targets(self) -> set[str]:
+        """The kinds of entry Mallard lists output fields for (`available` of `mallard list fields`)."""
+        listed = (self.case_fields or self.build_fields or {}).get("fields") or []
+        return {str(t) for d in listed if isinstance(d, dict) for t in d.get("available") or ()}
+
     def field_catalog(self, path: str) -> FieldCatalog | None:
-        """What a field list (`write_data[2].fields`) can name, or None when it is not one Mallard lists."""
-        if self.catalog_key(path) != "write_data.fields" or self.case_fields is None:
+        """What a field list (`write_data[2].fields`, `probes[0].fields`, `statistics.spectra.fields`) can name:
+        a `fields` key under a table Mallard lists fields for; None for any other key."""
+        key = self.catalog_key(path)
+        target, leaf = key.split(".", 1)[0], key.rpartition(".")[2]
+        listed = self.case_fields or self.build_fields
+        if leaf != "fields" or listed is None or target not in self.field_targets():
             return None
-        return FieldCatalog(self.case_fields, self.build_fields, "write_data", self._writes_where(path))
+        where = self._writes_where(path) if key == "write_data.fields" else None
+        return FieldCatalog(listed, self.build_fields, target, where)
 
     def _writes_where(self, fields: str) -> Where | None:
         """What a `[[write_data]]` entry's regions are, as the check reports them: the whole mesh; boundary zones,
@@ -1545,7 +1575,7 @@ class Session:
                 fill = preset.fills.get(preset.active or "", {}).get(self.catalog_key(path))
                 row.help = {**row.help, "preset": f"{preset.active}: {display_value(fill)}" if fill is not None else ""}
         form = self.form(path)
-        if form:
+        if form and not (choices.reference(leaf) and not isinstance(value, (dict, list))):
             row.type, row.widget = form, "toml"
             row.placeholder = row.placeholder or FORM_PLACEHOLDERS[form]
         if info and info.dimension and row.widget in ("number", "text") and not isinstance(value, (list, dict)):
@@ -1665,10 +1695,26 @@ class Session:
             return
         kind = choices.reference(leaf)
         names = self.names(kind) if kind else []
-        if names:
+        row.reference = kind if kind in ("regions", "zones") else ""
+        if kind == "regions":
+            row.widget, row.options, row.free, row.new = "select", names, True, "regions"
+            named = self.doc.get("regions")
+            named = named if isinstance(named, dict) else {}
+            row.option_notes = {n: setup_regions.summary(named[n]) if n in named else "of the mesh" for n in names}
+        elif names:
             row.widget, row.options, row.free = "select", names, kind != "species"
         elif choices.is_file_key(leaf, info.type if info else None, info.default_value if info else None, value):
             row.file = True
+
+    def new_region_for(self, path: str, bounds: Sequence[float]) -> str:
+        """A new named region (a rectangle, a box in 3D) in the middle of the domain, given to the key at `path`."""
+        dim = self.case_dim or 2
+        kind = "box" if dim == 3 else "rectangle"
+        region = setup_regions.add_region(self.doc, kind, dim, bounds)
+        name = region.removeprefix("regions.")
+        self.doc.set(path, name)
+        self.doc.commit()
+        return name
 
     def names(self, kind: str) -> list[str]:
         """The names defined in the case of a kind: its zones, its regions (named and the mesh's), the species of
@@ -1771,14 +1817,21 @@ class Session:
                     row.severity = row.severity or "warning"
                     rows.append(row)
                 continue
-            why = "" if k in value else self.unread_reason(sub)
-            if why and not (self.is_array(sub) or self.is_named(sub) or self.is_table(sub)):
-                row = self._row(sub, None, False)
-                row.readonly, row.widget, row.value, row.unread = True, "text", why, why
-                row.placeholder = row.unset = ""
+            why = self.irrelevant(sub)
+            named = choices.reference(k) and not isinstance(value.get(k), (dict, list))  # a name: one row
+            nests = not named and (self.is_array(sub) or self.is_named(sub) or self.is_table(sub))
+            if why and k not in value and not nests:  # a table keeps its group, its switch saying why
+                continue
+            if why and not nests:
+                row = self._row(sub, value[k], True)
+                row.unread = why
+                row.error = row.error or f"{k} does not apply here ({why}); Reset removes it"
+                row.severity = row.severity or "warning"
                 rows.append(row)
                 continue
-            if self.is_array(sub):
+            if named:
+                rows.append(self._row(sub, value.get(k), k in value))
+            elif self.is_array(sub):
                 nested += self._entries_groups(sub, depth + 1)
             elif self.is_named(sub):
                 nested.append(self._named_group(sub, depth + 1))
@@ -1793,6 +1846,46 @@ class Session:
         note = f"{sum(r.set for r in keys)} of {len(keys)} options set" if keys else ""
         own = Group(title, rows, note=note, id=path, depth=depth, collapsed=depth > 0 and not value)
         return [own, *nested] if rows or not nested else nested
+
+    def irrelevant(self, path: str) -> str:
+        """Why a key does not apply with the values its table has chosen, or "" when it does: the one test every
+        page's keys pass (`_table_groups`). From the catalog: the types that read it (`for_types`, `when`, or its
+        description's "(`a`, `b`) ..."), the key it is an alternative to ("Instead of `type`"), what the case's
+        catalog and gas model do not read; then APPLIES_FALLBACK."""
+        segments = parse_path(path)
+        if len(segments) < 2:
+            return ""
+        table = self.doc.get(format_path(segments[:-1]))
+        table = table if isinstance(table, dict) else {}
+        key = self.catalog_key(path)
+        info = self.general.get(key) or self.catalog.get(key)
+        kind = table.get("type")
+        if info is not None:
+            types = list(info.for_types)
+            if not types and (m := WHEN_TYPE.match(info.when or "")):
+                types = re.findall(r'"([^"]+)"', m.group("list"))
+            if not types and (m := FOR_VALUES.match(info.description)):
+                listed = re.findall(r"`([^`]+)`", m.group("list"))
+                values = set(self._type_values(format_path(segments[:-1])))
+                if values and set(listed) & values:
+                    types = [t for t in listed if t != "type"] + ([""] if "without `type`" in m.group("list") else [])
+            if types and (kind or "") not in types:
+                return f"not read by a {kind} entry" if kind else f"read with type {', '.join(t for t in types if t)}"
+            if m := INSTEAD_OF.match(info.description):
+                other = m.group("key") or m.group("word")
+                if other == "type" and kind:
+                    return f"an alternative to type, which is {kind}"
+                if other != "type" and other not in table and self.irrelevant(format_path([*segments[:-1], other])):
+                    return f"an alternative to {other}, which does not apply"
+        fallback = APPLIES_FALLBACK.get(key)
+        if fallback and not fallback[0](table):
+            return fallback[1]
+        return self.unread_reason(path)
+
+    def _type_values(self, table: str) -> list[str]:
+        cp = self.catalog_key(table)
+        info = self.general.get(f"{cp}.type") or self.catalog.get(f"{cp}.type")
+        return list(info.values) if info else []
 
     def unread_reason(self, path: str) -> str:
         """Why the case does not read a key Mallard has for a table, or "" when it does or that cannot be told: the
