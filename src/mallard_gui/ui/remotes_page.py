@@ -17,6 +17,7 @@ from ..config import Install, Remote, RemoteStore
 from ..remotes import Probe, probe
 from .fmt import number
 from .installs_panel import InstallsPanel
+from .menu import context_menu, delete_item, selectable_item, selectable_list
 from .panes import list_splitter, list_style, splitter
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ class RemotesPage:
         s = self.state
         s.rm_list = []
         s.rm_sel = ""
+        s.rm_pick = []  # the remotes selected in the list, for Remove and the menu; `rm_sel` is the one shown
         s.rm_new = False
         for f in FIELDS:
             s[f"rm_{f}"] = ""
@@ -55,6 +57,9 @@ class RemotesPage:
         s.rm_path = ""
         self.installs = InstallsPanel(self)
         s.queue_cmd = QUEUE_COMMAND
+        app.server.trigger("rm_select")(self.pick)
+        app.server.trigger("rm_delete")(self.delete)
+        app.server.trigger("rm_test")(self.test)
 
     @property
     def store(self) -> RemoteStore:
@@ -84,10 +89,17 @@ class RemotesPage:
             return "ok" if self._kube[name]["ok"] else "err"
         return ("ok" if self._probes[name].ok else "err") if name in self._probes else ""
 
+    def pick(self, name: str, sel: list[str]) -> None:
+        """A click in the list: the selection as the page made it, and the remote clicked shown."""
+        self.state.rm_pick = list(sel)
+        self.select(name)
+
     def select(self, name: str) -> None:
         r = self.store.remotes[name]
         s = self.state
         s.rm_sel, s.rm_new, s.rm_error = name, False, ""
+        if name not in s.rm_pick:
+            s.rm_pick = [name]
         s.rm_name, s.rm_host, s.rm_backend = r.name, r.host, r.backend
         s.rm_run_root = r.storage.get("run_root", "")
         s.rm_install_root = r.storage.get("install_root", "")
@@ -156,15 +168,18 @@ class RemotesPage:
         else:
             self.new()
 
-    def delete(self) -> None:
-        name = self.state.rm_sel
-        if not name:
+    def delete(self, names: list[str] | None = None) -> None:
+        """The remotes named (else the one shown) out of remotes.toml, in one write."""
+        names = [n for n in (names if names is not None else [self.state.rm_sel]) if n in self.store.remotes]
+        if not names:
             return
-        self.store.remove(name)
+        for name in names:
+            self.store.remove(name)
+            self._probes.pop(name, None)
         self.store.save()
-        self._probes.pop(name, None)
-        self.app.session.data.forget(name)
-        self.state.rm_sel = ""
+        for name in names:
+            self.app.session.data.forget(name)
+        self.state.rm_sel, self.state.rm_pick = "", []
         self._list()
         if self.state.rm_list:
             self.select(self.state.rm_list[0]["name"])
@@ -269,12 +284,31 @@ class RemotesPage:
                     click=self.new,
                     style="margin-left: auto",
                 )
-            with html.Div(classes="scroll"):
+            delete = "trigger('rm_delete', [rm_pick])"
+            menu = (
+                "[rm_pick.length === 1 && {id: 'test', label: 'Test connection', icon: icons.plug, "
+                "disabled: rm_testing, reason: 'Testing ...'}, rm_pick.length === 1 && {separator: true}, "
+                + delete_item("rm_pick.map(n => ({label: n, noun: 'remotes'}))", verb="'Remove'", icon="icons.trash")
+                + "].filter(Boolean)"
+            )
+            with html.Div(**selectable_list("rm_pick", delete, classes="scroll", role="listbox"), aria_label="Remotes"):
                 with html.Div(
                     v_for="r in rm_list",
                     key="r.name",
-                    classes=("['loc-row', 'rm-row', {sel: r.name === rm_sel}]",),
-                    click=(self.select, "[r.name]"),
+                    classes=("['loc-row', 'rm-row', {sel: rm_pick.includes(r.name)}]",),
+                    role="option",
+                    tabindex="0",
+                    **selectable_item(
+                        "rm_pick",
+                        "r.name",
+                        show="trigger('rm_select', [r.name, rm_pick])",
+                        shown="rm_sel",
+                        **context_menu(
+                            menu,
+                            f"$event.detail === 'delete' ? {delete} : $event.detail === 'test' && trigger('rm_test')",
+                            label="'Actions for ' + r.name",
+                        ),
+                    ),
                 ):
                     html.Span(v_html="icons.server", classes="ticon")
                     with html.Div(classes="loc-main"):

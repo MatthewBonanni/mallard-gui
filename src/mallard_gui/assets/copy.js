@@ -3,7 +3,6 @@
 // copy together. A text selection or a field keeps the browser's own copy.
 (() => {
   const ITEM = "[data-copy]";
-  let menu = null;
 
   async function write(text) {
     try {
@@ -42,11 +41,6 @@
     flash(feedback || item);
   }
 
-  function closeMenu() {
-    if (menu) menu.remove();
-    menu = null;
-  }
-
   function selectedText() {
     const sel = window.getSelection();
     return sel && !sel.isCollapsed && sel.toString().trim() !== "";
@@ -54,7 +48,6 @@
 
   document.addEventListener("click", (e) => {
     const button = e.target.closest && e.target.closest(".copy-btn");
-    if (menu && !(e.target.closest && e.target.closest(".copy-menu"))) closeMenu();
     if (!button) return;
     const item = button.closest(ITEM);
     if (!item) return;
@@ -65,28 +58,14 @@
 
   document.addEventListener("contextmenu", (e) => {
     const item = e.target.closest && e.target.closest(ITEM);
-    closeMenu();
-    if (!item || selectedText() || e.target.closest("input, textarea")) return;
+    if (!item || item.closest("[data-menu]") || selectedText() || e.target.closest("input, textarea")) return;
     e.preventDefault();
     const n = texts(item).length;
-    menu = document.createElement("div");
-    menu.className = "copy-menu";
-    menu.setAttribute("role", "menu");
-    const entry = document.createElement("button");
-    entry.type = "button";
-    entry.setAttribute("role", "menuitem");
-    entry.textContent = n > 1 ? `Copy ${n} messages` : "Copy";
-    entry.addEventListener("click", (ev) => { ev.stopPropagation(); copy(item); closeMenu(); });
-    menu.appendChild(entry);
-    document.body.appendChild(menu);
-    const w = menu.offsetWidth, h = menu.offsetHeight;
-    menu.style.left = `${Math.min(e.clientX, window.innerWidth - w - 4)}px`;
-    menu.style.top = `${Math.min(e.clientY, window.innerHeight - h - 4)}px`;
-    entry.focus();
+    const label = n > 1 ? `Copy ${n} messages` : "Copy";
+    window.mallardContext.open(item, [{ id: "copy", label }], e.clientX, e.clientY, () => copy(item));
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeMenu();
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "c" || e.shiftKey || e.altKey) return;
     if (selectedText()) return;
     const at = document.activeElement;
@@ -101,21 +80,11 @@
     copy(item);
   });
 
-  window.addEventListener("resize", closeMenu);
-  window.addEventListener("blur", closeMenu);
-
-  // A list's selection after a click on item `i`: alone; Cmd/Ctrl toggles it; Shift extends from the last one.
-  function pick(sel, i, e) {
+  // A list's selection after a click on item `i` of a list of indices (menu.js's rules).
+  const pick = (sel, i, e) => {
     sel = Array.isArray(sel) ? sel : [];
-    if (e && (e.metaKey || e.ctrlKey)) return sel.includes(i) ? sel.filter((j) => j !== i) : [...sel, i];
-    if (e && e.shiftKey && sel.length) {
-      const from = sel[sel.length - 1];
-      const out = [];
-      for (let j = Math.min(from, i); j <= Math.max(from, i); j++) out.push(j);
-      return from <= i ? out : out.reverse();
-    }
-    return [i];
-  }
+    return window.mallardList.select(sel, i, [...Array(Math.max(i, ...sel) + 1).keys()], e);
+  };
 
   // After the details of item `i` are asked for: the highlighted entry of `selector` scrolled into view.
   function reveal(selector) {

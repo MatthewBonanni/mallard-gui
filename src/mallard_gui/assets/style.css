@@ -1163,11 +1163,22 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .su-head .copy-btn { margin-left: auto; }
 .su-head .line.linkbtn { padding: 0; font-size: 11px; }
 .su-diag.focus { box-shadow: inset 3px 0 0 var(--m-accent); background: var(--m-accent-soft); }
-.copy-menu { position: fixed; z-index: 1000; min-width: 120px; padding: 4px; background: var(--m-raised);
-  border: 1px solid var(--m-border-strong); border-radius: var(--m-radius-lg); box-shadow: var(--m-shadow-2); }
-.copy-menu button { display: block; width: 100%; text-align: left; padding: 4px 10px; border: 0; background: none;
-  color: var(--m-text); font: inherit; font-size: 12px; border-radius: calc(var(--m-radius) - 2px); cursor: pointer; }
-.copy-menu button:hover, .copy-menu button:focus { background: var(--m-accent-soft); outline: none; }
+/* Context menus (menu.js): every right-click menu of the page */
+.ctx-menu { position: fixed; z-index: 1000; min-width: 180px; max-width: 360px; padding: 4px; background: var(--m-raised);
+  border: 1px solid var(--m-border-strong); border-radius: var(--m-radius-lg); box-shadow: var(--m-shadow-2);
+  font-size: 12px; user-select: none; -webkit-user-select: none; }
+.ctx-item { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 8px 2px 6px; color: var(--m-text);
+  border-radius: calc(var(--m-radius) - 2px); cursor: default; outline: none; }
+.ctx-item:focus { background: var(--m-accent-soft); }
+.ctx-item.danger:not([aria-disabled="true"]):focus { background: color-mix(in srgb, var(--m-danger) 16%, transparent);
+  color: var(--m-danger); }
+.ctx-item[aria-disabled="true"] { color: var(--m-text-muted); }
+.ctx-icon { width: 14px; height: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.ctx-icon svg { width: 14px; height: 14px; }
+.ctx-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ctx-why { font-size: 11px; line-height: 14px; color: var(--m-text-muted); white-space: normal; }
+.ctx-key { margin-left: 16px; color: var(--m-text-muted); font-size: 11px; }
+.ctx-sep { height: 1px; margin: 4px 6px; background: var(--m-border); }
 
 /* Alternatives: the selector of which one is in use, over a group per alternative */
 .prow.oneofrow > .pval, .prow.oneofrow > .pext { display: none; }
@@ -1217,6 +1228,7 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .fchip-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0;
   border: 0; background: none; color: var(--m-text-muted); cursor: pointer; border-radius: var(--m-radius-sm); }
 .fchip-x:hover { color: var(--m-text); background: var(--m-hover); }
+.fchip.sel { background: var(--m-accent-soft); border-color: var(--m-accent); }
 .fchips .fields-open { padding: 0 4px; height: 20px; font-size: var(--m-small); }
 .fpick-modal { width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 64px)); }
 .fpick-count { font-weight: 400; font-size: var(--m-small); font-variant-numeric: tabular-nums; }

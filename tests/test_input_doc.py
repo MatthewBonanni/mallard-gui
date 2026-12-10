@@ -132,3 +132,29 @@ def test_parse_value_rejects_wrong_type(text: str, type_: str) -> None:
 
 def test_format_value_inline_table() -> None:
     assert tomllib.loads("v = " + format_value({"a": 1, "b": [1.0, "x"]}))["v"] == {"a": 1, "b": [1.0, "x"]}
+
+
+def test_delete_entries_from_the_last_so_the_indices_given_hold_in_any_order(doc: InputDocument) -> None:
+    names = [p["name"] for p in doc.data["probes"]]
+    doc.delete_entries(["probes[0]", "probes[2]"])
+    assert [p["name"] for p in doc.data["probes"]] == [names[1]]
+    assert {k: v for k, v in doc.data.items() if k != "probes"} == {
+        k: v for k, v in tomllib.loads(TEXT).items() if k != "probes"
+    }
+    other = InputDocument(doc.path, TEXT)
+    other.delete_entries(["probes[2]", "probes[0]"])
+    assert other.text == doc.text
+
+
+def test_delete_entries_drops_an_entry_inside_another_one_deleted(doc: InputDocument) -> None:
+    n = len(doc.data["write_data"])
+    inline = next(i for i, w in enumerate(doc.data["write_data"]) if isinstance(w.get("regions"), list))
+    doc.delete_entries([f"write_data[{inline}].regions[1]", f"write_data[{inline}]", 'probes[name = "wall"]'])
+    assert len(doc.data["write_data"]) == n - 1
+    assert "wall" not in [p["name"] for p in doc.data["probes"]]
+
+
+def test_delete_entries_changes_nothing_when_one_is_missing(doc: InputDocument) -> None:
+    with pytest.raises(KeyError):
+        doc.delete_entries(["probes[0]", "probes[9]"])
+    assert doc.text == TEXT

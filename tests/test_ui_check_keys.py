@@ -97,7 +97,7 @@ def test_a_problem_copies_its_full_text_by_button_menu_and_keys(clip: Any) -> No
     eventually(lambda: clipboard(pg), lambda t: t == RHO)
     reset_clipboard(pg)
     rows.nth(4).click(button="right")  # the context menu
-    pg.locator(".copy-menu button", has_text="Copy").click()
+    pg.locator(".ctx-menu [role=menuitem]", has_text="Copy").click()
     eventually(lambda: clipboard(pg), lambda t: t.startswith("error E-KEY-UNUSED\nkey: initialize.u\n"))
     reset_clipboard(pg)
     rows.nth(3).click()  # select, then Cmd+C
@@ -110,7 +110,7 @@ def test_a_problem_copies_its_full_text_by_button_menu_and_keys(clip: Any) -> No
     parts = eventually(lambda: clipboard(pg).split("\n\n"), lambda p: len(p) == 3)
     assert parts[0] == RHO and "key: initialize.u" in parts[1] and "key: initialize.p" in parts[2]
     rows.nth(4).click(button="right")
-    assert pg.locator(".copy-menu button").inner_text() == "Copy 3 messages"
+    assert pg.locator(".ctx-menu [role=menuitem]").inner_text() == "Copy 3 messages"
     pg.keyboard.press("Escape")
 
 

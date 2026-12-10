@@ -40,6 +40,11 @@ and layout kept.
 
 - **Case tree** (left): every section of Mallard's key catalog, with each node's value and its error and
   warning counts. Zones, regions, probes and outputs are child nodes; + adds an entry.
+- **Selecting and deleting in lists** (the case tree, field chips, saved views, remotes): a click selects,
+  Cmd-click (Ctrl-click on Linux and Windows) adds or removes one, Shift-click selects a range. Right-click (or
+  Shift+F10, or the menu key) opens the item's menu: Delete counts what it deletes ("Delete 3 probes"), beside the
+  item's other actions. Delete or Backspace deletes the selection while the list has focus, never while typing in
+  a field; Escape clears it. Several entries go as one edit, which one Undo brings back.
 - **Properties** (right): the selected node's keys. Unset keys show their default (or the preset's value) as a
   placeholder; set keys have a reset button; entries have Duplicate and Delete. Hovering a key shows its help.
   A choice of literature models has an (i) button that opens the chosen model's theory section.

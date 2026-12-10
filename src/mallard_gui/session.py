@@ -2206,8 +2206,28 @@ class Session:
         return new
 
     def delete_entry(self, path: str) -> None:
-        self.doc.delete_entry(path)
+        self.delete_entries([path])
+
+    def delete_entries(self, paths: list[str]) -> None:
+        self.doc.delete_entries(paths)
         self.doc.commit()
+
+    def deletable(self, node_id: str) -> str | None:
+        """The entry a case-tree node deletes, as its Delete in Properties does: an array element, or a named
+        region's table; None for sections, zones, inline regions and the mesh's own."""
+        kind, _, ident = node_id.partition(":")
+        if kind == "el":
+            return ident
+        if kind == "region":
+            segments = parse_path(ident)
+            if (
+                len(segments) == 2
+                and isinstance(segments[0], str)
+                and self.is_named(segments[0])
+                and isinstance(self.doc.get(ident), dict)
+            ):
+                return ident
+        return None
 
     def _gas_model_group(self) -> Group:
         """The gas model as one choice, from Mallard's listing; its keys (`physics.gas`) leave the rows below. A model
