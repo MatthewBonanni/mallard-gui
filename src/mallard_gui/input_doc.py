@@ -644,6 +644,25 @@ class InputDocument:
         else:
             self.delete(path)
 
+    def delete_entries(self, paths: list[str]) -> None:
+        """`delete_entry` of each path, as one edit: array elements from the last, so the indices of the rest
+        still name them; an entry inside another one deleted goes with it. Nothing changes if one fails."""
+        resolved: list[Resolved] = []
+        for p in paths:
+            seg = self.resolve(p)
+            if _dig(self.data, seg) is None:
+                raise KeyError(f"{p} is not in the input")
+            if seg not in resolved:
+                resolved.append(seg)
+        outer = [s for s in resolved if not any(o != s and s[: len(o)] == o for o in resolved)]
+        before = self.text
+        try:
+            for seg in sorted(outer, key=lambda s: [(0, x) if isinstance(x, int) else (1, x) for x in s], reverse=True):
+                self.delete_entry(format_path(seg))
+        except (KeyError, ValueError):
+            self._set(before)
+            raise
+
     def duplicate_entry(self, path: str) -> str:
         """A copy of an array element right after it (its subtables too), or of a named entry under a new name;
         a `name` or `prefix` it has gets `_copy`, so the copy is not taken for the same entry. Returns its path."""

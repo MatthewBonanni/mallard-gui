@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from mallard_gui.project import Project
-from mallard_gui.views import SavedView, delete_view, save_view, views
+from mallard_gui.views import SavedView, delete_views, save_view, views
 
 
 def test_views_round_trip_through_the_project_file(cylinder_project: Path) -> None:
@@ -35,7 +35,7 @@ def test_views_round_trip_through_the_project_file(cylinder_project: Path) -> No
     assert "line" not in data["views"]["wake at t 40"]  # empty values are left out
     (again,) = views(Project.open(cylinder_project))
     assert again == view
-    delete_view(Project.open(cylinder_project), "wake at t 40")
+    delete_views(Project.open(cylinder_project), ["wake at t 40"])
     assert views(Project.open(cylinder_project)) == []
 
 

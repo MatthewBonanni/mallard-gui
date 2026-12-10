@@ -241,3 +241,21 @@ def test_a_key_whose_unit_depends_on_another_says_so_and_angles_stay_degrees(cyl
     rows = {r["path"]: r for g in s.properties("section:physics")["groups"] for r in g["rows"]}
     if "physics.sutherland_S" in rows:
         assert rows["physics.sutherland_S"]["unit"] == "K" and rows["physics.sutherland_S"]["widget"] != "quantity"
+
+
+def test_tree_nodes_delete_as_one_undo_step_and_only_entries_are_deletable(cylinder_project: Path) -> None:
+    from mallard_gui.setup import regions as rg
+
+    s = session(cylinder_project)
+    region = rg.add_region(s.doc, "rectangle", 2, (0.0, 1.0, 0.0, 1.0, 0.0, 0.0))
+    s.doc.commit()
+    before, steps = s.doc.text, len(s.doc.history)
+    assert s.deletable(f"region:{region}") == region
+    assert s.deletable("el:probes[1]") == "probes[1]"
+    assert s.deletable("section:probes") is s.deletable("zone:cylinder") is s.deletable("region:domain") is None
+    s.delete_entries([region, "probes[1]", "probes[0]"])
+    assert "regions" not in s.doc.data or not s.doc.data["regions"]
+    assert [p["name"] for p in s.doc.data["probes"]] == ["wall"]
+    assert len(s.doc.history) == steps + 1
+    s.doc.undo()
+    assert s.doc.text == before

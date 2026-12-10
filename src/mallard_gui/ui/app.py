@@ -30,7 +30,7 @@ from ..mallard import Diagnostic, Mallard, MallardError, Superseded
 from ..pagelog import PageLog
 from ..project import RunRecord
 from ..runlog import RunState
-from ..session import ActiveRun, RestartError, Session
+from ..session import ActiveRun, RestartError, Session, entries_noun
 from ..tokens import css_variables, load_tokens
 from ..view.scene import PRESETS, CaseScene
 from ..view.scene_ids import reference_id
@@ -55,6 +55,7 @@ from .health_panel import HealthPanel
 from .icons import ICONS
 from .image_export import ImageExport, ImageRequest, Target
 from .inspector import TYPING_EXPRESSION, Inspector
+from .menu import context_menu, delete_item, selectable_item, selectable_list
 from .monitor_plots import KEYS, MonitorPlots
 from .panes import BODY_STYLE, Panes, list_splitter, list_style, splitter
 from .paths import PathChooser
@@ -150,6 +151,20 @@ KEY_TIP = (
 )
 
 
+# The case tree's menu: Duplicate for one entry, Delete for the entries selected.
+TREE_MENU = (
+    "[n.del && tree_sel.length === 1 && {id: 'duplicate', label: 'Duplicate', icon: icons.copy}, "
+    "n.del && tree_sel.length === 1 && {separator: true}, "
+    + delete_item(
+        "tree.filter(t => tree_sel.includes(t.id) && t.del)",
+        icon="icons.trash",
+        noun="'entries'",
+        reason="'Sections, zones and mesh regions are not entries of ' + input_name",
+    )
+    + "].filter(Boolean)"
+)
+
+
 class App:
     def __init__(self, session: Session, server: Server | None = None) -> None:
         self.session = session
@@ -209,6 +224,7 @@ class App:
         s.tree = []
         s.collapsed = []
         s.selected = "section:boundaries"
+        s.tree_sel = ["section:boundaries"]  # the nodes selected for Delete and the menu; `selected` is shown
         s.props = {"title": "", "groups": []}
         s.problems = []
         s.prob_sel, s.report_focus = [], -1
@@ -285,6 +301,7 @@ class App:
         self.server.trigger("system_theme")(self.system_theme)
         self.server.trigger("toml_cursor")(self.select_line)
         self.server.trigger("mount_theme")(self.mount_theme)
+        self.server.trigger("tree_select")(self.tree_select)
 
     # Lifecycle
 
@@ -306,9 +323,13 @@ class App:
         tree = ses.tree()
         for n in tree:
             n["icon"] = SECTION_ICONS.get(n["id"].removeprefix("section:"), "other") if n["depth"] == 0 else ""
+            n["del"] = ses.deletable(n["id"]) or ""
+            n["noun"] = entries_noun([n["del"]]) if n["del"] else ""
         s.tree = tree
         if not any(n["id"] == s.selected for n in tree):
             s.selected = tree[0]["id"] if tree else ""
+        ids = {n["id"] for n in tree}
+        s.tree_sel = [i for i in s.tree_sel if i in ids] or [s.selected]
         s.props = self.inspector.props(s.selected)
         self.inspector.schedule_presets()
         for n in tree:
@@ -349,9 +370,16 @@ class App:
             "refs": list(d.refs),
         }
 
+    def tree_select(self, node_id: str, sel: list[str]) -> None:
+        """A click in the case tree: the selection as the page made it, and the node clicked shown."""
+        self.state.tree_sel = list(sel)
+        self.select(node_id)
+
     def select(self, node_id: str, from_view: bool = False, reveal: bool = True) -> None:
         s = self.state
         s.selected = node_id
+        if node_id not in s.tree_sel:
+            s.tree_sel = [node_id]
         s.props = self.inspector.props(node_id)
         s.key_help = None
         self.inspector.schedule_presets()
@@ -1220,6 +1248,7 @@ class App:
                     "mallard_gui/typing.js",
                     "mallard_gui/triad.js",
                     "mallard_gui/dropdown.js",
+                    "mallard_gui/menu.js",
                     "mallard_gui/copy.js",
                     "mallard_gui/pins.js",
                     "mallard_gui/zoom.js",
@@ -1427,7 +1456,12 @@ class App:
                 html.Span("Case")
                 self._check_status()
             with (
-                html.Div(classes="scroll case-tree", role="tree", aria_label="Case tree"),
+                html.Div(
+                    **selectable_list(
+                        "tree_sel", "trigger('tree_delete', [tree_sel])", classes="scroll case-tree", role="tree"
+                    ),
+                    aria_label="Case tree",
+                ),
                 html.Template(v_for="n in tree", key="n.id"),
             ):
                 with (
@@ -1442,15 +1476,26 @@ class App:
                 with html.Div(
                     v_show="!collapsed.includes('group:' + n.group) && !(n.parent && collapsed.includes(n.parent))",
                     classes=(
-                        "['tree-row', {sel: n.id === selected, child: n.depth > 0, "
+                        "['tree-row', {sel: tree_sel.includes(n.id), child: n.depth > 0, "
                         "absent: n.depth === 0 && (!n.present || n.feature === 'off')}]",
                     ),
                     role="treeitem",
                     tabindex="0",
-                    __properties=[("aria_expanded", "aria-expanded")],
-                    aria_expanded=("n.children ? String(!collapsed.includes(n.id)) : null",),
-                    click=(self.select, "[n.id]"),
-                    keydown_enter=(self.select, "[n.id]"),
+                    keydown_enter="trigger('tree_select', [n.id, [n.id]])",
+                    **selectable_item(
+                        "tree_sel",
+                        "n.id",
+                        show="trigger('tree_select', [n.id, tree_sel])",
+                        shown="selected",
+                        **context_menu(
+                            TREE_MENU,
+                            "$event.detail === 'delete' ? trigger('tree_delete', [tree_sel]) : "
+                            "$event.detail === 'duplicate' && trigger('insp_duplicate', [n.del])",
+                            label="'Actions for ' + n.label",
+                            __properties=[("aria_expanded", "aria-expanded")],
+                            aria_expanded=("n.children ? String(!collapsed.includes(n.id)) : null",),
+                        ),
+                    ),
                 ):
                     html.Span(
                         v_html="n.children ? icons.next : ''",

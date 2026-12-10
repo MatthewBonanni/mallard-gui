@@ -32,13 +32,14 @@ from ..viewer.colormaps import COLORMAPS, DEFAULT, color_at, css_gradient, svg_s
 from ..viewer.engine import COMPONENTS, ViewerError
 from ..viewer.k8s import SocketViewer
 from ..viewer.parallel import ParallelViewer
-from ..views import SavedView, delete_view, save_view, views
+from ..views import SavedView, delete_views, save_view, views
 from .copy import COPY_PROPS, copy_button
 from .dropdown import dropdown
 from .empty import empty_state
 from .fmt import grouped, number
 from .geometry_view import GeometryScene, want_geometry
 from .image_export import ImageRequest, Target
+from .menu import context_menu, delete_item, selectable_item, selectable_list
 from .panes import list_splitter, list_style, splitter
 from .section import note_row, section_bar, section_state
 
@@ -190,6 +191,7 @@ class ResultsPage:
         s.v_unavailable = []
         s.v_batch = False
         s.v_views = []
+        s.v_view_sel = []
         s.v_view_name = ""
         s.v_whole = {}  # the parallel viewer job a volume over the budget would take: ranks, text
         s.v_jobs = []
@@ -202,6 +204,8 @@ class ResultsPage:
         app.state.change("v_xray_opacity")(self._xray_opacity)
         server = app.server
         server.trigger("v_down")(self.mouse_down)
+        server.trigger("v_views_delete")(self.delete_views)
+        server.trigger("v_view_restore")(self.restore_view)
         server.trigger("v_move")(self.mouse_move)
         server.trigger("v_up")(self.mouse_up)
         server.trigger("v_wheel")(self.wheel)
@@ -1306,8 +1310,9 @@ class ResultsPage:
             await self._probe()
         self._request("full")
 
-    def delete_view(self, name: str) -> None:
-        delete_view(self.app.session.project, name)
+    def delete_views(self, names: list[str]) -> None:
+        delete_views(self.app.session.project, names)
+        self.state.v_view_sel = []
         self.state.v_views = self._view_list(self.state.v_run)
 
     # Post-processing jobs where the run is
@@ -2085,10 +2090,44 @@ class ResultsPage:
                     keydown_enter=(self.save_view, "[v_view_name]"),
                 )
                 html.Button("Save", classes="tb", click=(self.save_view, "[v_view_name]"), disabled=("!v_info.count",))
-        with html.Div(v_for="v in v_views", key="v.name", classes="tree-row child", style="padding-left: 8px"):
-            html.Span("{{ v.name }}", classes="tlabel", click=(self.restore_view, "[v.name]"), title="Restore")
-            html.Span("{{ v.field }} · step {{ v.step }}", classes="tval")
-            html.Button(v_html="icons.trash", classes="icon-btn", click=(self.delete_view, "[v.name]"), title="Delete")
+        delete = "trigger('v_views_delete', [v_view_sel])"
+        restore = "trigger('v_view_restore', [v.name])"
+        menu = (
+            "[v_view_sel.length === 1 && {id: 'restore', label: 'Restore', icon: icons.reset}, "
+            "v_view_sel.length === 1 && {separator: true}, "
+            + delete_item("v_view_sel.map(n => ({label: n, noun: 'views'}))", icon="icons.trash")
+            + "].filter(Boolean)"
+        )
+        with html.Div(**selectable_list("v_view_sel", delete, role="listbox"), aria_label="Saved views"):
+            with html.Div(
+                v_for="v in v_views",
+                key="v.name",
+                classes=("['tree-row', 'child', {sel: v_view_sel.includes(v.name)}]",),
+                style="padding-left: 8px",
+                role="option",
+                tabindex="0",
+                title="Restore",
+                keydown_enter=restore,
+                **selectable_item(
+                    "v_view_sel",
+                    "v.name",
+                    then=f"$event.metaKey || $event.ctrlKey || $event.shiftKey || {restore}",
+                    **context_menu(
+                        menu,
+                        f"$event.detail === 'delete' ? {delete} : $event.detail === 'restore' && {restore}",
+                        label="'Actions for ' + v.name",
+                    ),
+                ),
+            ):
+                html.Span("{{ v.name }}", classes="tlabel")
+                html.Span("{{ v.field }} · step {{ v.step }}", classes="tval")
+                html.Button(
+                    v_html="icons.trash",
+                    classes="icon-btn",
+                    __events=[("click_stop", "click.stop")],
+                    click_stop="trigger('v_views_delete', [[v.name]])",
+                    title="Delete",
+                )
 
     def _jobs(self) -> None:
         with html.Div(classes="group-head"):

@@ -15,11 +15,12 @@ from trame.widgets import html
 from ..fields import FieldCatalog
 from ..input_doc import format_path, parse_path
 from ..mallard import SITE, Mallard, MallardError, Superseded
-from ..session import SECTIONS, catalog_path
+from ..session import SECTIONS, catalog_path, entries_noun
 from ..units import dimension_of, si_unit
 from .copy import message
 from .disclosure import disclosure
 from .dropdown import dropdown
+from .menu import context_menu, delete_item, selectable_item, selectable_list
 from .paths import kind_for, project_relative
 
 if TYPE_CHECKING:
@@ -58,6 +59,7 @@ class Inspector:
         s.insp_new = {"open": False}  # a new entry or table's required keys, asked before it is written
         s.insp_new_texts = {}  # the field picker: its list's path, entries as picked, what they select
         s.fpick_groups = []
+        s.fchip_sel = []  # field-list chips selected, as `path|entry`
         s.fpick_q = ""
         s.feature_confirm = ""  # a feature with settings of the user's, asked before it is turned off
         s.expr_err = {}  # what Mallard says of the expression being typed, by key, until it is entered
@@ -70,6 +72,7 @@ class Inspector:
             ("insp_gas_model", self.gas_model),
             ("insp_duplicate", self.duplicate),
             ("insp_delete", self.delete),
+            ("tree_delete", self.delete_nodes),
             ("insp_reset", self.reset),
             ("insp_reveal", self.reveal),
             ("preset_choose", self.preset_choose),
@@ -274,6 +277,22 @@ class Inspector:
         node = self.session.node_of_key(format_path(parse_path(path)[:-1]))
         self._edited(None, node)
 
+    def delete_nodes(self, ids: list[str]) -> None:
+        """The case-tree nodes selected, deleted as one edit; those that are not entries are left."""
+        paths = [p for i in ids if (p := self.session.deletable(i))]
+        if not paths:
+            return
+        try:
+            self.session.delete_entries(paths)
+        except (KeyError, ValueError) as e:
+            self.state.props = {**self.state.props, "edit_error": str(e)}
+            return
+        self.session.doc.label_last(
+            f"Deleted {paths[0]}" if len(paths) == 1 else f"Deleted {len(paths)} {entries_noun(paths)}"
+        )
+        self.state.tree_sel = []
+        self._edited(None, self.session.node_of_key(format_path(parse_path(paths[0])[:-1])))
+
     def feature(self, path: str, on: bool, content: bool = False) -> None:
         """A feature's switch: on at once; off at once while it holds nothing of the user's, else after the
         confirmation in its group."""
@@ -452,17 +471,40 @@ class Inspector:
         if fp.get("path") and fp["entries"] != self.session.field_entries(fp["path"]):
             self._comp(self.session.set_fields, fp["path"], fp["entries"])
 
-    def fields_remove(self, path: str, entry: str) -> None:
-        self._comp(self.session.set_fields, path, [e for e in self.session.field_entries(path) if e != entry])
+    def fields_remove(self, path: str, entries: str | list[str]) -> None:
+        drop = {entries} if isinstance(entries, str) else set(entries)
+        self.state.fchip_sel = []
+        self._comp(self.session.set_fields, path, [e for e in self.session.field_entries(path) if e not in drop])
 
     def fields_cell(self) -> None:
         """A field list's entries as chips (a problem in red, with why), and the picker."""
-        with html.Div(v_if="r.widget === 'fields'", classes="fchips"):
+        mine = "fchip_sel.filter(k => k.startsWith(r.path + '|')).map(k => k.slice(r.path.length + 1))"
+        remove = f"trigger('fields_remove', [r.path, {mine}])"
+        with html.Div(
+            v_if="r.widget === 'fields'",
+            **selectable_list("fchip_sel", remove, classes="fchips", role="listbox"),
+            aria_label=("'Fields of ' + r.path",),
+        ):
             with html.Span(
                 v_for="e in r.fields",
                 key="e.name",
-                classes=("['fchip', {bad: !!e.problem}]",),
+                classes=("['fchip', {bad: !!e.problem, sel: fchip_sel.includes(r.path + '|' + e.name)}]",),
                 title=("e.problem || e.covers",),
+                role="option",
+                tabindex="0",
+                **selectable_item(
+                    "fchip_sel",
+                    "r.path + '|' + e.name",
+                    **context_menu(
+                        "["
+                        + delete_item(
+                            f"{mine}.map(n => ({{label: n, noun: 'fields'}}))", verb="'Remove'", icon="icons.x"
+                        )
+                        + "]",
+                        f"$event.detail === 'delete' && {remove}",
+                        label="'Actions for ' + e.name",
+                    ),
+                ),
             ):
                 html.Span("{{ e.name }}", classes="fchip-name")
                 html.Button(
@@ -470,7 +512,8 @@ class Inspector:
                     classes="fchip-x",
                     title=("'Remove ' + e.name",),
                     aria_label=("'Remove ' + e.name + ' from ' + r.path",),
-                    click=(self.fields_remove, "[r.path, e.name]"),
+                    __events=[("click_stop", "click.stop")],
+                    click_stop=(self.fields_remove, "[r.path, e.name]"),
                 )
             html.Button(
                 "{{ r.fields.length ? 'Edit' : 'Choose fields' }}",

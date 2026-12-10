@@ -5,6 +5,7 @@ line with their plot. Committed with the project, so a view reopens on any machi
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from dataclasses import field as dc_field
 from typing import Any
@@ -68,8 +69,9 @@ def save_view(project: Project, view: SavedView) -> None:
     project.save()
 
 
-def delete_view(project: Project, name: str) -> None:
+def delete_views(project: Project, names: Sequence[str]) -> None:
+    """The views named, out of the project file in one write."""
     table = dict(project.data.get("views") or {})
-    if table.pop(name, None) is not None:
+    if [table.pop(n) for n in names if n in table]:
         project.data["views"] = table
         project.save()
