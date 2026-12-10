@@ -55,11 +55,12 @@ if ($sum -and (Get-FileHash "$d\setup.exe").Hash -eq $sum.Line.Split(" ")[0]) { 
 
 ## First open of the unsigned app
 
-The app is not notarized (macOS) or code-signed (Windows) yet.
+The app is not notarized (macOS) or code-signed (Windows): both need paid developer programs.
 
 - **macOS:** the app is ad-hoc signed. One downloaded in a browser is blocked on first open: open System
   Settings > Privacy & Security and click Open Anyway. The terminal install command does not hit this, since
-  `curl` does not mark the download as quarantined.
+  `curl` does not mark the download as quarantined; for an app that is already blocked,
+  `xattr -dr com.apple.quarantine /Applications/Mallard.app` does the same as Open Anyway.
 - **Windows:** SmartScreen may warn about the installer; click More info > Run anyway.
 
 ## Mallard
