@@ -15,6 +15,10 @@
 [Linux (x86-64)](https://github.com/MatthewBonanni/mallard-gui/releases/latest/download/Mallard-linux-x86_64.AppImage) ·
 [Windows (x86-64)](https://github.com/MatthewBonanni/mallard-gui/releases/latest/download/Mallard-windows-x86_64-setup.exe)[^windows]
 
+The app isn't signed by Apple or Microsoft, so the first open shows a warning:
+on macOS, open System Settings → Privacy & Security and click **Open Anyway**;
+on Windows, click **More info → Run anyway**. ([Details](docs/install.md#first-open-of-the-unsigned-app))
+
 **Or install from a terminal** with [uv](https://docs.astral.sh/uv/getting-started/installation/), on any OS:
 
 ```sh
