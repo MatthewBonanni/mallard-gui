@@ -15,7 +15,7 @@ from trame.widgets import html
 from ..fields import FieldCatalog
 from ..input_doc import format_path, parse_path
 from ..mallard import SITE, Mallard, MallardError, Superseded
-from ..session import SECTIONS, catalog_path
+from ..session import SECTIONS, catalog_path, entries_noun
 from ..units import dimension_of, si_unit
 from .copy import message
 from .disclosure import disclosure
@@ -287,8 +287,9 @@ class Inspector:
         except (KeyError, ValueError) as e:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
-        text = f"Deleted {paths[0]}" if len(paths) == 1 else f"Deleted {len(paths)} entries"
-        self.state.undo_notice = {"text": text, "seq": next(self._seq)}
+        self.session.doc.label_last(
+            f"Deleted {paths[0]}" if len(paths) == 1 else f"Deleted {len(paths)} {entries_noun(paths)}"
+        )
         self.state.tree_sel = []
         self._edited(None, self.session.node_of_key(format_path(parse_path(paths[0])[:-1])))
 

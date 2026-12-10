@@ -69,8 +69,8 @@ def test_click_cmd_and_shift_select_and_the_menu_deletes_them_as_one_undo_step(w
     item.click()
     eventually(lambda: probes(path), lambda p: p == [])
     assert pg.locator(MENU).count() == 0
-    notice = pg.locator(".prop-notice", has_text="Deleted 3 entries")
-    notice.locator("button", has_text="Undo").click()
+    eventually(lambda: pg.evaluate("trame.state.get('doc_history')[0].label"), lambda t: t == "Deleted 3 probes")
+    pg.locator("button[aria-label='Undo']").click()
     eventually(lambda: probes(path), lambda p: p == ["wake_point", "wake_arc", "wall"])  # one step brings all back
 
 

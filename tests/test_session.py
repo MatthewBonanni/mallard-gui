@@ -249,13 +249,13 @@ def test_tree_nodes_delete_as_one_undo_step_and_only_entries_are_deletable(cylin
     s = session(cylinder_project)
     region = rg.add_region(s.doc, "rectangle", 2, (0.0, 1.0, 0.0, 1.0, 0.0, 0.0))
     s.doc.commit()
-    before, steps = s.doc.text, len(s.doc._undo)
+    before, steps = s.doc.text, len(s.doc.history)
     assert s.deletable(f"region:{region}") == region
     assert s.deletable("el:probes[1]") == "probes[1]"
     assert s.deletable("section:probes") is s.deletable("zone:cylinder") is s.deletable("region:domain") is None
     s.delete_entries([region, "probes[1]", "probes[0]"])
     assert "regions" not in s.doc.data or not s.doc.data["regions"]
     assert [p["name"] for p in s.doc.data["probes"]] == ["wall"]
-    assert len(s.doc._undo) == steps + 1
+    assert len(s.doc.history) == steps + 1
     s.doc.undo()
     assert s.doc.text == before

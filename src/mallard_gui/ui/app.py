@@ -30,7 +30,7 @@ from ..mallard import Diagnostic, Mallard, MallardError, Superseded
 from ..pagelog import PageLog
 from ..project import RunRecord
 from ..runlog import RunState
-from ..session import ActiveRun, RestartError, Session
+from ..session import ActiveRun, RestartError, Session, entries_noun
 from ..tokens import css_variables, load_tokens
 from ..view.scene import PRESETS, CaseScene
 from ..view.scene_ids import reference_id
@@ -324,8 +324,7 @@ class App:
         for n in tree:
             n["icon"] = SECTION_ICONS.get(n["id"].removeprefix("section:"), "other") if n["depth"] == 0 else ""
             n["del"] = ses.deletable(n["id"]) or ""
-            table = n["del"].split("[")[0].split(".")[0]
-            n["noun"] = "" if not n["del"] else table.replace("_", " ") if table.endswith("s") else "entries"
+            n["noun"] = entries_noun([n["del"]]) if n["del"] else ""
         s.tree = tree
         if not any(n["id"] == s.selected for n in tree):
             s.selected = tree[0]["id"] if tree else ""
