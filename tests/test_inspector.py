@@ -864,28 +864,38 @@ def test_a_region_the_entry_leaves_out_offers_its_type_alone(cylinder_project: P
     assert list(rows(s, "el:write_data[0]", "write_data[0].region")) == ["type"]
 
 
-def test_a_new_entry_or_table_writes_the_keys_mallard_requires_of_it(cylinder_project: Path) -> None:
-    """An empty [[triggers]] or [les.combustion] fails the input: what Add and Turn on ask for first. A key read
-    only for some values is required when a key beside it defaults to one of them."""
-    only = "`temperature` and `progress` only: laminar flame speed"
+def test_add_writes_an_entry_at_once_with_sensible_values_and_flags_what_is_left(cylinder_project: Path) -> None:
+    """Add once asked for the required keys in a dialog first: it now writes the entry with the values Mallard's
+    own messages suggest, and its page flags the required keys still unset, in plain words."""
+    s = session(cylinder_project)
+    new = s.add_entry("write_data")
+    assert {k: s.doc.get(new)[k] for k in ("fields", "interval")} == {"fields": ["RHO", "U", "P"], "interval": 100}
+    assert s.doc.get(s.add_entry("forces"))["zone"] == "cylinder"  # the case's one wall
+    trigger = s.add_entry("triggers")
+    assert s.doc.get(trigger) == {}
+    s.check()
+    shown = rows(s, f"el:{trigger}", trigger)
+    assert (shown["when"]["missing"], shown["do"]["missing"]) == (
+        "Write the condition, e.g. t > 0.5",
+        "Choose what to do once the condition holds",
+    )
+    assert shown["name"]["missing"] == ""
+
+
+def test_add_names_entries_in_plain_words_from_the_catalog_where_it_has_one_line(cylinder_project: Path) -> None:
+    """The menu once listed [[write_data]] and [[forces]] alone."""
+    long = (
+        "Samples of the solution on a geometry (points), or reductions over a region, every `interval` steps or"
+        " `time_interval` of time. Setup locates them."
+    )
     extra = {
-        "les.combustion.model": {"type": "string", "required": True, "values": ["pasr", "tfles"], "dims": [2, 3]},
-        "les.combustion.sensor": {"type": "string", "default": '"temperature"', "dims": [2, 3]},
-        "les.combustion.s_L": {"type": "number", "required": True, "description": only, "dims": [2, 3]},
-        "les.combustion.flame_table": {"type": "string", "required": True, "description": "`reaction` only, required"},
-        "les.combustion.C_u": {"type": "number", "default": "28.0", "description": "`charlette` only: constant"},
+        "write_data": {"type": "array", "form": "array", "description": "Snapshots of the solution (one series)."},
+        "probes": {"type": "array", "form": "array", "description": long},
     }
     s = session(cylinder_project, ExtraCatalog(extra))
-    assert s.required_keys("triggers") == ["do", "when"]
-    # T_burnt, T_unburnt and delta_L: required in the captured catalog, which describes none of them
-    assert s.required_keys("les.combustion") == ["T_burnt", "T_unburnt", "delta_L", "model", "s_L"]
-    new = s.add_entry("triggers", values=s.typed_values("triggers", {"when": "t > 1", "do": "stop"}))
-    assert s.doc.get(new) == {"when": "t > 1", "do": "stop"}
-    with pytest.raises(ValueError, match="s_L: "):
-        s.typed_values("les.combustion", {"model": "tfles", "s_L": "fast"})
-    s.set_feature("les", True)
-    s.set_feature("les.combustion", True, values=s.typed_values("les.combustion", {"model": "tfles", "s_L": "0.4"}))
-    assert s.doc.get("les.combustion") == {"model": "tfles", "s_L": 0.4}
+    assert s.entry_kind("write_data") == ("Field snapshots", "Snapshots of the solution")
+    assert s.entry_kind("probes") == ("Probe", "Samples of the solution on a geometry, or reductions over a region")
+    assert s.entry_kind("forces")[0] == "Forces on a boundary"
 
 
 def test_a_named_table_of_values_edits_its_entries_and_adds_one_by_name(cylinder_project: Path) -> None:
@@ -897,8 +907,9 @@ def test_a_named_table_of_values_edits_its_entries_and_adds_one_by_name(cylinder
     s.doc.set(f"{units}.n_m", "mm")
     shown = rows(s, "zone:farfield", units)["n_m"]
     assert (shown["value"], shown["readonly"], shown["entry"]) == ("mm", False, f"{units}.n_m")
-    assert s.required_keys(units) == ["name", "value"]
-    new = s.add_entry(units, values=s.typed_values(units, {"name": "T", "value": "degC"}))
+    with pytest.raises(ValueError, match="Name the entry"):
+        s.add_named_value(units, " ", "degC")
+    new = s.add_named_value(units, "T", "degC")
     assert s.doc.get(units) == {"n_m": "mm", "T": "degC"}
     with pytest.raises(ValueError, match="already set"):
         s.add_entry(units, values={"name": "T", "value": "K"})

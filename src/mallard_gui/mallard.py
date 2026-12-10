@@ -161,6 +161,14 @@ def catalog_text(text: str) -> str:
     return _CODE.sub(r"\1", _LINK.sub(r"\1", text))
 
 
+def first_sentence(text: str) -> str:
+    """A catalog description's first sentence as plain text, without its asides in parentheses."""
+    text = catalog_text(text)
+    while (bare := re.sub(r"\s*\([^()]*\)", "", text)) != text:
+        text = bare
+    return re.split(r"(?<=[.;:])\s", text.strip(), maxsplit=1)[0].rstrip(".;:")
+
+
 def catalog_html(text: str) -> str:
     """The same as HTML for the help strip: code as code, links as their text, everything else escaped."""
     out = html.escape(_LINK.sub(r"\1", text), quote=False)

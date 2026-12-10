@@ -154,8 +154,8 @@ KEY_TIP = (
 # The case tree's menu: for one node its Add items (its +), Show in the input and Duplicate; Delete for the
 # entries selected.
 TREE_MENU = (
-    "[...(tree_sel.length === 1 ? (n.adds || []).map((a, i) => ({id: 'add:' + i, label: 'Add ' + a.label, "
-    "icon: icons.plus})) : []), {separator: true}, "
+    "[...(tree_sel.length === 1 ? (n.adds || []).map((a, i) => ({id: 'add:' + i, label: 'Add ' + "
+    "a.label.charAt(0).toLowerCase() + a.label.slice(1), icon: icons.plus})) : []), {separator: true}, "
     "tree_sel.length === 1 && n.path && {id: 'reveal', label: 'Show in ' + input_name, icon: icons.toml}, "
     "n.del && tree_sel.length === 1 && {id: 'duplicate', label: 'Duplicate', icon: icons.copy}, "
     "{separator: true}, "
@@ -1349,7 +1349,6 @@ class App:
                 self.health.layout_toasts()
             self.setup.launch_dialog()
             self.inspector.fields_dialog()
-            self.inspector.new_dialog()
             self.paths.layout()
             self.expression_builder.layout()
             self.images.layout()  # above the builder, which exports through it
@@ -2009,6 +2008,7 @@ class App:
             self.inspector.checks_body()
             self.inspector.expression_error()
             message("r.error", "perr", v_if="r.error && !(r.path in expr_err)")
+            html.Div("{{ r.missing }}", classes="pmissing", v_if="r.missing && !r.error")
 
     def _check_status(self) -> None:
         with html.Button(

@@ -93,27 +93,57 @@ def test_add_on_a_section_writes_an_entry_and_selects_it(page: Any) -> None:
     eventually(lambda: toml(pg), lambda t: "[[sponges]]" in t)
 
 
-def test_add_on_triggers_asks_for_its_required_keys_before_writing_the_entry(page: Any) -> None:
-    """An empty [[triggers]] fails the input (when and do are required): Add asks for them first, and Cancel
-    writes nothing."""
+def output_menu(pg: Any) -> Any:
+    pg.click(".rail button[aria-label='Case setup']")
+    row = pg.locator(".case-tree .tree-row[data-key='section:output']")
+    row.hover()
+    row.locator("button.tadd").click()
+    menu = pg.locator(".add-menu")
+    menu.wait_for()
+    return menu
+
+
+def test_the_add_menu_names_outputs_in_plain_words_with_the_key_aside(page: Any) -> None:
+    """It once listed [[write_data]] and [[forces]] and nothing else."""
+    pg = page
+    menu = output_menu(pg)
+    items = menu.locator(".add-item")
+    titles = [t.strip() for t in items.locator(".add-title > span:first-child").all_inner_texts()]
+    assert titles[:2] == ["Field snapshots", "Forces on a boundary"]
+    assert items.first.locator(".add-key").inner_text() == "[[write_data]]"
+    assert items.first.locator(".add-desc").inner_text().startswith("Snapshots of the solution")
+    pg.keyboard.press("Escape")
+    pg.locator(".add-scrim").click(position={"x": 2, "y": 2})
+
+
+def test_add_writes_the_entry_selects_it_with_no_dialog_and_one_undo_removes_it(page: Any) -> None:
+    pg = page
+    before = toml(pg).count("[[write_data]]")
+    output_menu(pg).locator(".add-item", has_text="Field snapshots").click()
+    eventually(lambda: toml(pg), lambda t: t.count("[[write_data]]") == before + 1)
+    assert pg.locator("[role='dialog']").count() == 0
+    new = f"write_data[{before}]"
+    pg.wait_for_selector(f".prop-title .name:text-is('./solut/write_data_{before + 1}')")
+    chips = pg.locator(f".fchips[aria-label='Fields of {new}.fields'] .fchip-name")
+    eventually(chips.all_inner_texts, lambda names: names == ["RHO", "U", "P"])
+    assert 'fields = ["RHO", "U", "P"]\ninterval = 100' in toml(pg)
+    pg.get_by_role("button", name="Undo", exact=True).click()
+    eventually(lambda: toml(pg), lambda t: t.count("[[write_data]]") == before)
+
+
+def test_a_new_trigger_flags_its_required_keys_in_plain_words_and_focuses_the_first(page: Any) -> None:
+    """An empty [[triggers]] fails the input (when and do are required): Add once asked for them in a dialog."""
     pg = page
     select(pg, "Triggers")
     pg.locator(".group-head button[aria-label='Add triggers']").click()
-    form = pg.get_by_role("dialog", name="New [[triggers]] entry")
-    form.wait_for()
-    assert form.locator(".plabel").all_inner_texts() == ["do", "when"]
-    form.get_by_role("button", name="Cancel").click()
-    assert "[[triggers]]" not in toml(pg)
-    pg.locator(".group-head button[aria-label='Add triggers']").click()
-    form.get_by_role("button", name="Add", exact=True).click()
-    form.locator(".perr", has_text="do: required").wait_for()
-    assert "[[triggers]]" not in toml(pg)
-    form.get_by_label("when").fill("t > 1")
-    form.get_by_label("do").fill("stop")
-    form.get_by_role("button", name="Add", exact=True).click()
-    eventually(lambda: toml(pg), lambda t: '[[triggers]]\ndo = "stop"\nwhen = "t > 1"' in t)
-    assert form.count() == 0
-    pg.locator(".group-head button[title='Delete triggers[0]']").click()
+    eventually(lambda: toml(pg), lambda t: "[[triggers]]" in t)
+    pg.wait_for_selector(".prop-title .name:text-is('triggers[0]')")
+    missing = pg.locator(".pgroup .prow.missing")
+    eventually(lambda: missing.locator(".plabel").all_inner_texts(), lambda t: {"do", "when"} <= set(t))
+    when = pg.locator(".prow.missing", has=pg.locator("[aria-label='triggers[0].when']"))
+    assert when.locator(".pmissing").inner_text() == "Write the condition, e.g. t > 0.5"
+    eventually(lambda: pg.evaluate("document.activeElement.closest('.prow.missing') !== null"), lambda focused: focused)
+    pg.get_by_role("button", name="Undo", exact=True).click()
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" not in t)
 
 
@@ -121,10 +151,6 @@ def test_an_added_trigger_is_deleted_from_its_own_page_and_undone(page: Any) -> 
     pg = page
     select(pg, "Triggers")
     pg.locator(".group-head button[aria-label='Add triggers']").click()
-    form = pg.get_by_role("dialog", name="New [[triggers]] entry")
-    form.get_by_label("when").fill("t > 1")
-    form.get_by_label("do").fill("stop")
-    form.get_by_role("button", name="Add", exact=True).click()
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" in t)
     pg.wait_for_selector(".prop-title .name:text-is('triggers[0]')")
     pg.locator(".group-head button[title='Delete triggers[0]']").click()

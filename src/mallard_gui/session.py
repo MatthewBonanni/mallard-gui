@@ -6,7 +6,6 @@ This is the GUI's logic without the UI: the trame app binds it to widgets, the t
 from __future__ import annotations
 
 import json
-import re
 import tempfile
 import threading
 import tomllib
@@ -47,6 +46,7 @@ from .mallard import (
     bare_literal,
     catalog_html,
     catalog_text,
+    first_sentence,
     read_catalog,
     site_url,
 )
@@ -164,6 +164,7 @@ class Row:
     options: list[str] = field(default_factory=list)
     placeholder: str = ""
     required: bool = False
+    missing: str = ""  # a required key the input leaves unset: what it needs, in plain words
     error: str = ""
     severity: str = ""
     readonly: bool = False
@@ -232,10 +233,44 @@ class Group:
 
 
 RESUMABLE = ("stopped", "signal", "wall_time_limit")
-# A catalog description that opens with the values a key is read for: "`temperature` and `progress` only: ...".
-ONLY_FOR = re.compile(r"((?:`[^`]+`(?:,\s*|\s+and\s+|\s+or\s+)?)+)\s+only\b")
-# Or with the case it is read in, in parentheses: "(`table`) ...", "(mixtures) ...".
-READ_IN = re.compile(r"\(([^)]*)\)")
+# What Add calls an entry, in plain words, and a one-line description for a catalog with none (or only a long
+# one), worded after the catalog's (`mallard list keys`).
+ENTRY_KINDS: dict[str, tuple[str, str]] = {
+    "write_data": ("Field snapshots", "Snapshots of the solution and restart files"),
+    "forces": ("Forces on a boundary", "Write the force of the fluid on a boundary zone to a CSV file"),
+    "probes": ("Probe", "Samples of the solution on a geometry, or reductions over a region"),
+    "triggers": ("Trigger", "A condition on the run and what to do once it holds"),
+    "sponges": ("Sponge layer", "Relaxes the solution toward a reference state"),
+    "sources": ("Source term", "Source terms per unit volume"),
+    "boundaries": ("Boundary condition", "The condition on a boundary zone"),
+    "boundaries.data": ("Table", "A CSV table whose columns this entry's expressions can use"),
+    "initialize.data": ("Table", "A CSV table whose columns the initial state's expressions can use"),
+    "initialize.regions": ("Region state", "A state layered over the base state inside a region"),
+    "periodic": ("Periodic pair", "Pairs two boundary zones into a periodic seam"),
+    "regions": ("Region", "A named region any region key can give by its name"),
+    "mesh.curved": ("Curved boundary", "Projects a boundary zone onto the surface of a region"),
+    "particles.injectors": ("Particle injector", "Particles seeded at a point, on boundary zones or in a region"),
+    "particles.walls": ("Particle walls", "How particles interact with walls and symmetry planes"),
+    "particles.probes": ("Particle probe", "Statistics of particle expressions over the particles in a region"),
+    "particles.quantities": ("Particle quantity", "A value each particle follows along its path"),
+    "particles.trajectories": ("Particle trajectories", "A subset of the particles, written along their paths"),
+    "particles.crossings": ("Particle crossings", "Particles leaving through a boundary zone or crossing a surface"),
+    "particles.fluxes": ("Particle fluxes", "The particles crossing a surface, counted per interval"),
+    "statistics.conditional": ("Conditional statistics", "PDFs of a variable and the conditional means of fields"),
+}
+ONE_LINE = 80  # characters: a catalog description's first sentence longer than this gives way to ENTRY_KINDS'
+# A new entry's values for keys it must set, where Mallard's own messages suggest them: `mallard check` on an
+# entry without `fields` says 'Add fields = ["RHO", "U", "P"]'; one of `interval` or `time_interval` is needed.
+NEW_ENTRY_VALUES: dict[str, dict[str, Any]] = {"write_data": {"fields": ["RHO", "U", "P"], "interval": 100}}
+# What a required key the input leaves unset needs, in plain words (others: REQUIRED_NOTE).
+REQUIRED_NOTES = {
+    "write_data.fields": "Choose at least one field to save",
+    "forces.zone": "Choose the boundary zone to measure",
+    "triggers.when": "Write the condition, e.g. t > 0.5",
+    "triggers.do": "Choose what to do once the condition holds",
+    "probes.fields": "Choose at least one field to sample",
+}
+REQUIRED_NOTE = "Required: the case can't run until this is set"
 LOCAL_COORDINATE_KEYS = ("walls", "corners")  # read with origin and toward, by expressions of n, u and v
 # Arrays of tables headed by what they are rather than their key: (title, what having none means)
 ENTRY_HEADS = {
@@ -899,12 +934,15 @@ class Session:
         """Whether this case must set a key. The general catalog's `required` holds wherever a key is read at all
         (`initialize.file` only for a restart), so where the case reads the key's table its own catalog decides;
         the general catalog only speaks for a table the input has but the case's catalog does not know yet (an
-        entry just added)."""
+        entry just added) or a key in it the case's catalog does not list, or one it lists untyped that a
+        diagnostic names (its read failed: `when` of an empty `[[triggers]]`)."""
         key = self.catalog_key(path)
         parent = key.rpartition(".")[0]
         if self.case_catalog and parent in self.catalog:
             info = self.catalog.get(key)
-            return bool(info and info.required)
+            typed = info is not None and bool(info.type or info.default is not None or info.required or info.unset)
+            if info is not None and (typed or path not in {d.key for d in self.diagnostics}):
+                return info.required
         info = self.general.get(key)
         segments = parse_path(path)
         if info is None or len(segments) < 2 or not self.doc.has(format_path(segments[:-1])):
@@ -1452,6 +1490,8 @@ class Session:
             row.models = {v: {"url": m.url, "tip": m.tip(v), "cite": m.cite} for v, m in info.models.items()}
             row.notes = {v: {"summary": n.summary, "cost": n.cost, "why": n.why} for v, n in info.value_notes.items()}
             row.required = self.required(path)
+            if row.required and not set_:
+                row.missing = REQUIRED_NOTES.get(self.catalog_key(path), REQUIRED_NOTE)
             default = bare_literal(info.default_for(dim))
             if not set_ and not row.required:
                 row.unset = choices.unset_meaning(default, info.description, info.unset)
@@ -2105,70 +2145,44 @@ class Session:
             self.doc.delete(key)
         self.doc.commit()
 
-    def required_keys(self, table: str, type_: str = "") -> list[str]:
-        """The keys a new entry or table at `table` (of type `type_`) must set before Mallard accepts it: required
-        by the catalog with no default, read by its type. A key the catalog describes as read only for some values
-        ("`a` and `b` only: ...", "(`a`) ...") is required when a key beside it defaults to one of them; one read
-        in a case named in words ("(mixtures) ...") is not asked for. An entry's `name` and `prefix` are not among
-        them: Add makes them up."""
-        if self.entry_type(table) is not None:
-            return ["name", "value"]
-        cp = self.catalog_key(table)
-        keys = self.children(table)
-        defaults: set[str] = set()
-        for k in keys:
-            info = self.info(f"{cp}.{k}")
-            if info is not None and info.default is not None:
-                defaults.add(str(parse_value(info.default, None)))
-        if type_:
-            defaults.add(type_)
-        out = []
-        for k in keys:
-            info = self.info(f"{cp}.{k}")
-            if info is None or not info.required or info.default is not None or k in ("type", "name", "prefix"):
-                continue
-            if (info.required_for or info.for_types) and type_ not in (info.required_for or info.for_types):
-                continue
-            only = ONLY_FOR.match(info.description) or READ_IN.match(info.description)
-            if only and not set(re.findall(r"`([^`]+)`", only.group(1))) & defaults:
-                continue
-            out.append(k)
-        return out
+    def entry_kind(self, table: str) -> tuple[str, str]:
+        """What Add calls an entry of `table` in plain words, and what it is in one line: the catalog's first
+        sentence (without its asides) where it has a short one, else ENTRY_KINDS'."""
+        key = self.catalog_key(table)
+        title, blurb = ENTRY_KINDS.get(key, (key.rsplit(".", 1)[-1].replace("_", " ").capitalize(), ""))
+        described = [i.description for i in (self.catalog.get(key), self.general.get(key)) if i and i.description]
+        first = first_sentence(described[0]) if described else ""
+        return title, first if first and (len(first) <= ONE_LINE or not blurb) else blurb
 
-    def typed_values(self, table: str, texts: dict[str, str]) -> dict[str, Any]:
-        """Keys of `table` from texts as typed, typed by the catalog (a dimensional number in SI or with its
-        unit); ValueError naming the key whose text is not valid or is empty."""
-        entry = self.entry_type(table)
-        if entry is not None:
-            name, text = texts.get("name", "").strip(), texts.get("value", "")
-            if not name:
-                raise ValueError("name: required")
-            if not text.strip():
-                raise ValueError("value: required")
-            try:
-                return {"name": name, "value": parse_value(text, entry or None)}
-            except ValueError as e:
-                raise ValueError(f"value: {e}") from None
-        cp = self.catalog_key(table)
-        out: dict[str, Any] = {}
-        for k, text in texts.items():
-            info = self.info(f"{cp}.{k}")
-            if not text.strip():
-                raise ValueError(f"{k}: required")
-            try:
-                if info is not None and info.dimension:
-                    value, _ = store(text, "", info.dimension, self.nondimensional)
-                    expression = info.expression is not None
-                    out[k] = parse_value(text, None if expression else info.type) if isinstance(value, str) else value
-                else:
-                    out[k] = parse_value(text, info.type if info and info.type != "array|string" else None)
-            except (ValueError, UnitError) as e:
-                raise ValueError(f"{k}: {e}") from None
-        return out
+    def new_entry_values(self, array: str) -> dict[str, Any]:
+        """Values a new entry starts with for keys it must set that have a sensible choice: NEW_ENTRY_VALUES, and
+        the boundary zone of `[[forces]]` when the case has exactly one wall."""
+        key = self.catalog_key(array)
+        known = set(self.children(array))
+        values = {k: v for k, v in NEW_ENTRY_VALUES.get(key, {}).items() if k in known}
+        if key == "forces" and "zone" in known:
+            walls = [
+                b["name"]
+                for b in self.doc.get("boundaries") or []
+                if isinstance(b, dict) and "name" in b and str(b.get("type", "")).startswith("wall")
+            ]
+            if len(walls) == 1:
+                values["zone"] = walls[0]
+        return values
+
+    def add_named_value(self, table: str, name: str, text: str) -> str:
+        """An entry of a named table of values (`units = {n_m = "mm"}`) from its name and value as typed."""
+        entry = self.entry_type(table) or None
+        if not name.strip():
+            raise ValueError("Name the entry")
+        if not text.strip():
+            raise ValueError("Give it a value")
+        return self.add_entry(table, values={"name": name.strip(), "value": parse_value(text, entry)})
 
     def add_entry(self, array: str, type_: str = "", values: dict[str, Any] | None = None) -> str:
-        """A new entry of an array of tables or a named table: its `type` when chosen, the `values` given (its
-        `required_keys`), and a `name` (and `prefix`) the catalog requires made unique."""
+        """A new entry of an array of tables or a named table: its `type` when chosen, the `values` given (else
+        `new_entry_values`), and a `name` (and `prefix`) the catalog requires made unique. Required keys with no
+        sensible value stay unset, flagged where the entry is shown."""
         doc = self.doc
         leaf = str(parse_path(array)[-1])
         if self.entry_type(array) is not None:
@@ -2187,7 +2201,8 @@ class Session:
             while f"{type_ or leaf}_{n}" in names:
                 n += 1
             path = f"{array}.{type_ or leaf}_{n}"
-            doc.set(path, ({"type": type_} if type_ else {}) | (values or {}))
+            start = self.new_entry_values(array) if values is None else values
+            doc.set(path, ({"type": type_} if type_ else {}) | start)
             doc.commit()
             return path
         existing = doc.get(array) or []
@@ -2195,7 +2210,7 @@ class Session:
         n = len(existing) + 1
         while f"{leaf}_{n}" in taken or f"./solut/{leaf}_{n}" in taken:
             n += 1
-        values = ({"type": type_} if type_ else {}) | (values or {})
+        values = ({"type": type_} if type_ else {}) | (self.new_entry_values(array) if values is None else values)
         for k in self.children(array):
             info = self.info(f"{array}.{k}")
             if info is None or not info.required or info.default is not None or k in values:
@@ -2411,9 +2426,9 @@ class Session:
                 off.append(base)
                 g.collapsed = False
 
-    def set_feature(self, path: str, on: bool, mechanism: str = "", values: dict[str, Any] | None = None) -> None:
-        """Turn a table feature on (its table, with `values`, its `required_keys`; or its `enabled` key back to
-        the default) or off (its table and everything in it): one step to undo. Chemistry needs a mixture
+    def set_feature(self, path: str, on: bool, mechanism: str = "") -> None:
+        """Turn a table feature on (its table, empty, its required keys flagged where it is shown; or its `enabled`
+        key back to the default) or off (its table and everything in it): one step to undo. Chemistry needs a mixture
         with a mechanism, given as `mechanism` when the physics has none."""
         f = FEATURES[self.catalog_key(path)]
         if f.enabled_key and self._model_twin(f"{path}.{f.enabled_key}"):
@@ -2434,8 +2449,6 @@ class Session:
                 self.doc.set(path, {k: v for k, v in value.items() if k != f.enabled_key})
         elif on:
             self.doc.add_table(path)
-            for k, v in (values or {}).items():
-                self.doc.set(f"{path}.{k}", v)
         else:
             self.doc.delete_table(path)
         self.doc.commit()
