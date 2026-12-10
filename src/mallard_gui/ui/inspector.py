@@ -1437,7 +1437,8 @@ class Inspector:
                 classes="add-menu",
                 role="menu",
                 style=(
-                    "{left: Math.min(add_menu.x, window.innerWidth - 240) + 'px', top: Math.min(add_menu.y, window.innerHeight / 2 - 8) + 'px'}",
+                    "{left: Math.min(add_menu.x, window.innerWidth - 330) + 'px', "
+                    "top: Math.min(add_menu.y, window.innerHeight / 2 - 8) + 'px'}",
                 ),
                 __events=[("click_stop", "click.stop")],
             ):
