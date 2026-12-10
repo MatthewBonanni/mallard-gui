@@ -57,6 +57,7 @@ class Inspector:
         s.fpick = {"open": False}  # the field picker: its list's path, entries as picked, what they select
         s.insp_draft = {}  # a new entry of a named table of values: its table, name and value as typed
         s.insp_focus = {}  # what gets the focus once shown: a selector, and a count that changes each time
+        s.case_highlight = ""  # the region or zone a reference dropdown previews in the case view
         s.fpick_groups = []
         s.fchip_sel = []  # field-list chips selected, as `path|entry`
         s.fpick_q = ""
@@ -94,6 +95,9 @@ class Inspector:
             ("insp_expr", self.typing_expression),
             ("insp_points", self.points),
             ("insp_draft_add", self.draft_add),
+            ("insp_new_reference", self.new_reference),
+            ("insp_preview", self.preview),
+            ("insp_show", self.show),
         ):
             server.trigger(name)(fn)
 
@@ -192,6 +196,33 @@ class Inspector:
         self.state.insp_draft = {}
         self.session.doc.label_last(f"Added {new}")
         self._edited(new)
+
+    def new_reference(self, path: str, kind: str) -> None:
+        """ "New region…" in a region key's dropdown: a region in the middle of the domain, named by the key; one
+        step to undo. The key keeps the focus, its new region shown in the case view."""
+        try:
+            name = self.session.new_region_for(path, self.app.scene.bounds)
+        except (KeyError, ValueError) as e:
+            self.state.props = {**self.state.props, "edit_error": str(e)}
+            return
+        self.session.doc.label_last(f"New region {name} for {path}")
+        self._edited(None)
+
+    def preview(self, name: str) -> None:
+        """A reference dropdown's active option (a region, a zone) drawn as the selection is in the case view; ""
+        back to the page's own."""
+        app = self.app
+        shown = name if name in app.scene.blocks else app._block_of(self.state.selected)
+        self.state.case_highlight = name if name in app.scene.blocks else ""
+        app.scene.select(shown)
+        app._update_view()
+
+    def show(self, name: str) -> None:
+        """The camera framed on a region or zone a key names."""
+        if name in self.app.scene.blocks and self.app.scene.focus(name):
+            self.app.scene.select(name)
+            self.state.case_highlight = name
+            self.app._update_view()
 
     def _focus_missing(self) -> None:
         self._focus(".pgroup .prow.missing :is(input, button, select, [tabindex]):not([disabled])")

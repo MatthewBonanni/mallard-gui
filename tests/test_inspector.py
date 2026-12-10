@@ -134,9 +134,8 @@ def test_arrays_inside_a_table_add_entries_in_place(cylinder_project: Path) -> N
     assert tomllib.loads(s.doc.text)["initialize"]["regions"] == [{}]
     assert s.doc.text.index("[[initialize.regions]]") < s.doc.text.index("[[boundaries]]")
     entry = groups(s, "section:initialize")["initialize.regions[0]"]
-    assert entry["entry"] == new and "region" in {
-        g["id"].rsplit(".", 1)[-1] for g in s.properties("section:initialize")["groups"]
-    }
+    assert entry["entry"] == new
+    assert rows(s, "section:initialize", new)["region"]["widget"] == "select"  # the case's regions
 
 
 def test_the_catalog_alone_decides_keys_and_entry_types(cylinder_project: Path) -> None:
@@ -821,16 +820,19 @@ class LesCase(FakeMallard):
         return data
 
 
-def test_a_key_or_feature_the_case_does_not_read_is_greyed_with_why(cylinder_project: Path) -> None:
+def test_a_key_the_case_does_not_read_is_left_out_and_a_feature_says_why(cylinder_project: Path) -> None:
+    """Unread keys were once greyed rows; they are left out, as keys of another type are, unless set."""
     s = session(cylinder_project, LesCase())
     s.set_value("les.model", "smagorinsky")
     s.refresh_catalog()
     page = groups(s, "section:les")
     combustion = page["les.combustion"]["feature"]
     assert combustion["unavailable"] == "not read in this case; applies with a reacting viscous mixture"
+    shown = rows(s, "section:les", "les")
+    assert "Sc_t" not in shown and not shown["C"]["unread"]
+    s.set_value("les.Sc_t", "0.7")
     sc = rows(s, "section:les", "les")["Sc_t"]
-    assert (sc["readonly"], sc["unread"]) == (True, "not read with this case's settings")
-    assert not rows(s, "section:les", "les")["C"]["unread"]
+    assert sc["unread"] == "not read with this case's settings" and "does not apply" in sc["error"]
 
 
 def test_no_page_titles_a_group_in_capitals(cylinder_project: Path) -> None:
@@ -858,10 +860,14 @@ def test_an_inline_region_takes_its_keys_shapes_as_a_named_one(cylinder_project:
     assert s.info("write_data[2].region.edge").dimension == "length (m)"
 
 
-def test_a_region_the_entry_leaves_out_offers_its_type_alone(cylinder_project: Path) -> None:
-    """Which keys a region takes depends on its type: before one is chosen, not another entry's region's keys."""
+def test_a_region_the_entry_leaves_out_is_a_dropdown_of_the_cases_regions(cylinder_project: Path) -> None:
+    """It was once a nested table offering a type; a region is named from the case's, or made with "New region…"."""
     s = session(cylinder_project)
-    assert list(rows(s, "el:write_data[0]", "write_data[0].region")) == ["type"]
+    region = rows(s, "el:write_data[0]", "write_data[0]")["region"]
+    assert (region["widget"], region["new"], region["reference"]) == ("select", "regions", "regions")
+    s.set_value("regions.box", '{type = "rectangle", center = [0.5, 0.25], size = [1.0, 0.5]}')
+    notes = rows(s, "el:write_data[0]", "write_data[0]")["region"]["option_notes"]
+    assert notes["box"] == "rectangle 0–1 × 0–0.5"
 
 
 def test_add_writes_an_entry_at_once_with_sensible_values_and_flags_what_is_left(cylinder_project: Path) -> None:

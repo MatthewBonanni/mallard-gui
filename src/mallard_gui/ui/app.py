@@ -151,6 +151,8 @@ KEY_TIP = (
 )
 
 
+NEW_REFERENCE = "\u0001new"  # the value of a reference dropdown's "New…" option
+
 # The case tree's menu: for one node its Add items (its +), Show in the input and Duplicate; Delete for the
 # entries selected.
 TREE_MENU = (
@@ -317,6 +319,7 @@ class App:
         self.state.change("search")(self._search)
         self.server.trigger("palette_pick")(self.setup.palette_pick)
         self.server.trigger("goto_problem")(self.goto_problem)
+        self.server.trigger("set_key")(self.set_key)
         self.server.trigger("case_handle")(self.on_handle)
         self.server.trigger("case_camera")(self.on_camera)
         self.server.trigger("case_zoom")(self.on_zoom)
@@ -1921,10 +1924,15 @@ class App:
                 )
                 dropdown(
                     "r.value",
-                    "r.options.map(o => r.models[o] || (r.notes[o] && r.notes[o].cost) ? {value: o, label: o, "
-                    "note: [r.models[o] && r.models[o].cite, r.notes[o] && r.notes[o].cost].filter(Boolean)"
-                    ".join(' · ')} : o)",
-                    (self.set_key, "[r.path, $event.detail]"),
+                    "r.options.map(o => r.models[o] || (r.notes[o] && r.notes[o].cost) || r.option_notes[o] ? "
+                    "{value: o, label: o, note: [r.models[o] && r.models[o].cite, r.notes[o] && r.notes[o].cost, "
+                    "r.option_notes[o]].filter(Boolean).join(' · ')} : o)"
+                    f".concat(r.new ? [{{value: '{NEW_REFERENCE}', label: 'New ' + r.new.replace(/s$/, '') + '…'}}]"
+                    " : [])",
+                    (
+                        f"$event.detail === '{NEW_REFERENCE}' ? trigger('insp_new_reference', [r.path, r.new]) : "
+                        "trigger('set_key', [r.path, $event.detail])"
+                    ),
                     ("r.path",),
                     placeholder=(
                         "r.unset || !r.placeholder ? r.placeholder"
@@ -1932,6 +1940,15 @@ class App:
                     ),
                     free="r.free",
                     v_if="!r.readonly && r.widget === 'select'",
+                    dd_active="r.reference && trigger('insp_preview', [$event.detail])",
+                )
+                html.Button(
+                    v_html="icons.fit",
+                    v_if="!r.readonly && r.widget === 'select' && r.reference && r.value",
+                    classes="icon-btn pact show-ref",
+                    title=("'Show ' + r.value + ' in the case view'",),
+                    aria_label=("'Show ' + r.value + ' in the case view'",),
+                    click="trigger('insp_show', [r.value])",
                 )
                 self.inspector.model_button()
                 dropdown(

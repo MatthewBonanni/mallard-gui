@@ -3,7 +3,8 @@
 // open as a list under it with a search field that has the focus, so typing filters at once. Arrow keys move
 // through what is shown, Enter picks, Escape closes (the button keeps the focus), a click outside closes. With
 // data-free, text that names no option can be picked as typed. A pick is a `dd-pick` event on the button whose
-// detail is the value: the page's handler (`@dd-pick`) sends it on.
+// detail is the value: the page's handler (`@dd-pick`) sends it on. The option under the mouse or the arrows is a
+// `dd-active` event whose detail is its value ("" once the list closes), for a preview of it (a region in the view).
 (() => {
   let cur = null; // {button, pop, input, list, items, shown, active}
 
@@ -87,6 +88,11 @@
     }
     const act = cur.list.children[cur.active];
     if (act && act.scrollIntoView) act.scrollIntoView({ block: "nearest" });
+    const value = cur.shown[cur.active] ? cur.shown[cur.active].value : "";
+    if (value !== cur.previewed) {
+      cur.previewed = value;
+      cur.button.dispatchEvent(new CustomEvent("dd-active", { detail: value }));
+    }
   }
 
   function open(button, typed) {
@@ -127,9 +133,10 @@
 
   function close(refocus) {
     if (!cur) return;
-    const { button, pop } = cur;
+    const { button, pop, previewed } = cur;
     cur = null;
     pop.remove();
+    if (previewed) button.dispatchEvent(new CustomEvent("dd-active", { detail: "" }));
     button.removeAttribute("aria-expanded");
     if (refocus && button.isConnected) button.focus();
   }
