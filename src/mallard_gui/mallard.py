@@ -47,7 +47,11 @@ def find_mallard(explicit: str | None = None) -> Path:
     beside = Path(sys.executable).parent / "mallard"
     candidate = explicit or os.environ.get("MALLARD") or (str(beside) if beside.is_file() else shutil.which("mallard"))
     if not candidate:
-        raise MallardError("no mallard found: pass --mallard PATH, set $MALLARD, or put mallard on PATH")
+        raise MallardError(
+            "Mallard is not installed (no `mallard` on PATH). Install it: "
+            "https://matthewbonanni.github.io/mallard/docs/installation/ ; "
+            "if it is installed elsewhere, pass --mallard PATH or set $MALLARD"
+        )
     path = Path(candidate).expanduser()
     if path.is_dir():
         path = path / "mallard"
