@@ -1863,7 +1863,8 @@ class ResultsPage:
                             title="The probe over time" if kind == "time" else "Its power spectral density (Welch)",
                         )
                     self.app.exports.buttons("probe", "#v-probe-plot")
-                html.Div(v_html="v_probe_plot", v_if="v_probe_plot", id="v-probe-plot")
+                menu = self.app.exports.plot_menu("probe", "#v-probe-plot")
+                html.Div(v_html="v_probe_plot", v_if="v_probe_plot", id="v-probe-plot", **menu)
                 html.Div(
                     "Probe mode, then click the view; or type a point on the right.",
                     classes="notice",
@@ -1873,7 +1874,8 @@ class ResultsPage:
                 with html.Div(classes="plot-head"):
                     html.Span("{{ v_line_text || 'Line over time' }}")
                     self.app.exports.buttons("line", "#v-line-plot")
-                html.Div(v_html="v_line_plot", v_if="v_line_plot", id="v-line-plot")
+                menu = self.app.exports.plot_menu("line", "#v-line-plot")
+                html.Div(v_html="v_line_plot", v_if="v_line_plot", id="v-line-plot", **menu)
                 html.Div(
                     "Line mode, then click both ends; or type them on the right.",
                     classes="notice",

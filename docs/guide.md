@@ -45,6 +45,10 @@ and layout kept.
   Shift+F10, or the menu key) opens the item's menu: Delete counts what it deletes ("Delete 3 probes"), beside the
   item's other actions. Delete or Backspace deletes the selection while the list has focus, never while typing in
   a field; Escape clears it. Several entries go as one edit, which one Undo brings back.
+- **Right-click menus** elsewhere offer what the page already has: a section's Add items and Show in input.toml;
+  a key's Show in input.toml and Reset, an entry's Duplicate and Delete (Properties); a run's Continue,
+  Restart from, Checkpoint and Stop (Runs); a plot's Fit, Export CSV and Export image. A text field keeps the
+  browser's own menu.
 - **Properties** (right): the selected node's keys. Unset keys show their default (or the preset's value) as a
   placeholder; set keys have a reset button; entries have Duplicate and Delete. Hovering a key shows its help.
   A choice of literature models has an (i) button that opens the chosen model's theory section.

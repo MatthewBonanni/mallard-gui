@@ -151,10 +151,14 @@ KEY_TIP = (
 )
 
 
-# The case tree's menu: Duplicate for one entry, Delete for the entries selected.
+# The case tree's menu: for one node its Add items (its +), Show in the input and Duplicate; Delete for the
+# entries selected.
 TREE_MENU = (
-    "[n.del && tree_sel.length === 1 && {id: 'duplicate', label: 'Duplicate', icon: icons.copy}, "
-    "n.del && tree_sel.length === 1 && {separator: true}, "
+    "[...(tree_sel.length === 1 ? (n.adds || []).map((a, i) => ({id: 'add:' + i, label: 'Add ' + a.label, "
+    "icon: icons.plus})) : []), {separator: true}, "
+    "tree_sel.length === 1 && n.path && {id: 'reveal', label: 'Show in ' + input_name, icon: icons.toml}, "
+    "n.del && tree_sel.length === 1 && {id: 'duplicate', label: 'Duplicate', icon: icons.copy}, "
+    "{separator: true}, "
     + delete_item(
         "tree.filter(t => tree_sel.includes(t.id) && t.del)",
         icon="icons.trash",
@@ -162,6 +166,34 @@ TREE_MENU = (
         reason="'Sections, zones and mesh regions are not entries of ' + input_name",
     )
     + "].filter(Boolean)"
+)
+TREE_PICK = (
+    "$event.detail === 'delete' ? trigger('tree_delete', [tree_sel]) : "
+    "$event.detail === 'duplicate' ? trigger('insp_duplicate', [n.del]) : "
+    "$event.detail === 'reveal' ? (tab = 'toml', trigger('insp_reveal', [n.path])) : "
+    "$event.detail.startsWith('add:') && "
+    "trigger('insp_add', [n.adds[+$event.detail.slice(4)].path, n.adds[+$event.detail.slice(4)].type || ''])"
+)
+# A run's menu: the actions of its head, as they stand for it
+RUN_MENU = (
+    "[{id: 'continue', label: 'Continue', icon: icons.play, disabled: !run.can_continue, "
+    "reason: 'Cannot continue: ' + (run.continue_why || []).join('; ')}, "
+    "{id: 'restart', label: 'Restart from ...', icon: icons.restart, disabled: !run.can_restart || !!run_blocked, "
+    "reason: run_blocked ? 'The case: ' + run_blocked : 'No restart to start from, or the run is live'}, "
+    "{separator: true}, "
+    "{id: 'checkpoint', label: 'Checkpoint', icon: icons.bookmark, "
+    "disabled: !run.active || !(run.controls || {}).checkpoint, reason: 'The run is not live'}, "
+    "{id: 'stop', label: 'Stop', icon: icons.stop, danger: true, "
+    "disabled: !run.active || !(run.controls || {}).stop, reason: 'The run is not live'}]"
+)
+# A property row's menu: the actions of its key (Show in the input, Reset) and of its entry (Duplicate, Delete)
+PROP_MENU = (
+    "[r.label && r.set && r.path && {id: 'reveal', label: 'Show in ' + input_name, icon: icons.toml}, "
+    "r.set && r.path && (!r.readonly || r.other_dim) && {id: 'reset', icon: icons.reset, "
+    "label: r.origin === 'override' ? 'Revert to the preset' : 'Reset to the default'}, "
+    "r.entry && {separator: true}, "
+    "r.entry && {id: 'duplicate', label: 'Duplicate', icon: icons.copy}, "
+    "r.entry && {id: 'delete', label: 'Delete ' + r.entry, icon: icons.trash, danger: true}].filter(Boolean)"
 )
 
 
@@ -302,6 +334,14 @@ class App:
         self.server.trigger("toml_cursor")(self.select_line)
         self.server.trigger("mount_theme")(self.mount_theme)
         self.server.trigger("tree_select")(self.tree_select)
+        for name, fn in (
+            ("run_select", self.select_run),
+            ("run_continue", self.continue_run),
+            ("run_restart", self.pick_restart),
+            ("run_checkpoint", self.checkpoint_run),
+            ("run_stop", self.stop_run),
+        ):
+            self.server.trigger(name)(fn)
 
     # Lifecycle
 
@@ -1444,8 +1484,7 @@ class App:
                         shown="selected",
                         **context_menu(
                             TREE_MENU,
-                            "$event.detail === 'delete' ? trigger('tree_delete', [tree_sel]) : "
-                            "$event.detail === 'duplicate' && trigger('insp_duplicate', [n.del])",
+                            TREE_PICK,
                             label="'Actions for ' + n.label",
                             __properties=[("aria_expanded", "aria-expanded")],
                             aria_expanded=("n.children ? String(!collapsed.includes(n.id)) : null",),
@@ -1811,6 +1850,14 @@ class App:
             ),
             mouseenter="key_help = r.help",
             focusin="key_help = r.help",
+            **context_menu(
+                PROP_MENU,
+                "$event.detail === 'reveal' ? (tab = 'toml', trigger('insp_reveal', [r.path])) : "
+                "$event.detail === 'reset' ? trigger('insp_reset', [r.path]) : "
+                "$event.detail === 'duplicate' ? trigger('insp_duplicate', [r.entry]) : "
+                "$event.detail === 'delete' && trigger('insp_delete', [r.entry])",
+                label="'Actions for ' + (r.label || r.entry || r.path)",
+            ),
         ):
             html.Div(
                 "{{ r.label.replaceAll('_', '_\u200b') }}",
@@ -1966,7 +2013,17 @@ class App:
                     v_for="r in runs",
                     key="r.name",
                     classes=("['run-row', {sel: r.name === run_sel}]",),
-                    click=(self.select_run, "[r.name]"),
+                    tabindex="0",
+                    click="trigger('run_select', [r.name])",
+                    keydown_enter="trigger('run_select', [r.name])",
+                    contextmenu="run_sel === r.name || trigger('run_select', [r.name])",
+                    **context_menu(
+                        RUN_MENU,
+                        "trigger('run_' + $event.detail)",
+                        label="'Actions for ' + r.name",
+                        data_menu_pending=("run.name !== r.name ? '1' : null",),
+                        __properties=[("data_menu_pending", "data-menu-pending")],
+                    ),
                 ):
                     html.Span(
                         "{{ r.status === 'running' ? '▷' : r.status === 'finished' ? '✓' : "
@@ -2062,7 +2119,8 @@ class App:
                                     value=("p.id",),
                                     selected=(f"p.id === plot_choice[{i}]",),
                                 )
-                        html.Div(classes="m-chart", id=KEYS[i])
+                        menu = self.exports.plot_menu(f"monitor{i}", f"#{KEYS[i]}", True, classes="m-chart")
+                        html.Div(id=KEYS[i], **menu)
             with html.Div(classes="panel-head", v_if="run_sel"):
                 html.Span("Events")
                 html.Span("mallard.jsonl", classes="mono")

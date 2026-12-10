@@ -82,7 +82,7 @@ def test_right_click_outside_the_selection_selects_it_alone(world: tuple[Any, Pa
     eventually(lambda: selected(pg), lambda s: s == ["el:probes[2]"])
     pg.wait_for_selector(MENU)
     items = pg.locator(f"{MENU} [role=menuitem]").all_inner_texts()
-    assert items[0] == "Duplicate" and items[-1].startswith("Delete wall")
+    assert "Duplicate" in items and items[-1].startswith("Delete wall")
     pg.keyboard.press("Escape")
     assert pg.locator(MENU).count() == 0
     assert pg.evaluate("document.activeElement.dataset.key") == "el:probes[2]"  # the focus back on the row
@@ -128,8 +128,8 @@ def test_the_menu_opens_from_the_keyboard_and_moves_with_arrows(world: tuple[Any
     pg.keyboard.press("Shift+F10")
     pg.wait_for_selector(MENU)
     assert pg.locator(MENU).get_attribute("role") == "menu"
-    assert pg.evaluate("document.activeElement.textContent") == "Duplicate"
-    pg.keyboard.press("ArrowDown")
+    assert pg.evaluate("document.activeElement.getAttribute('role')") == "menuitem"
+    pg.keyboard.press("End")
     assert pg.evaluate("document.activeElement.textContent").startswith("Delete wake_arc")
     pg.keyboard.press("Enter")
     eventually(lambda: probes(path), lambda p: p == ["wake_point", "wall"])
