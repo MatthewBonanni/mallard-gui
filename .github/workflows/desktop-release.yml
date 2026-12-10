@@ -1,5 +1,6 @@
 # Builds the self-contained desktop app on macOS, Linux and Windows (desktop/package.py) and attaches the
-# bundles and SHA256SUMS to the GitHub release of the tag. Runs only for a pushed v* tag or by hand.
+# bundles, version-free copies of them (for the README's releases/latest/download/ links and install commands)
+# and SHA256SUMS to the GitHub release of the tag. Runs only for a pushed v* tag or by hand.
 name: Desktop release
 
 on:
@@ -84,6 +85,7 @@ jobs:
             [ -s "$f" ] || { echo "::error::missing $f"; ls -l; exit 1; }
           done
           set -- *; [ $# -eq 5 ] || { echo "::error::unexpected files: $*"; exit 1; }
+          for f in Mallard-"$v"-*; do cp "$f" "Mallard-${f#Mallard-"$v"-}"; done
           sha256sum Mallard-* > SHA256SUMS
           cat SHA256SUMS
       - name: Attach to the release
@@ -91,5 +93,5 @@ jobs:
         run: |
           gh release view "$TAG" > /dev/null 2>&1 \
             || gh release create "$TAG" --verify-tag --title "mallard-gui $TAG" \
-                 --notes "Desktop app for macOS (Apple Silicon), Linux and Windows; see the README's Install and run."
+                 --notes "Desktop app for macOS (Apple Silicon), Linux and Windows; see the README's Install."
           gh release upload "$TAG" Mallard-* SHA256SUMS --clobber

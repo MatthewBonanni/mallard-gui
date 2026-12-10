@@ -1,6 +1,6 @@
 # mallard-gui user guide
 
-Installation is in the [README](../README.md#install-and-run). The GUI drives the `mallard` command line: keys,
+Installation is in [install.md](install.md). The GUI drives the `mallard` command line: keys,
 defaults, diagnostics and run data all come from Mallard itself.
 
 ## Start
