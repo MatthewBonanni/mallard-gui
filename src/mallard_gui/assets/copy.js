@@ -100,5 +100,20 @@
     requestAnimationFrame(go);
   }
 
-  window.mallardCopy = { write, pick, reveal };
+  // A control shown after the server's next update (a new entry's first required key): focused once it is there.
+  function focus(selector) {
+    let tries = 0;
+    const go = () => {
+      const el = document.querySelector(selector);
+      if (el) {
+        el.scrollIntoView({ block: "nearest" });
+        el.focus();
+        return;
+      }
+      if (++tries < 40) setTimeout(go, 50);
+    };
+    requestAnimationFrame(go);
+  }
+
+  window.mallardCopy = { write, pick, reveal, focus };
 })();

@@ -10,13 +10,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from trame.widgets import html
+from trame.widgets import client, html
 
 from ..fields import FieldCatalog
 from ..input_doc import format_path, parse_path
 from ..mallard import SITE, Mallard, MallardError, Superseded
 from ..session import SECTIONS, catalog_path, entries_noun
-from ..units import dimension_of, si_unit
 from .copy import message
 from .disclosure import disclosure
 from .dropdown import dropdown
@@ -55,9 +54,9 @@ class Inspector:
         s.pts_draft = {}  # the point being typed: its key, index and boxes' texts, until they are written
         s.comp_ask = {}  # a switch between X and Y that would clear the values, waiting for the user
         s.oneof_ask = {}  # a switch to another alternative that would clear the keys of the one in use
-        s.fpick = {"open": False}
-        s.insp_new = {"open": False}  # a new entry or table's required keys, asked before it is written
-        s.insp_new_texts = {}  # the field picker: its list's path, entries as picked, what they select
+        s.fpick = {"open": False}  # the field picker: its list's path, entries as picked, what they select
+        s.insp_draft = {}  # a new entry of a named table of values: its table, name and value as typed
+        s.insp_focus = {}  # what gets the focus once shown: a selector, and a count that changes each time
         s.fpick_groups = []
         s.fchip_sel = []  # field-list chips selected, as `path|entry`
         s.fpick_q = ""
@@ -94,7 +93,7 @@ class Inspector:
             ("fields_remove", self.fields_remove),
             ("insp_expr", self.typing_expression),
             ("insp_points", self.points),
-            ("insp_new_add", self.new_add),
+            ("insp_draft_add", self.draft_add),
         ):
             server.trigger(name)(fn)
 
@@ -132,132 +131,74 @@ class Inspector:
             return {"key": keys[0], "loading": True, "active": str(self.session.doc.get(keys[0]) or "")}
         return view.to_dict()
 
-    def menu_items(self, add: dict[str, Any]) -> list[dict[str, str]]:
+    def menu_items(self, add: dict[str, Any]) -> list[dict[str, Any]]:
+        """Add's items for an array or named table: its kind in plain words with what it is (a heading over its
+        types, when it has them), the raw key muted beside."""
         path = add.get("path", "")
         types = add.get("types") or []
-        label = path.rsplit(".", 1)[-1]
+        title, blurb = self.session.entry_kind(path)
+        cp = self.session.catalog_key(path)
+        key = f"[[{cp}]]" if self.session.is_array(path) else f"[{cp}]"
         if not types:
-            return [{"path": path, "type": "", "label": f"new {label} entry"}]
-        return [{"path": path, "type": t, "label": t} for t in types]
+            return [{"path": path, "type": "", "label": title, "description": blurb, "key": key}]
+        head = {"title": title, "description": blurb, "key": key}
+        return [
+            {"path": path, "type": t, "label": f"{title}: {t}", "name": t, "head": head if i == 0 else {}}
+            for i, t in enumerate(types)
+        ]
 
-    def section_adds(self, sid: str) -> list[dict[str, str]]:
+    def section_adds(self, sid: str) -> list[dict[str, Any]]:
         """What the tree's + on a section adds: each array or named table of the section, by type."""
         tables = next((t for s, _, t in SECTIONS if s == sid), (sid,))
-        items: list[dict[str, str]] = []
+        items: list[dict[str, Any]] = []
         for t in tables:
             if t == "boundaries" or not (self.session.is_array(t) or self.session.is_named(t)):
                 continue
             spec = self.session._add_spec(t)
-            if not spec["path"]:
-                continue
-            for item in self.menu_items(spec):
-                items.append({**item, "label": f"[[{t}]] {item['type']}".strip() if len(tables) > 1 else item["label"]})
+            if spec["path"]:
+                items += self.menu_items(spec)
         return items
 
     # Entries
 
     def add(self, path: str, type_: str = "") -> None:
+        """A new entry at once, with sensible values, selected, its first required key focused; one step to undo.
+        A named table of values (`units = {n_m = "mm"}`) has no entry without a name: a blank row asks for it."""
         app = self.app
         self.state.add_menu = {"open": False, "items": [], "x": 0, "y": 0}
         if path in ("regions", "probes"):  # placed in the domain by the setup editor
             app.setup.act("add_region" if path == "regions" else "add_probe", type_)
             return
-        if self._ask_required("entry", path, type_):
+        if self.session.entry_type(path) is not None:
+            self.state.insp_draft = {"path": path, "name": "", "value": "", "error": ""}
+            self._focus(".prow.draft input")
             return
         try:
             new = self.session.add_entry(path, type_)
         except (KeyError, ValueError) as e:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
+        title, _ = self.session.entry_kind(path)
+        self.session.doc.label_last(f"Added {title[0].lower() + title[1:]}" + (f": {type_}" if type_ else ""))
+        self._edited(new)
+        self._focus_missing()
+
+    def draft_add(self, path: str, name: str, value: str) -> None:
+        try:
+            new = self.session.add_named_value(path, str(name), str(value))
+        except (KeyError, ValueError) as e:
+            self.state.insp_draft = {**self.state.insp_draft, "error": str(e)}
+            return
+        self.state.insp_draft = {}
+        self.session.doc.label_last(f"Added {new}")
         self._edited(new)
 
-    def _ask_required(self, kind: str, path: str, type_: str = "") -> bool:
-        """Open the form of the keys a new entry or table must set (`Session.required_keys`), if it has any: it is
-        written once they are filled, so the input never holds a table Mallard rejects."""
-        keys = self.session.required_keys(path, type_)
-        if not keys:
-            return False
-        cp = self.session.catalog_key(path)
-        rows = []
-        for k in keys:
-            info = self.session.info(f"{cp}.{k}")
-            dim = dimension_of(info.dimension) if info and not self.session.nondimensional else None
-            rows.append(
-                {
-                    "key": k,
-                    "values": list(info.values) if info else [],
-                    "type": (info.type or "") if info else "",
-                    "unit": si_unit(dim[1]) if dim else "",
-                    "description": (info.description if info else "").split(". ")[0],
-                }
-            )
-        what = f"[[{path}]]" if kind == "entry" and self.session.is_array(path) else f"[{path}]"
-        title = f"New {what} entry" + (f": {type_}" if type_ else "") if kind == "entry" else f"Turn on {what}"
-        self.state.insp_new = {"open": True, "kind": kind, "path": path, "type": type_, "title": title, "keys": rows}
-        self.state.insp_new_texts = {r["key"]: (r["values"][0] if r["values"] else "") for r in rows}
-        return True
+    def _focus_missing(self) -> None:
+        self._focus(".pgroup .prow.missing :is(input, button, select, [tabindex]):not([disabled])")
 
-    def new_add(self, texts: dict[str, str]) -> None:
-        new = dict(self.state.insp_new)
-        try:
-            values = self.session.typed_values(new["path"], {k: str(v) for k, v in texts.items()})
-            if new["kind"] == "entry":
-                path: str | None = self.session.add_entry(new["path"], new["type"], values)
-            else:
-                self.session.set_feature(new["path"], True, values=values)
-                path = None
-        except (KeyError, ValueError) as e:
-            self.state.insp_new = {**new, "error": str(e)}
-            return
-        self.state.insp_new = {"open": False}
-        self._edited(path)
-
-    def new_dialog(self) -> None:
-        with html.Div(classes="modal-scrim insp-new", v_if="insp_new.open"):
-            with html.Div(
-                classes="modal insp-new-modal",
-                role="dialog",
-                aria_label=("insp_new.title",),
-                keydown_esc="insp_new = {open: false}",
-            ):
-                with html.Div(classes="modal-head"):
-                    html.Span("{{ insp_new.title }}")
-                    html.Div(classes="grow")
-                    html.Span("required before it is written", classes="muted")
-                with html.Div(classes="modal-body insp-new-body"):
-                    with html.Div(v_for="k in insp_new.keys", key="k.key", classes="prow stack"):
-                        html.Div("{{ k.key }}", classes="plabel mono")
-                        with html.Div(classes="pval"):
-                            with html.Select(
-                                v_if="k.values.length",
-                                aria_label=("k.key",),
-                                change="insp_new_texts = {...insp_new_texts, [k.key]: $event.target.value}",
-                            ):
-                                html.Option(
-                                    "{{ v }}",
-                                    v_for="v in k.values",
-                                    key="v",
-                                    value=("v",),
-                                    selected=("v === insp_new_texts[k.key]",),
-                                )
-                            html.Input(
-                                v_else=True,
-                                aria_label=("k.key",),
-                                value=("insp_new_texts[k.key]",),
-                                spellcheck="false",
-                                input="insp_new_texts = {...insp_new_texts, [k.key]: $event.target.value}",
-                            )
-                            html.Span("{{ k.unit }}", classes="unit", v_if="k.unit")
-                        html.Div("{{ k.description }}", classes="muted insp-new-why", v_if="k.description")
-                message("insp_new.error", "perr", v_if="insp_new.error")
-                with html.Div(classes="actions"):
-                    html.Div(classes="grow")
-                    html.Button("Cancel", classes="btn", click="insp_new = {open: false}")
-                    html.Button(
-                        "Add",
-                        classes="btn primary",
-                        click="trigger('insp_new_add', [insp_new_texts])",
-                    )
+    def _focus(self, selector: str) -> None:
+        """The first element of the page `selector` matches gets the focus once it is shown."""
+        self.state.insp_focus = {"selector": selector, "n": int((self.state.insp_focus or {}).get("n", 0)) + 1}
 
     def duplicate(self, path: str) -> None:
         try:
@@ -300,16 +241,15 @@ class Inspector:
             self.state.feature_confirm = path
             return
         self.state.feature_confirm = ""
-        if on and self.session.doc.get(path) is None and self._ask_required("feature", path):
-            return
         try:
             self.session.set_feature(path, on)
         except (KeyError, ValueError) as e:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
-        if not on:
-            self.session.doc.label_last(f"Turned off {path}")
+        self.session.doc.label_last(f"Turned {'on' if on else 'off'} {path}")
         self._edited(None)
+        if on:
+            self._focus_missing()
 
     def feature_mechanism(self, path: str) -> None:
         """Chemistry on a case without a mechanism: the mechanism file first, then the mixture and the table."""
@@ -930,7 +870,34 @@ class Inspector:
                         click=self._open_menu("g.add.items"),
                     )
                 self.app._prop_rows()
+                self._draft_row()
         self._key_help_and_menu()
+
+    def _draft_row(self) -> None:
+        """A blank entry of a named table of values: its name and value, written once both are typed (Enter)."""
+        add = "trigger('insp_draft_add', [insp_draft.path, insp_draft.name, insp_draft.value])"
+        with html.Div(v_if="g.add && insp_draft.path && insp_draft.path === g.add.path", classes="prow draft"):
+            with html.Div(classes="plabel"):
+                html.Input(
+                    value=("insp_draft.name",),
+                    placeholder="name",
+                    aria_label=("'Name of the new entry of ' + insp_draft.path",),
+                    spellcheck="false",
+                    input="insp_draft = {...insp_draft, name: $event.target.value}",
+                    keydown_enter=add,
+                    keydown_esc="insp_draft = {}",
+                )
+            with html.Div(classes="pval"):
+                html.Input(
+                    value=("insp_draft.value",),
+                    placeholder="value",
+                    aria_label=("'Value of the new entry of ' + insp_draft.path",),
+                    spellcheck="false",
+                    input="insp_draft = {...insp_draft, value: $event.target.value}",
+                    keydown_enter=add,
+                    keydown_esc="insp_draft = {}",
+                )
+            message("insp_draft.error", "perr", v_if="insp_draft.error")
 
     def _open_menu(self, items: str) -> str:
         return (
@@ -1462,20 +1429,33 @@ class Inspector:
         )
 
     def _key_help_and_menu(self) -> None:
+        client.ClientStateChange(
+            value="insp_focus", change="insp_focus.selector && window.mallardCopy.focus(insp_focus.selector)"
+        )
         with html.Div(classes="add-scrim", v_if="add_menu.open", click="add_menu = {...add_menu, open: false}"):
             with html.Div(
                 classes="add-menu",
                 role="menu",
-                style=("{left: Math.min(add_menu.x, window.innerWidth - 240) + 'px', top: add_menu.y + 'px'}",),
+                style=(
+                    "{left: Math.min(add_menu.x, window.innerWidth - 240) + 'px', top: Math.min(add_menu.y, window.innerHeight / 2 - 8) + 'px'}",
+                ),
                 __events=[("click_stop", "click.stop")],
             ):
-                html.Div(
-                    "{{ i.label }}",
-                    v_for="i in add_menu.items",
-                    key="i.path + i.type",
-                    classes="add-item",
-                    role="menuitem",
-                    tabindex="0",
-                    click=(self.add, "[i.path, i.type]"),
-                    keydown_enter=(self.add, "[i.path, i.type]"),
-                )
+                with html.Template(v_for="i in add_menu.items", key="i.path + i.type"):
+                    with html.Div(v_if="i.head && i.head.title", classes="add-head", role="presentation"):
+                        with html.Div(classes="add-title"):
+                            html.Span("{{ i.head.title }}")
+                            html.Span("{{ i.head.key }}", classes="add-key")
+                        html.Div("{{ i.head.description }}", classes="add-desc", v_if="i.head.description")
+                    with html.Div(
+                        classes=("['add-item', {typed: !!i.type}]",),
+                        role="menuitem",
+                        tabindex="0",
+                        aria_label=("i.label",),
+                        click=(self.add, "[i.path, i.type]"),
+                        keydown_enter=(self.add, "[i.path, i.type]"),
+                    ):
+                        with html.Div(classes="add-title"):
+                            html.Span("{{ i.type ? i.name : i.label }}")
+                            html.Span("{{ i.key }}", classes="add-key", v_if="i.key")
+                        html.Div("{{ i.description }}", classes="add-desc", v_if="i.description")
