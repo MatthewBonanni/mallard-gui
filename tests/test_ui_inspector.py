@@ -89,7 +89,7 @@ def test_add_on_a_section_writes_an_entry_and_selects_it(page: Any) -> None:
     select(pg, "Sponges")
     pg.locator("button[title='Delete sponges[0]']").click()
     eventually(lambda: toml(pg), lambda t: "[[sponges]]" not in t)
-    pg.locator(".prop-notice button", has_text="Undo").click()
+    pg.get_by_role("button", name="Undo", exact=True).click()
     eventually(lambda: toml(pg), lambda t: "[[sponges]]" in t)
 
 
@@ -129,7 +129,7 @@ def test_an_added_trigger_is_deleted_from_its_own_page_and_undone(page: Any) -> 
     pg.wait_for_selector(".prop-title .name:text-is('triggers[0]')")
     pg.locator(".group-head button[title='Delete triggers[0]']").click()
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" not in t)
-    pg.locator(".prop-notice button", has_text="Undo").click()
+    pg.get_by_role("button", name="Undo", exact=True).click()
     eventually(lambda: toml(pg), lambda t: "[[triggers]]" in t)
     select(pg, "Triggers")
     pg.locator("button[title='Delete triggers[0]']").click()
@@ -198,7 +198,7 @@ def test_switching_presets_names_what_each_choice_does_to_the_users_changes(page
     )
     pending.locator(".actions .btn.primary").click()
     eventually(lambda: toml(pg), lambda t: 'preset = "second_order"' in t and 'riemann_solver = "HLL"' in t)
-    pg.locator(".prop-notice button", has_text="Undo").click()
+    pg.get_by_role("button", name="Undo", exact=True).click()
     eventually(lambda: toml(pg), lambda t: 'preset = "second_order"' not in t)
 
 

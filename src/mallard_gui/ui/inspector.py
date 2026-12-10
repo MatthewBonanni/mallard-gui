@@ -6,7 +6,6 @@ switching would change."""
 from __future__ import annotations
 
 import asyncio
-import itertools
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -43,13 +42,11 @@ class Inspector:
         self.app = app
         self.state = app.state
         self.session = app.session
-        self._seq = itertools.count(1)
         self._preset_task: asyncio.Future[None] | None = None
         s = self.state
         s.prop_open = {}  # groups the user opened (true) or closed (false), by id
         s.key_help = None
         s.add_menu = {"open": False, "items": [], "x": 0, "y": 0}
-        s.undo_notice = {}
         s.preset_pending = {}
         s.vec_err = {}  # a vector's components' problems, by key, until they are valid
         s.pts_err = {}  # the same for a list of points: by key, a list per point
@@ -75,7 +72,6 @@ class Inspector:
             ("insp_delete", self.delete),
             ("insp_reset", self.reset),
             ("insp_reveal", self.reveal),
-            ("insp_undo", self.undo),
             ("preset_choose", self.preset_choose),
             ("preset_apply", self.preset_apply),
             ("insp_file", self.choose_file),
@@ -274,7 +270,7 @@ class Inspector:
         except (KeyError, ValueError) as e:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
-        self.state.undo_notice = {"text": f"Deleted {path}", "seq": next(self._seq)}
+        self.session.doc.label_last(f"Deleted {path}")
         node = self.session.node_of_key(format_path(parse_path(path)[:-1]))
         self._edited(None, node)
 
@@ -293,10 +289,7 @@ class Inspector:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
         if not on:
-            self.state.undo_notice = {
-                "text": f"Turned off {path}: its settings left input.toml",
-                "seq": next(self._seq),
-            }
+            self.session.doc.label_last(f"Turned off {path}")
         self._edited(None)
 
     def feature_mechanism(self, path: str) -> None:
@@ -341,12 +334,8 @@ class Inspector:
         except (KeyError, ValueError) as e:
             self.state.props = {**self.state.props, "edit_error": str(e)}
             return
-        self.state.undo_notice = {"text": f"Gas model: {title}", "seq": next(self._seq)}
+        self.session.doc.label_last(f"Gas model: {title}")
         self._edited(None)
-
-    def undo(self) -> None:
-        self.state.undo_notice = {}
-        self.app.document.command("undo")
 
     def _edited(self, new: str | None, node: str | None = None) -> None:
         app, ses = self.app, self.session
@@ -697,7 +686,7 @@ class Inspector:
         if not pending.get("name"):
             return
         self.session.apply_preset(pending["key"], pending["name"], bool(keep))
-        self.state.undo_notice = {"text": f"Now using {pending['name']}", "seq": next(self._seq)}
+        self.session.doc.label_last(f"Now using {pending['name']}")
         self.app._refresh_case()
         self.app._schedule_check()
         self.app.document.reveal_lines(self.session.doc.spans_of([pending["key"]]))
@@ -707,9 +696,6 @@ class Inspector:
     def layout(self) -> None:
         """The panel's scrolling body: notices, the preset bar, the groups."""
         html.Div("{{ props.catalog_error }}", v_if="props.catalog_error", classes="prop-notice warn")
-        with html.Div(v_if="undo_notice.text", classes="prop-notice"):
-            html.Span("{{ undo_notice.text }}", classes="grow")
-            html.Button("Undo", classes="linkbtn", click=self.undo)
         self._preset_bar()
         with html.Div(v_for="g in props.groups", key="g.id", v_show=PARENTS_OPEN, classes="pgroup"):
             with disclosure(
