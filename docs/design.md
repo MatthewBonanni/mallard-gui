@@ -101,7 +101,8 @@ Where Mallard does not yet provide something, a `TODO(#issue)` in the source mar
   then zipped and put in a dmg. Linux and Windows pass the server to Tauri's `bundle.resources` for the
   AppImage, deb and NSIS installer.
 - `.github/workflows/desktop-release.yml` runs `package.py` on macOS (arm64), Ubuntu 22.04 (x86-64) and Windows
-  for a `v*` tag and attaches the bundles and `SHA256SUMS` to its release.
+  for a `v*` tag and attaches the bundles, version-free copies of them (for `releases/latest/download/` links)
+  and `SHA256SUMS` to its release.
 - A shell that uses an installed `mallard-gui` instead of a frozen server:
   `cd desktop/src-tauri && cargo tauri build --bundles app` (`deb` or `nsis` elsewhere); `cargo tauri dev` runs
   it from the checkout.
