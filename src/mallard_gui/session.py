@@ -290,6 +290,10 @@ APPLIES_FALLBACK: dict[str, tuple[Callable[[dict[str, Any]], bool], str]] = {
     "probes.copies": (lambda e: "region" in e, "only a probe over a region has copies"),
     "probes.moment_center": (lambda e: "moment" in (e.get("reductions") or []), "read with the moment reduction"),
     "probes.pivot": (lambda e: "rotate" in e or "scale" in e, "the center of rotate and scale"),
+    # Mallard 0.10's catalog lists the circle and arc keys among every probe's, undescribed
+    "probes.center": (lambda e: e.get("type") in ("circle", "arc"), "read by circle and arc probes"),
+    "probes.radius": (lambda e: e.get("type") in ("circle", "arc"), "read by circle and arc probes"),
+    "probes.angles": (lambda e: e.get("type") == "arc", "read by arc probes"),
 }
 LOCAL_COORDINATE_KEYS = ("walls", "corners")  # read with origin and toward, by expressions of n, u and v
 # Arrays of tables headed by what they are rather than their key: (title, what having none means)
@@ -1724,7 +1728,8 @@ class Session:
         if kind == "regions":
             named = self.doc.get("regions")
             out = list(named) if isinstance(named, dict) else []
-            out += [str(r["name"]) for r in (self.structure.regions if self.structure else []) if r["name"] not in out]
+            mesh = [str(r["name"]) for r in (self.structure.regions if self.structure else [])]
+            out += [n for n in mesh if n not in out and "[" not in n]  # not inline regions, which have no name
             return out
         if kind == "species":
             return list(self.species.names) if self.species else []

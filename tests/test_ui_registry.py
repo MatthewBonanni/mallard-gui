@@ -41,25 +41,27 @@ def test_a_probes_fields_use_the_field_picker(page: Any) -> None:
 
 def test_a_region_key_lists_the_regions_previews_one_on_hover_and_makes_a_new_one(page: Any) -> None:
     pg = page
-    select(pg, "wake_point")
-    dd = pg.locator(".dd[aria-label='probes[0].region']")
+    pg.click(".rail button[aria-label='Case setup']")
+    pg.locator(".case-tree .tree-row[data-key='el:write_data[0]']").click()
+    dd = pg.locator(".dd[aria-label='write_data[0].region']")
     dd.click()
     items = pg.locator(".dd-pop .dd-item")
     names = [t.strip() for t in items.locator(".dd-label").all_inner_texts()]
-    assert names[-1] == "New region…" and "near_wake" in names
-    items.filter(has_text="near_wake").first.hover()
-    eventually(lambda: pg.evaluate("trame.state.get('case_highlight')"), lambda h: h == "near_wake")
+    assert names[-1] == "New region…" and "cylinder" in names
+    assert not [n for n in names if "[" in n]  # an inline region has no name to give
+    items.filter(has_text="cylinder").first.hover()
+    eventually(lambda: pg.evaluate("trame.state.get('case_highlight')"), lambda h: h == "cylinder")
     pg.keyboard.press("Escape")
     eventually(lambda: pg.evaluate("trame.state.get('case_highlight')"), lambda h: h == "")
     dd.click()
     items.filter(has_text="New region…").click()
-    eventually(lambda: toml(pg), lambda t: "[regions.rectangle]" in t and 'region = "rectangle"' in t)
+    eventually(lambda: toml(pg), lambda t: 'rectangle = {type = "rectangle"' in t and 'region = "rectangle"' in t)
     dd.click()
     note = items.filter(has_text="rectangle").first.locator(".dd-note").inner_text()
     assert note.startswith("rectangle ") and "×" in note
     pg.keyboard.press("Escape")
     pg.get_by_role("button", name="Undo", exact=True).click()
-    eventually(lambda: toml(pg), lambda t: "[regions.rectangle]" not in t)
+    eventually(lambda: toml(pg), lambda t: 'rectangle = {type = "rectangle"' not in t)
 
 
 def test_a_new_point_probe_lists_only_the_keys_a_point_probe_reads(page: Any) -> None:
@@ -73,5 +75,6 @@ def test_a_new_point_probe_lists_only_the_keys_a_point_probe_reads(page: Any) ->
     eventually(lambda: labels(pg), lambda shown: {"name", "type", "point", "fields", "interval"} <= shown)
     shown = labels(pg)
     unwanted = {"boundary", "boundary_type", "start", "end", "copies", "moment_center", "n_points", "pivot", "region"}
+    unwanted |= {"angles", "center", "radius"}
     assert not unwanted & shown, unwanted & shown
     pg.get_by_role("button", name="Undo", exact=True).click()

@@ -21,6 +21,7 @@ def test_a_point_probe_shows_its_keys_and_not_those_of_other_geometries(cylinder
     shown = probe(cylinder_project, {"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]})
     assert {"name", "type", "point", "fields", "interval"} <= set(shown)
     hidden = {"boundary", "boundary_type", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
+    hidden |= {"angles", "center", "radius"}
     assert not hidden & set(shown), hidden & set(shown)
 
 
