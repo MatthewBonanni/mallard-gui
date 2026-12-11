@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.2.0 - 2026-12-11
+
+Install:
+
+- `uv tool install mallard-gui` from PyPI, or the desktop app from the latest release's version-free download
+  links. Without Mallard on PATH it says Mallard is not installed and links its installation guide.
+- The README says how to open the unsigned app the first time (macOS Open Anyway, Windows Run anyway).
+
+Editing a case:
+
+- Undo, Redo and a History menu in the top bar: every edit is a named step ("Set run.cfl = 0.5",
+  "Deleted 3 probes"), and History returns to any of them.
+- Add creates an entry at once, named in plain words with the raw key muted, selects it, and flags the keys
+  still required inline; no dialog.
+- Lists (case tree, field chips, saved views, remotes) select with click, Cmd/Ctrl-click and Shift-click and
+  delete with a right-click menu or the Delete key, as one step. Right-click menus on sections, inspector rows,
+  runs and plots offer the actions the page already has.
+- The inspector shows only the keys that apply to an entry's type and the case (a set key that does not apply
+  still shows, with why). Every field list uses the field picker; region and zone keys are dropdowns that
+  summarize each region and highlight it in the case view on hover.
+- Gas model: Reacting or Inert for finite-rate and flamelet gases, and Mallard's frozen flamelet table.
+- Expressions: a builder with variable and function pickers and a live preview by Mallard's evaluator; number
+  fields take expressions where the key does.
+- Key help from Mallard's catalog: tooltips and a collapsible help strip with a Reference link.
+
+Runs and results:
+
+- Restart from any restart file, with Mallard's per-key check before launch and the lineage in Outputs; launch
+  on SSH and Kubernetes remotes.
+- Health alerts from Mallard's health records and heartbeats.
+- Mallard's high-order view, drawn through each cell's polynomial; HDF5 builds' `case.vtkhdf` case views.
+- One image export control for every figure and view (SVG or PNG at a chosen resolution).
+
 ## 0.1.0 - 2026-11-23
 
 Design system:
