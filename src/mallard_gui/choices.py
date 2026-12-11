@@ -18,6 +18,7 @@ FILE_TYPES = ("path", "file")  # a catalog type that says so, should Mallard add
 _FILE_LEAF = re.compile(r"^(file|filename|\w+_file)$")
 _FILE_NAME = re.compile(r"^[^\s?:*<>|\"'(){}\[\]=]*[^/\s.]\.[A-Za-z][A-Za-z0-9_]{0,9}$")
 REFERENCES = {"zone": "zones", "boundary": "zones", "region": "regions", "balance": "species", "species": "species"}
+LISTS = {"regions": "regions", "zones": "zones", "walls": "zones"}  # keys that list names: what they name
 BASES = ("X", "Y")  # mole and mass fractions
 
 
@@ -39,6 +40,12 @@ def reference(leaf: str) -> str | None:
     if leaf in REFERENCES:
         return REFERENCES[leaf]
     return "species" if leaf.endswith("_species") else None
+
+
+def listed_reference(leaf: str) -> str | None:
+    """The kind of name a key lists (`write_data.regions`, `periodic.zones`): "zones" or "regions"; None for
+    other keys."""
+    return LISTS.get(leaf)
 
 
 def _is_number(text: str) -> bool:

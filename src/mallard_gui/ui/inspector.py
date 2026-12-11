@@ -58,6 +58,7 @@ class Inspector:
         s.insp_draft = {}  # a new entry of a named table of values: its table, name and value as typed
         s.insp_focus = {}  # what gets the focus once shown: a selector, and a count that changes each time
         s.case_highlight = ""  # the region or zone a reference dropdown previews in the case view
+        s.more_open = {}  # entries whose "More options" are shown, by group id
         s.fpick_groups = []
         s.fchip_sel = []  # field-list chips selected, as `path|entry`
         s.fpick_q = ""
@@ -900,7 +901,18 @@ class Inspector:
                         aria_label=("'Add the first of ' + g.add.path",),
                         click=self._open_menu("g.add.items"),
                     )
-                self.app._prop_rows()
+                self.app._prop_rows("g.rows.filter(r => !r.more)")
+                with html.Button(
+                    v_if="g.more",
+                    classes=("['linkbtn', 'more-options', {open: more_open[g.id]}]",),
+                    __properties=[("aria_expanded", "aria-expanded")],
+                    aria_expanded=("String(!!more_open[g.id])",),
+                    click="more_open = {...more_open, [g.id]: !more_open[g.id]}",
+                ):
+                    html.Span(v_html="icons.next", classes="chev")
+                    html.Span("{{ more_open[g.id] ? 'Fewer options' : 'More options (' + g.more + ')' }}")
+                with html.Template(v_if="g.more && more_open[g.id]"):
+                    self.app._prop_rows("g.rows.filter(r => r.more)")
                 self._draft_row()
         self._key_help_and_menu()
 
@@ -1149,6 +1161,8 @@ class Inspector:
                 v_for="c in r.checks",
                 key="c.value",
                 classes=("['check', {on: c.on, unknown: c.unknown}]",),
+                mouseenter="r.reference && trigger('insp_preview', [c.value])",
+                mouseleave="r.reference && trigger('insp_preview', [''])",
             ):
                 html.Input(
                     type="checkbox",
@@ -1167,6 +1181,14 @@ class Inspector:
                         html.Span("not accepted by this build", v_if="c.unknown", classes="check-why")
                     html.Span("{{ " + note + ".summary }}", v_if=f"{note} && {note}.summary", classes="check-summary")
                     html.Span("{{ " + note + ".why }}", v_if=f"{note} && {note}.why", classes="check-why")
+                    html.Span("{{ r.option_notes[c.value] }}", v_if="r.option_notes[c.value]", classes="check-summary")
+            html.Button(
+                "New region…",
+                v_if="r.new === 'regions'",
+                classes="linkbtn check-new",
+                title="Add a region in the middle of the domain to this list",
+                click="trigger('insp_new_reference', [r.path, r.new])",
+            )
 
     def model_button(self) -> None:
         """A choice of models from the literature: (i) opens the theory section of the one chosen (else the default)

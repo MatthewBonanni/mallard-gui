@@ -10,7 +10,7 @@ import re
 import tempfile
 import threading
 import tomllib
-from collections.abc import Callable, Container, Sequence
+from collections.abc import Callable, Container, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -181,6 +181,7 @@ class Row:
     free: bool = False  # its dropdown also takes a value not listed (names the check may not know yet)
     new: str = ""  # its dropdown ends with "New…", which makes one of these ("regions") and names it
     option_notes: dict[str, str] = field(default_factory=dict)  # option -> what it is, in one line
+    more: bool = False  # one of its entry's other options, behind "More options" (`Session._more_options`)
     reference: str = ""  # it names something the case view draws ("regions", "zones"): its options preview it
     file: bool = False  # it names a file, chosen with the file dialog
     comp: dict[str, Any] = field(default_factory=dict)  # a composition's editor: basis, entries, sum, species
@@ -196,6 +197,18 @@ class Row:
 
     def to_dict(self) -> dict[str, Any]:
         return dict(vars(self))
+
+
+def strings(value: Any) -> Iterator[str]:
+    """Every string in a value, through its tables and arrays."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
 
 
 @dataclass
@@ -233,6 +246,7 @@ class Group:
             "error": self.error,
             "severity": self.severity,
             "rows": [r.to_dict() for r in self.rows],
+            "more": sum(r.more for r in self.rows),  # how many of its rows are behind "More options"
         }
 
 
@@ -280,6 +294,18 @@ REQUIRED_NOTE = "Required: the case can't run until this is set"
 FOR_VALUES = re.compile(r"^\((?P<list>(?:`[^`]+`|,|\s|or|and|without)+)\)")
 INSTEAD_OF = re.compile(r"^Instead of(?:, or with,)? (?:`(?P<key>[^`]+)`|a (?P<word>type)\b)")
 WHEN_TYPE = re.compile(r'^type = (?P<list>"[^"]+"(?:(?:, | or )"[^"]+")*)$')
+WHEN_READS = re.compile(r"^(?:\dD, and )?an expression of the entry reads (?P<list>\w+(?: or \w+)*)$")
+# FALLBACK, until Mallard's catalog marks the keys an entry is about (it has no `advanced` or `essential` flag): an
+# entry's keys shown before "More options", beside those it requires, sets or reads by its type (`essential`).
+ESSENTIAL_FALLBACK: dict[str, frozenset[str]] = {
+    "probes": frozenset({"fields", "interval", "time_interval", "region", "boundary"}),
+    "write_data": frozenset({"fields", "interval", "time_interval", "format", "region", "regions"}),
+    "forces": frozenset({"zone", "interval", "file"}),
+    "sponges": frozenset({"region", "strength"}),
+    "sources": frozenset({"region"}),
+    "statistics.conditional": frozenset({"fields", "variable", "bins", "range"}),
+}
+MORE_AT_LEAST = 3  # options behind "More options" only when they are this many; fewer stay in the list
 # FALLBACK, until Mallard's catalog says when these apply (no `for_types` or `when` for them): read only with some
 # values of the table, as `src/solver/probes.cpp` reads them. Each is (key, predicate on the entry, why not).
 APPLIES_FALLBACK: dict[str, tuple[Callable[[dict[str, Any]], bool], str]] = {
@@ -1690,6 +1716,12 @@ class Session:
     def _choices(self, row: Row, info: KeyInfo | None, leaf: str, value: Any) -> None:
         """A dropdown of the names a key refers to (zones, regions, species), true and false for a boolean, the
         file dialog for a file."""
+        if self.lists_names(row.path) and (value is None or all(isinstance(v, str) for v in value)):
+            listed = choices.listed_reference(leaf) or ""
+            row.widget, row.options, row.reference = "checks", self.names(listed), listed
+            if listed == "regions":
+                row.new, row.option_notes = "regions", self._region_notes(row.options)
+            return
         if row.widget not in ("text", "number", "bool"):
             return
         if row.widget == "bool" or (info is not None and info.type == "bool"):
@@ -1702,23 +1734,39 @@ class Session:
         row.reference = kind if kind in ("regions", "zones") else ""
         if kind == "regions":
             row.widget, row.options, row.free, row.new = "select", names, True, "regions"
-            named = self.doc.get("regions")
-            named = named if isinstance(named, dict) else {}
-            row.option_notes = {n: setup_regions.summary(named[n]) if n in named else "of the mesh" for n in names}
+            row.option_notes = self._region_notes(names)
         elif names:
             row.widget, row.options, row.free = "select", names, kind != "species"
         elif choices.is_file_key(leaf, info.type if info else None, info.default_value if info else None, value):
             row.file = True
 
     def new_region_for(self, path: str, bounds: Sequence[float]) -> str:
-        """A new named region (a rectangle, a box in 3D) in the middle of the domain, given to the key at `path`."""
+        """A new named region (a rectangle, a box in 3D) in the middle of the domain, given to the key at `path`,
+        or added to those it lists."""
         dim = self.case_dim or 2
         kind = "box" if dim == 3 else "rectangle"
         region = setup_regions.add_region(self.doc, kind, dim, bounds)
         name = region.removeprefix("regions.")
-        self.doc.set(path, name)
+        if self.lists_names(path):
+            listed = self.doc.get(path)
+            self.doc.set(path, [*(listed if isinstance(listed, list) else []), name])
+        else:
+            self.doc.set(path, name)
         self.doc.commit()
         return name
+
+    def lists_names(self, path: str) -> bool:
+        """Whether a key is a list of names of the case's regions or zones (`write_data.regions`, `periodic.zones`),
+        not an array of tables (`initialize.regions`) nor the `[regions]` table."""
+        segments = parse_path(path)
+        if len(segments) < 2 or not choices.listed_reference(str(segments[-1])):
+            return False
+        return not (self.is_array(path) or self.is_named(path) or self.is_table(path))
+
+    def _region_notes(self, names: list[str]) -> dict[str, str]:
+        named = self.doc.get("regions")
+        named = named if isinstance(named, dict) else {}
+        return {n: setup_regions.summary(named[n]) if n in named else "of the mesh" for n in names}
 
     def names(self, kind: str) -> list[str]:
         """The names defined in the case of a kind: its zones, its regions (named and the mesh's), the species of
@@ -1811,46 +1859,94 @@ class Session:
                 if comp not in rows:
                     rows.append(comp)
                 continue
-            if not self.applies(sub):  # only another dimension reads it: no option here, a set one flagged
-                if k in value:
-                    row = self._row(sub, value[k], True)
-                    row.readonly, row.widget = True, "text"
-                    row.other_dim = row.other_dim or self._dims_text(sub)
-                    row.error = (
-                        f"a {self.case_dim}D case does not read {k} (mallard check reports it unused): Reset removes it"
-                    )
-                    row.severity = row.severity or "warning"
-                    rows.append(row)
-                continue
-            why = self.irrelevant(sub)
             named = choices.reference(k) and not isinstance(value.get(k), (dict, list))  # a name: one row
             nests = not named and (self.is_array(sub) or self.is_named(sub) or self.is_table(sub))
-            if why and k not in value and not nests:  # a table keeps its group, its switch saying why
-                continue
-            if why and not nests:
-                row = self._row(sub, value[k], True)
-                row.unread = why
-                row.error = row.error or f"{k} does not apply here ({why}); Reset removes it"
-                row.severity = row.severity or "warning"
-                rows.append(row)
-                continue
-            if named:
-                rows.append(self._row(sub, value.get(k), k in value))
+            if not nests or not self.applies(sub):  # a table keeps its group, its switch saying why
+                if key_row := self._key_row(sub, value):
+                    rows.append(key_row)
             elif self.is_array(sub):
                 nested += self._entries_groups(sub, depth + 1)
             elif self.is_named(sub):
                 nested.append(self._named_group(sub, depth + 1))
             elif self.is_table(sub):
                 nested += self._table_groups(sub, format_path(parse_path(sub)[-1:]), depth + 1)
-            else:
-                rows.append(self._row(sub, value.get(k), k in value))
         missing = {r.path for r in rows}
         rows += [r for r in self._missing_rows(path, value) if r.path not in missing]
         rows, nested = self._alternatives(path, rows, nested)
+        rows = self._more_options(path, rows)
         keys = [r for r in rows if r.widget != "oneof"]
         note = f"{sum(r.set for r in keys)} of {len(keys)} options set" if keys else ""
         own = Group(title, rows, note=note, id=path, depth=depth, collapsed=depth > 0 and not value)
         return [own, *nested] if rows or not nested else nested
+
+    def _key_row(self, path: str, table: dict[str, Any]) -> Row | None:
+        """A key's row in its table, where the case's dimension and the table's values read it (`applies`,
+        `irrelevant`); where they do not, None, or while the table sets it a row saying so."""
+        k = str(parse_path(path)[-1])
+        if not self.applies(path):  # only another dimension reads it
+            if k not in table:
+                return None
+            row = self._row(path, table[k], True)
+            row.readonly, row.widget = True, "text"
+            row.other_dim = row.other_dim or self._dims_text(path)
+            row.error = f"a {self.case_dim}D case does not read {k} (mallard check reports it unused): Reset removes it"
+            row.severity = row.severity or "warning"
+            return row
+        why = self.irrelevant(path)
+        if why and k not in table:
+            return None
+        row = self._row(path, table.get(k), k in table)
+        if why:
+            row.unread = why
+            row.error = row.error or f"{k} does not apply here ({why}); Reset removes it"
+            row.severity = row.severity or "warning"
+        return row
+
+    def essential(self, row: Row) -> bool:
+        """Whether an entry's key shows before "More options": one it requires, sets or is in error on, its name,
+        type or model, one its type reads alone (`typed`), or ESSENTIAL_FALLBACK's."""
+        if row.required or row.set or row.error or row.missing or row.label in LEAD:
+            return True
+        key = self.catalog_key(row.path)
+        table, _, leaf = key.rpartition(".")
+        return leaf in ESSENTIAL_FALLBACK.get(table, ()) or self.typed(key)
+
+    def typed(self, key: str) -> bool:
+        """Whether the catalog says only some values of its table's `type` read a key (`for_types`, `when`, or its
+        description's "(`a`, `b`) ...")."""
+        info = self.general.get(key) or self.catalog.get(key)
+        if info is None:
+            return False
+        if info.for_types or WHEN_TYPE.match(info.when or ""):
+            return True
+        m = FOR_VALUES.match(info.description)
+        kind = self.general.get(key.rpartition(".")[0] + ".type") or self.catalog.get(key.rpartition(".")[0] + ".type")
+        values = set(kind.values) if kind else set()
+        return bool(m and values & set(re.findall(r"`([^`]+)`", m.group("list"))))
+
+    def _more_options(self, path: str, rows: list[Row]) -> list[Row]:
+        """An entry's rows, its essential ones first; the others marked `more`, for "More options" (when there are
+        at least MORE_AT_LEAST). A choice between keys goes with its chosen keys."""
+        segments = parse_path(path)
+        entry = bool(segments) and isinstance(segments[-1], int)
+        if not entry and len(segments) > 1 and not str(segments[-1]).startswith("<"):
+            entry = self.is_named(format_path(segments[:-1]))
+        if not entry:
+            return rows
+        units: list[list[Row]] = []
+        for r in rows:  # a selector and the rows of its chosen branch, which follow it, are one unit
+            if units and units[-1][0].widget == "oneof" and r.path in units[-1][0].oneof.get("keys", ()):
+                units[-1].append(r)
+            else:
+                units.append([r])
+        keep = [u for u in units if any(self.essential(r) for r in u if r.widget != "oneof")]
+        more = [u for u in units if not any(self.essential(r) for r in u if r.widget != "oneof")]
+        if sum(len(u) for u in more) < MORE_AT_LEAST:
+            return rows
+        for u in more:
+            for r in u:
+                r.more = True
+        return [r for u in keep + more for r in u]
 
     def irrelevant(self, path: str) -> str:
         """Why a key does not apply with the values its table has chosen, or "" when it does: the one test every
@@ -1876,6 +1972,11 @@ class Session:
                     types = [t for t in listed if t != "type"] + ([""] if "without `type`" in m.group("list") else [])
             if types and (kind or "") not in types:
                 return f"not read by a {kind} entry" if kind else f"read with type {', '.join(t for t in types if t)}"
+            if m := WHEN_READS.match(info.when or ""):
+                names = m.group("list").split(" or ")
+                read = r"\b(?:" + "|".join(map(re.escape, names)) + r")\b"
+                if not any(re.search(read, v) for v in strings(table)):
+                    return f"read when an expression of the entry reads {' or '.join(names)}"
             if m := INSTEAD_OF.match(info.description):
                 other = m.group("key") or m.group("word")
                 if other == "type" and kind:
@@ -1978,6 +2079,7 @@ class Session:
             at = next((j for j, r in enumerate(rows) if id(r) in mine), len(rows))
             rest = [r for r in rows if id(r) not in mine]
             kept = [r for i in (active, *others) for r in parts[i] if id(r) not in gone]
+            selector.oneof["keys"] = [r.path for r in kept]
             rows = [*rest[:at], selector, *kept, *rest[at:]]
             nested = [
                 g for g in nested if not any(g.id == t or g.id.startswith((t + ".", t + "[")) for t in gone_tables)
@@ -2566,11 +2668,9 @@ class Session:
             el = self.doc.get(path) or {}
             coords = []
             for key in COORDINATE_KEYS:
-                if key not in el and not self.applies(f"{path}.{key}"):
-                    continue
-                row = self._row(f"{path}.{key}", el.get(key), key in el)
-                row.widget = "pick"
-                coords.append(row)
+                if row := self._key_row(f"{path}.{key}", el):
+                    row.widget = "pick" if not (row.unread or row.readonly) else row.widget
+                    coords.append(row)
             local = [
                 r
                 for g in groups

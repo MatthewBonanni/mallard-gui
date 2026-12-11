@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .test_inspector import rows, session
+from .conftest import fixture_json
+from .test_inspector import ExtraCatalog, rows, session
 
 
 def probe(project: Path, entry: dict[str, object]) -> dict[str, dict[str, object]]:
@@ -35,3 +36,66 @@ def test_a_key_that_does_not_apply_but_is_set_still_shows_with_why(cylinder_proj
     shown = probe(cylinder_project, {"name": "p", "type": "point", "point": [2.0, 0.0], "start": [1.0, 0.0]})
     assert shown["start"]["unread"] == "not read by a point entry"
     assert "does not apply" in str(shown["start"]["error"])
+
+
+def test_a_point_probe_puts_its_general_options_under_more_options(cylinder_project: Path) -> None:
+    """Every probe option the catalog has once showed as a row: reductions' seven boxes, the transforms, spectra."""
+    s = session(cylinder_project)
+    new = s.add_entry("probes", values={"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]})
+    s.case_catalog = None
+    group = next(g for g in s.properties(f"el:{new}")["groups"] if g["id"] == new)
+    first = [r["label"] for r in group["rows"] if not r["more"] and r["label"]]
+    assert set(first) == {"name", "type", "point", "fields", "interval"}, first
+    more = {r["label"] for r in group["rows"] if r["more"]}
+    assert {"reductions", "rotate", "spectra", "sampling", "file"} <= more
+    assert group["more"] == len([r for r in group["rows"] if r["more"]])
+    assert [r["more"] for r in group["rows"]] == sorted(r["more"] for r in group["rows"])  # essential ones first
+
+
+def test_a_set_option_stays_out_of_more_options(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+    new = s.add_entry("probes", values={"name": "p", "type": "point", "point": [2.0, 0.0], "reductions": ["mean"]})
+    s.case_catalog = None
+    group = next(g for g in s.properties(f"el:{new}")["groups"] if g["id"] == new)
+    assert not next(r for r in group["rows"] if r["label"] == "reductions")["more"]
+
+
+def test_a_boundarys_local_coordinates_show_once_an_expression_reads_them(cylinder_project: Path) -> None:
+    """The catalog's `when` ("an expression of the entry reads u or v") on the zone page's own rows."""
+    general = fixture_json("general_keys.json")["keys"]
+    when = {"origin": "u or v", "toward": "u or v", "corners": "u or v", "walls": "n or n_m"}
+    extra = {
+        f"boundaries.{k}": {**general[f"boundaries.{k}"], "when": f"an expression of the entry reads {w}"}
+        for k, w in when.items()
+    }
+    s = session(cylinder_project, ExtraCatalog(extra))
+
+    def coords() -> list[str]:
+        page = s.properties("zone:farfield")["groups"]
+        return [r["label"] for g in page if g["title"] == "Local coordinates" for r in g["rows"]]
+
+    assert coords() == []
+    s.set_value('boundaries[name = "farfield"].u', '"10 * (1 - n)"')
+    assert coords() == ["walls"]
+    s.set_value('boundaries[name = "farfield"].u', '"10 * u"')
+    assert coords() == ["origin", "toward", "corners"]
+
+
+def test_a_list_of_regions_is_a_box_per_region_and_new_region_adds_one(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+    s.case_catalog = None
+    s.doc.set("write_data[0].format", "vtkhdf")
+    s.doc.set("write_data[0].regions", ["cylinder"])
+    s.doc.commit()
+    row = rows(s, "el:write_data[0]", "write_data[0]")["regions"]
+    assert row["widget"] == "checks" and row["new"] == "regions" and row["reference"] == "regions"
+    assert {"value": "cylinder", "on": True, "unknown": False} in row["checks"]
+    name = s.new_region_for("write_data[0].regions", [0.0, 1.0, 0.0, 1.0, 0.0, 0.0])
+    assert s.doc.get("write_data[0].regions") == ["cylinder", name]
+    assert rows(s, "el:write_data[0]", "write_data[0]")["regions"]["option_notes"][name].startswith("rectangle ")
+
+
+def test_an_array_of_tables_named_like_a_list_of_names_stays_one(cylinder_project: Path) -> None:
+    s = session(cylinder_project)
+    assert not s.lists_names("initialize.regions") and not s.lists_names("regions")
+    assert s.lists_names("periodic.zones") and s.lists_names('boundaries[name = "farfield"].walls')

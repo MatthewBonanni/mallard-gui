@@ -18,7 +18,6 @@
 "particles.walls.zones" = "raw TOML box: no zone multi-select"
 "probes.moment_center" = "shown once its probe has the moment reduction (Session.irrelevant)"
 "probes.pivot" = "shown once its probe has rotate or scale (Session.irrelevant)"
-"periodic.zones" = "raw TOML box: no zone multi-select"
 "statistics.conditional.bins" = "raw TOML box: no control for a list of bin counts"
 "statistics.conditional.range" = "raw TOML box: no control for a list of ranges"
 "statistics.convergence.signals" = "raw TOML box: no control for a list of signals"
