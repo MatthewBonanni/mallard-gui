@@ -1,6 +1,6 @@
 [package]
 name = "mallard-desktop"
-version = "0.2.0"
+version = "0.2.1"
 description = "Mallard's desktop app: a window on mallard-gui"
 edition = "2021"
 publish = false
