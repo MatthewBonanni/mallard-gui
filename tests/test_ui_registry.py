@@ -88,7 +88,7 @@ def test_a_new_point_probe_keeps_its_general_options_under_more_options(page: An
     row.locator("button.tadd").click()
     pg.locator(".add-menu .add-item", has_text="point").first.click()
     eventually(lambda: toml(pg), lambda t: 'type = "point"' in t)
-    more = pg.locator(".pgroup").first.locator("button.more-options")
+    more = pg.locator(".pgroup").first.locator(".more-options")
     eventually(more.inner_text, lambda t: t.startswith("More options ("))
     eventually(lambda: labels(pg), lambda shown: shown == {"name", "type", "point", "fields", "interval"})
     assert more.get_attribute("aria-expanded") == "false"

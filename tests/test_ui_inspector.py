@@ -353,7 +353,10 @@ CLIPPED = """() => { const NEVER = '.plabel, .unit, .ptag, .gtitle, .note, .quni
   .map(e => e.className + ': ' + (e.value || e.innerText).slice(0, 40)) }"""
 
 
-OPEN_ALL = "() => document.querySelectorAll('.pgroup .group-head[aria-expanded=false]').forEach(h => h.click())"
+OPEN_ALL = (
+    "() => document.querySelectorAll('.pgroup :is(.group-head, .more-options)[aria-expanded=false]')"
+    ".forEach(h => h.click())"
+)
 
 
 def test_no_section_clips_text_at_the_narrowest_inspector(page: Any) -> None:
@@ -681,6 +684,7 @@ def test_a_named_regions_page_edits_its_vectors_and_offers_every_key(region_page
     x.fill("1.0 + 0.5 * t")  # a moving region
     x.press("Enter")
     eventually(lambda: toml(pg), lambda t: 'center = ["1.0 + 0.5 * t", 0.5]' in t)
+    pg.evaluate(OPEN_ALL)  # flip is among More options
     pg.locator("input[type=checkbox][aria-label='regions.box.flip']").check()
     eventually(lambda: toml(pg), lambda t: "flip = true" in t)
     pg.evaluate(OPEN_ALL)
@@ -975,7 +979,7 @@ def test_every_field_in_the_pane_shares_one_left_and_one_right_edge(si_badges: A
     for page in ("Initial state", "farfield"):
         select(pg, page)
         fields = eventually(lambda: pg.evaluate(FIELD_EDGES), lambda f: len(f) >= 7)
-        assert {"initialize.T", "initialize.u v", 'boundaries[name = "farfield"].walls'} & {f["field"] for f in fields}
+        assert {"initialize.T", "initialize.u v", 'boundaries[name = "farfield"].origin'} & {f["field"] for f in fields}
         for edge in ("left", "right"):
             values = [f[edge] for f in fields]
             assert max(values) - min(values) <= 1, (page, edge, fields)

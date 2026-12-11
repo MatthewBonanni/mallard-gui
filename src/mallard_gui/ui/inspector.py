@@ -902,14 +902,12 @@ class Inspector:
                         click=self._open_menu("g.add.items"),
                     )
                 self.app._prop_rows("g.rows.filter(r => !r.more)")
-                with html.Button(
+                with disclosure(
+                    "more_open[g.id]",
+                    "more_open = {...more_open, [g.id]: !more_open[g.id]}",
+                    "more-options",
                     v_if="g.more",
-                    classes=("['linkbtn', 'more-options', {open: more_open[g.id]}]",),
-                    __properties=[("aria_expanded", "aria-expanded")],
-                    aria_expanded=("String(!!more_open[g.id])",),
-                    click="more_open = {...more_open, [g.id]: !more_open[g.id]}",
                 ):
-                    html.Span(v_html="icons.next", classes="chev")
                     html.Span("{{ more_open[g.id] ? 'Fewer options' : 'More options (' + g.more + ')' }}")
                 with html.Template(v_if="g.more && more_open[g.id]"):
                     self.app._prop_rows("g.rows.filter(r => r.more)")
