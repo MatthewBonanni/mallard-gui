@@ -78,3 +78,40 @@ def test_a_new_point_probe_lists_only_the_keys_a_point_probe_reads(page: Any) ->
     unwanted |= {"angles", "center", "radius"}
     assert not unwanted & shown, unwanted & shown
     pg.get_by_role("button", name="Undo", exact=True).click()
+
+
+def test_a_new_point_probe_keeps_its_general_options_under_more_options(page: Any) -> None:
+    pg = page
+    pg.click(".rail button[aria-label='Case setup']")
+    row = pg.locator(".case-tree .tree-row[data-key='section:probes']")
+    row.hover()
+    row.locator("button.tadd").click()
+    pg.locator(".add-menu .add-item", has_text="point").first.click()
+    eventually(lambda: toml(pg), lambda t: 'type = "point"' in t)
+    more = pg.locator(".pgroup").first.locator(".more-options")
+    eventually(more.inner_text, lambda t: t.startswith("More options ("))
+    eventually(lambda: labels(pg), lambda shown: shown == {"name", "type", "point", "fields", "interval"})
+    assert more.get_attribute("aria-expanded") == "false"
+    more.click()
+    eventually(lambda: labels(pg), lambda shown: {"reductions", "rotate", "sampling"} <= shown)
+    assert more.inner_text() == "Fewer options" and more.get_attribute("aria-expanded") == "true"
+    more.click()
+    eventually(lambda: labels(pg), lambda shown: "reductions" not in shown)
+    pg.get_by_role("button", name="Undo", exact=True).click()
+
+
+def test_a_region_stays_outlined_while_its_row_has_the_focus(page: Any) -> None:
+    """Hovering an option previewed it, but it went back to the page's own once the dropdown closed."""
+    pg = page
+    pg.click(".rail button[aria-label='Case setup']")
+    pg.locator(".case-tree .tree-row[data-key='el:write_data[0]']").click()
+    dd = pg.locator(".dd[aria-label='write_data[0].region']")
+    dd.click()
+    pg.locator(".dd-pop .dd-item").filter(has_text="cylinder").first.click()
+    eventually(lambda: toml(pg), lambda t: 'region = "cylinder"' in t)
+    eventually(lambda: pg.evaluate("trame.state.get('case_highlight')"), lambda h: h == "cylinder")
+    pg.locator(".case-tree .tree-row[data-key='el:write_data[0]']").click()  # the row loses the focus
+    eventually(lambda: pg.evaluate("trame.state.get('case_highlight')"), lambda h: h == "")
+    dd.focus()
+    eventually(lambda: pg.evaluate("trame.state.get('case_highlight')"), lambda h: h == "cylinder")
+    pg.get_by_role("button", name="Undo", exact=True).click()

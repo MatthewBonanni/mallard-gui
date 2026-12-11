@@ -1882,11 +1882,12 @@ class App:
                         "'Run' + (su_summary.run_label ? ' · ' + su_summary.run_label : '') }}"
                     )
 
-    def _prop_rows(self) -> None:
-        """A group's rows: the key (a click shows its line in input.toml), its value (unit-aware), and where the
-        value comes from with Reset; unset keys show their default (or the preset's value) as a placeholder."""
+    def _prop_rows(self, rows: str = "g.rows") -> None:
+        """A group's rows (the expression `rows`): the key (a click shows its line in input.toml), its value
+        (unit-aware), and where the value comes from with Reset; unset keys show their default (or the preset's
+        value) as a placeholder."""
         with html.Div(
-            v_for="r in g.rows",
+            v_for=f"r in {rows}",
             key="r.path + r.label",
             classes=(
                 "['prow', r.severity, {set: r.set && !r.readonly && !!r.label, unset: !r.set && !r.readonly, "
@@ -1896,7 +1897,10 @@ class App:
                 "vecrow: !r.readonly && r.widget === 'vector', error: !!expr_err[r.path]}]",
             ),
             mouseenter="key_help = r.help",
-            focusin="key_help = r.help",
+            focusin="key_help = r.help; r.reference && r.value && trigger('insp_preview', [r.value])",
+            focusout=(
+                "r.reference && !$event.currentTarget.contains($event.relatedTarget) && trigger('insp_preview', [''])"
+            ),
             **context_menu(
                 PROP_MENU,
                 "$event.detail === 'reveal' ? (tab = 'toml', trigger('insp_reveal', [r.path])) : "
@@ -1931,7 +1935,8 @@ class App:
                     " : [])",
                     (
                         f"$event.detail === '{NEW_REFERENCE}' ? trigger('insp_new_reference', [r.path, r.new]) : "
-                        "trigger('set_key', [r.path, $event.detail])"
+                        "(trigger('set_key', [r.path, $event.detail]), "
+                        "r.reference && trigger('insp_preview', [$event.detail]))"
                     ),
                     ("r.path",),
                     placeholder=(

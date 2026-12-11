@@ -1466,3 +1466,6 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .xb-range input:focus { border-color: var(--m-accent); }
 .xb-note { font-size: var(--m-small); }
 @media (max-width: 720px) { .xb-body { grid-template-columns: 1fr; overflow: auto; } .xb-left { border-right: 0; } }
+.pgroup .more-options { display: flex; align-items: center; gap: 2px; padding: 0 var(--m-pad); border-bottom: 1px solid var(--m-divider); color: var(--m-accent);
+  font-size: var(--m-small); cursor: pointer; }
+.checks .check-new { align-self: flex-start; font-size: var(--m-small); padding: 2px 0; }
