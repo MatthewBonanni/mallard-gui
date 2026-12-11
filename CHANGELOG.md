@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - 2026-12-11
+
+- The PyPI page shows the README's screenshots and follows its links: they are absolute URLs.
+- The inspector shows each entry's essential keys and puts the rest under "More options"; lists of region or zone names are a dropdown per name.
+
 ## 0.2.0 - 2026-12-11
 
 Install:
