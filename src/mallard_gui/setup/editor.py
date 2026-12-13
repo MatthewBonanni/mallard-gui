@@ -222,9 +222,9 @@ class SetupEditor:
         ident = node.partition(":")[2]
         new: str | None = None
         if action == "add_region":
-            new = "region:" + rg.add_region(self.doc, value, self.dim, bounds)
+            new = "region:" + rg.add_region(self.doc, value, self.dim, bounds, catalog=self.session.general)
         elif action == "add_probe":
-            new = f"el:probes[{rg.add_probe(self.doc, value, self.dim, bounds)}]"
+            new = f"el:probes[{rg.add_probe(self.doc, value, self.dim, bounds, catalog=self.session.general)}]"
         elif action == "use_in" and value:
             rg.use_in(self.doc, ident.removeprefix("regions."), value)
         elif action == "remove_region":

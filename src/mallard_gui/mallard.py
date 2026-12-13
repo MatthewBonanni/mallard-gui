@@ -72,6 +72,7 @@ class KeyInfo:
     required: bool = False
     unset: str | None = None  # what leaving it out means (#1400); "" says nothing, None: the catalog predates it
     values: list[str] = field(default_factory=list)
+    values_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where the builds accept different values
     dimension: str | None = None
     form: str | None = None  # a table's: "table", "array" (of tables) or "named" (entries under chosen names)
     dims: list[int] = field(default_factory=list)  # the dimensions that read it; empty: not said
@@ -85,11 +86,28 @@ class KeyInfo:
     alternatives: list[list[list[str]]] = field(default_factory=list)  # a table's: sets of branches of keys
     for_types: list[str] = field(default_factory=list)  # the types of its table that read it (Mallard #1487)
     required_for: list[str] = field(default_factory=list)  # the types it is required for; empty: as `required`
+    required_for_by_dim: dict[str, list[str]] = field(default_factory=dict)  # where the builds differ
     # What its values name ("regions", "zones", "species", "fields", ...; Mallard #1843): "" names nothing, None: the
     # catalog predates it, and with it `for_types` and `read_with`
     references: str | None = None
     read_with: list[tuple[str, str]] = field(default_factory=list)  # entry keys (and values) one of which it needs
+    # What an array holds under each type of its table ("point", "points", "direction", "extent", "extent[2]",
+    # "[2]"; Mallard #1883)
+    shapes: dict[str, str] = field(default_factory=dict)
+    shapes_by_dim: dict[str, dict[str, str]] = field(default_factory=dict)  # where the builds differ
     docs: str = ""  # its section of the reference, a docs path with its anchor (Mallard #1622)
+
+    def values_in(self, dim: int | None) -> list[str]:
+        """The values a build of this dimension accepts."""
+        return self.values_by_dim.get(str(dim), []) if dim and self.values_by_dim else self.values
+
+    def required_for_in(self, dim: int | None) -> list[str]:
+        """The types a build of this dimension requires it for."""
+        return self.required_for_by_dim.get(str(dim), []) if dim and self.required_for_by_dim else self.required_for
+
+    def shapes_in(self, dim: int | None) -> dict[str, str]:
+        """What it holds under each type in a build of this dimension."""
+        return self.shapes_by_dim.get(str(dim), {}) if dim and self.shapes_by_dim else self.shapes
 
     @property
     def section(self) -> str:
@@ -310,6 +328,11 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
             required=bool(entry.get("required", False)),
             unset=str(entry.get("unset") or "") if states_unset else None,
             values=list(entry.get("values", [])),
+            values_by_dim={
+                str(d): [str(v) for v in vs]
+                for d, vs in (entry.get("values_by_dim") or {}).items()
+                if isinstance(vs, list)
+            },
             dimension=entry.get("dimension"),
             form=entry.get("form") if entry.get("form") in FORMS else None,
             dims=[int(d) for d in entry.get("dims") or [] if isinstance(d, int)],
@@ -327,12 +350,23 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
             alternatives=parse_alternatives(entry.get("alternatives")),
             for_types=[str(t) for t in entry.get("for_types") or []],
             required_for=[str(t) for t in entry.get("required_for") or []],
+            required_for_by_dim={
+                str(d): [str(v) for v in vs]
+                for d, vs in (entry.get("required_for_by_dim") or {}).items()
+                if isinstance(vs, list)
+            },
             references=str(entry.get("references") or "") if states_references else None,
             read_with=[
                 (str(c["key"]), str(c.get("value") or ""))
                 for c in entry.get("with") or []
                 if isinstance(c, dict) and isinstance(c.get("key"), str)
             ],
+            shapes={str(k): str(v) for k, v in (entry.get("shapes") or {}).items()},
+            shapes_by_dim={
+                str(d): {str(k): str(v) for k, v in s.items()}
+                for d, s in (entry.get("shapes_by_dim") or {}).items()
+                if isinstance(s, dict)
+            },
             docs=entry["docs"] if isinstance(entry.get("docs"), str) and entry["docs"].startswith("docs/") else "",
         )
     return out

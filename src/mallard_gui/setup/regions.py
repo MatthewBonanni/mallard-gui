@@ -14,10 +14,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..input_doc import InputDocument, Resolved, format_path
+from ..mallard import KeyInfo
 from .geometry import PROBE_TYPES
 
-# Starting tables for "Add region" and "Add probe", sized to the domain. TODO(#1256): from the catalog's
-# variants once it has them; these are the examples of Mallard's geometry guide.
+REGIONS, PROBES = "regions.<name>", "probes"  # the catalog's tables of "Add region" and "Add probe"
+# For catalogs that do not say what each type's keys hold (before Mallard #1883): the types "Add region" and
+# "Add probe" offer and their starting tables (`template`), the examples of Mallard's geometry guide.
 REGION_TYPES_2D = ("rectangle", "disk", "annulus", "polygon", "half_space", "ellipsoid", "union", "difference")
 REGION_TYPES_3D = ("box", "sphere", "cylinder", "cone", "ellipsoid", "torus", "half_space", "disk", "rectangle")
 PROBE_TYPES_2D = ("point", "points", "line", "polyline", "circle", "arc", "cut_plane")
@@ -152,12 +154,97 @@ def free_name(existing: Sequence[str], base: str) -> str:
     return f"{base}_{k}"
 
 
-def template(kind: str, dim: int, bounds: Sequence[float]) -> dict[str, Any]:
-    """A starting table of a region or probe type, in the middle of the domain, a fifth of its size."""
+def states_shapes(catalog: Mapping[str, KeyInfo], table: str) -> bool:
+    """Whether the catalog says what the keys of each type of a table hold (Mallard #1883)."""
+    return any(i.shapes for k, i in catalog.items() if k.rpartition(".")[0] == table)
+
+
+def offered_types(catalog: Mapping[str, KeyInfo], table: str, dim: int) -> list[str]:
+    """The types Add offers for a table: those the case's build accepts, from a catalog that can start each."""
+    if not states_shapes(catalog, table):
+        if table == REGIONS:
+            return list(REGION_TYPES_2D if dim == 2 else REGION_TYPES_3D)
+        return list(PROBE_TYPES_2D if dim == 2 else PROBE_TYPES_3D)
+    info = catalog.get(f"{table}.type")
+    return info.values_in(dim) if info else []
+
+
+def starting_table(
+    kind: str, dim: int, bounds: Sequence[float], catalog: Mapping[str, KeyInfo], table: str
+) -> dict[str, Any]:
+    """A new entry of a type: from the catalog's required keys of the type where it says what they hold, else
+    `template`."""
+    if not states_shapes(catalog, table):
+        return template(kind, dim, bounds)
+    return {"type": kind, **required_values(kind, dim, bounds, catalog, table)}
+
+
+def required_values(
+    kind: str, dim: int, bounds: Sequence[float], catalog: Mapping[str, KeyInfo], table: str
+) -> dict[str, Any]:
+    """The keys a type requires, each a value of its type, dimension and shape, in the middle of the domain and a
+    fifth of its size. Lengths are distinct sizes, rising in key order, so that radii nested in one another start
+    apart; points (a line's start and end) are spread along every axis but the last, so they differ but share
+    that coordinate (a plane's corners). An optional point of the type's own (a half-space's, not the pivot
+    every type takes) is placed too, at the middle rather than its default, the origin. A key whose value no
+    shape tells (a file, an expression, a list of regions) is left for the user, which the inspector flags as
+    required."""
+    c, s, unit = _frame(dim, bounds)
+    types = set(offered_types(catalog, table, dim))
+
+    def placed(i: KeyInfo) -> bool:
+        if kind in i.required_for_in(dim):
+            return True
+        own = not types <= set(i.for_types) and not i.read_with and not i.default
+        return own and i.shapes_in(dim).get(kind) == "point"
+
+    keys = {
+        k.rpartition(".")[2]: i
+        for k, i in sorted(catalog.items())
+        if k.rpartition(".")[0] == table and not k.endswith(".type") and placed(i)
+    }
+    shapes = {k: i.shapes_in(dim).get(kind, "") for k, i in keys.items()}
+    lengths = [k for k, i in keys.items() if i.type == "number" and _is_length(i)]
+    points = [k for k, shape in shapes.items() if shape == "point"]
+    out: dict[str, Any] = {}
+    for key, info in keys.items():
+        shape = shapes[key]
+        if key in lengths:
+            out[key] = _r(s * (lengths.index(key) + 1) / len(lengths))
+        elif shape == "point":
+            f = 2 * points.index(key) / (len(points) - 1) - 1 if len(points) > 1 else 0.0
+            out[key] = [_r(c[i] + (f * s if i < dim - 1 else 0.0)) for i in range(dim)]
+        elif shape == "points":
+            out[key] = [[_r(c[i] + d[i] * s) for i in range(dim)] for d in ((-1, -1, 0), (1, -1, 0), (0, 1, 0))]
+        elif shape == "direction":
+            out[key] = unit
+        elif shape.startswith("extent"):
+            n = int(shape[7:-1]) if shape.startswith("extent[") else dim
+            out[key] = [_r(s * f) for f in (2.0, 1.0, 1.0)[:n]]
+        elif m := re.fullmatch(r"\[(\d+)\]", shape):
+            n = int(m.group(1))
+            out[key] = [-45.0, 45.0][:n] if (info.dimension or "").startswith("angle") else [16] * n
+        elif "integer" in (info.type or "").split("|"):
+            out[key] = 16
+    return out
+
+
+def _is_length(info: KeyInfo) -> bool:
+    return (info.dimension or "").startswith("length")
+
+
+def _frame(dim: int, bounds: Sequence[float]) -> tuple[list[float], float, list[float]]:
+    """The middle of the domain, a fifth of its smallest extent, and the unit vector along its last axis."""
     lo, hi = bounds[0::2], bounds[1::2]
     c = [_r((lo[i] + hi[i]) / 2) for i in range(dim)]
     ext = [hi[i] - lo[i] for i in range(dim)]
     s = _r(max(min(e for e in ext if e > 0) / 5, 1e-6)) if any(e > 0 for e in ext) else 1.0
+    return c, s, [0.0] * (dim - 1) + [1.0]
+
+
+def template(kind: str, dim: int, bounds: Sequence[float]) -> dict[str, Any]:
+    """A starting table of a region or probe type, in the middle of the domain, a fifth of its size."""
+    c, s, _ = _frame(dim, bounds)
     normal = [1.0] + [0.0] * (dim - 1)
 
     def at(*offset: float) -> list[float]:
@@ -236,11 +323,18 @@ def summary(table: Any) -> str:
 # Edits
 
 
-def add_region(doc: InputDocument, kind: str, dim: int, bounds: Sequence[float], name: str = "") -> str:
+def add_region(
+    doc: InputDocument,
+    kind: str,
+    dim: int,
+    bounds: Sequence[float],
+    name: str = "",
+    catalog: Mapping[str, KeyInfo] | None = None,
+) -> str:
     """A new named region of `[regions]`; returns its path."""
     existing = list((doc.data.get("regions") or {}).keys())
     name = free_name(existing, name or kind)
-    doc.set(f"regions.{name}", template(kind, dim, bounds))
+    doc.set(f"regions.{name}", starting_table(kind, dim, bounds, catalog or {}, REGIONS))
     return f"regions.{name}"
 
 
@@ -263,10 +357,17 @@ def use_in(doc: InputDocument, region: str, element: str) -> None:
     doc.set(f"{element}.region", region)
 
 
-def add_probe(doc: InputDocument, kind: str, dim: int, bounds: Sequence[float], fields: Sequence[str] = ("P",)) -> int:
+def add_probe(
+    doc: InputDocument,
+    kind: str,
+    dim: int,
+    bounds: Sequence[float],
+    fields: Sequence[str] = ("P",),
+    catalog: Mapping[str, KeyInfo] | None = None,
+) -> int:
     existing = [str(e.get("name")) for e in doc.data.get("probes") or [] if isinstance(e, Mapping)]
     name = free_name(existing, kind)
-    table = template(kind, dim, bounds)
+    table = starting_table(kind, dim, bounds, catalog or {}, PROBES)
     return doc.append_element("probes", {"name": name, "fields": list(fields), **table})
 
 

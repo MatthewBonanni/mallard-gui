@@ -1,0 +1,1855 @@
+{
+ "probes.angles": {
+  "dimension": "angle (rad)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "arc"
+  ],
+  "required": true,
+  "required_for": [
+   "arc"
+  ],
+  "shapes": {
+   "arc": "[2]"
+  },
+  "type": "array",
+  "unit": "deg"
+ },
+ "probes.average": {
+  "default": "false",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "bool"
+ },
+ "probes.boundary": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   ""
+  ],
+  "references": "zones"
+ },
+ "probes.boundary_type": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "probes.bounds": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "probes.center": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "arc",
+   "circle"
+  ],
+  "required": true,
+  "required_for": [
+   "arc",
+   "circle"
+  ],
+  "shapes": {
+   "arc": "point",
+   "circle": "point"
+  },
+  "type": "array"
+ },
+ "probes.continuity": {
+  "default": "\"discontinuous\"",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "string",
+  "values": [
+   "C0",
+   "discontinuous"
+  ]
+ },
+ "probes.copies": {
+  "default": "\"combined\"",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   ""
+  ],
+  "type": "string",
+  "values": [
+   "combined",
+   "each"
+  ],
+  "with": [
+   {
+    "key": "region"
+   }
+  ]
+ },
+ "probes.end": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "line",
+   "plane"
+  ],
+  "required": true,
+  "required_for": [
+   "",
+   "line",
+   "plane"
+  ],
+  "shapes": {
+   "": "point",
+   "line": "point",
+   "plane": "point"
+  },
+  "type": "array"
+ },
+ "probes.fields": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "references": "fields",
+  "required": true,
+  "required_for": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "",
+    "arc",
+    "circle",
+    "curve",
+    "cut_plane",
+    "line",
+    "plane",
+    "point",
+    "points",
+    "polyline"
+   ],
+   "3": [
+    "",
+    "arc",
+    "circle",
+    "curve",
+    "cut_plane",
+    "line",
+    "plane",
+    "point",
+    "points",
+    "polyline",
+    "surface"
+   ]
+  },
+  "type": "array"
+ },
+ "probes.file": {
+  "default": "\"probe_inlet_p.csv\"",
+  "defaults_by_dim": {
+   "2": "\"probe_plane.csv\"",
+   "3": "\"probe_surface.csv\""
+  },
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "string"
+ },
+ "probes.format": {
+  "default": "\"csv\"",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "string",
+  "values": [
+   "csv",
+   "hdf5",
+   "planes",
+   "vtkhdf",
+   "vtp"
+  ]
+ },
+ "probes.interval": {
+  "default": "1",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "integer"
+ },
+ "probes.moment_center": {
+  "dimension": "length (m)",
+  "dims": [
+   2
+  ],
+  "for_types": [
+   ""
+  ],
+  "type": "array",
+  "with": [
+   {
+    "key": "reductions",
+    "value": "moment"
+   }
+  ]
+ },
+ "probes.n_points": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "line",
+   "plane",
+   "polyline",
+   "surface"
+  ],
+  "required": true,
+  "required_for": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "line",
+   "plane",
+   "polyline",
+   "surface"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "",
+    "arc",
+    "circle",
+    "curve",
+    "line",
+    "plane",
+    "polyline"
+   ],
+   "3": [
+    "",
+    "arc",
+    "circle",
+    "curve",
+    "line",
+    "plane",
+    "polyline",
+    "surface"
+   ]
+  },
+  "shapes": {
+   "plane": "[2]",
+   "surface": "[2]"
+  },
+  "shapes_by_dim": {
+   "3": {
+    "plane": "[2]",
+    "surface": "[2]"
+   }
+  },
+  "type": "array|integer"
+ },
+ "probes.name": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "required": true,
+  "required_for": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "",
+    "arc",
+    "circle",
+    "curve",
+    "cut_plane",
+    "line",
+    "plane",
+    "point",
+    "points",
+    "polyline"
+   ],
+   "3": [
+    "",
+    "arc",
+    "circle",
+    "curve",
+    "cut_plane",
+    "line",
+    "plane",
+    "point",
+    "points",
+    "polyline",
+    "surface"
+   ]
+  },
+  "type": "string"
+ },
+ "probes.normal": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "arc",
+   "circle",
+   "cut_plane"
+  ],
+  "required": true,
+  "required_for": [
+   "arc",
+   "circle",
+   "cut_plane"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "cut_plane"
+   ],
+   "3": [
+    "arc",
+    "circle",
+    "cut_plane"
+   ]
+  },
+  "shapes": {
+   "arc": "direction",
+   "circle": "direction",
+   "cut_plane": "direction"
+  },
+  "shapes_by_dim": {
+   "2": {
+    "cut_plane": "direction"
+   },
+   "3": {
+    "arc": "direction",
+    "circle": "direction",
+    "cut_plane": "direction"
+   }
+  },
+  "type": "array"
+ },
+ "probes.pivot": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "line"
+  ],
+  "shapes": {
+   "line": "point"
+  },
+  "type": "array",
+  "with": [
+   {
+    "key": "rotate"
+   },
+   {
+    "key": "scale"
+   }
+  ]
+ },
+ "probes.point": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "cut_plane",
+   "point"
+  ],
+  "required": true,
+  "required_for": [
+   "",
+   "cut_plane",
+   "point"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "",
+    "cut_plane",
+    "point"
+   ],
+   "3": [
+    "cut_plane",
+    "point"
+   ]
+  },
+  "shapes": {
+   "": "point",
+   "cut_plane": "point",
+   "point": "point"
+  },
+  "shapes_by_dim": {
+   "2": {
+    "": "point",
+    "cut_plane": "point",
+    "point": "point"
+   },
+   "3": {
+    "cut_plane": "point",
+    "point": "point"
+   }
+  },
+  "type": "array"
+ },
+ "probes.points": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "points"
+  ],
+  "required": true,
+  "required_for": [
+   "points"
+  ],
+  "shapes": {
+   "points": "points"
+  },
+  "type": "array"
+ },
+ "probes.points_file": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "points"
+  ],
+  "type": "string"
+ },
+ "probes.radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "arc",
+   "circle"
+  ],
+  "required": true,
+  "required_for": [
+   "arc",
+   "circle"
+  ],
+  "type": "number"
+ },
+ "probes.reductions": {
+  "default": "[]",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "array",
+  "values": [
+   "favre",
+   "integral",
+   "max",
+   "mean",
+   "min",
+   "moment",
+   "rms"
+  ]
+ },
+ "probes.reductions_file": {
+  "default": "\"probe_inlet_p_reductions.csv\"",
+  "defaults_by_dim": {
+   "2": "\"probe_plane_reductions.csv\"",
+   "3": "\"probe_surface_reductions.csv\""
+  },
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "string"
+ },
+ "probes.reference": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "probes.region": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   ""
+  ],
+  "form": "table",
+  "references": "regions"
+ },
+ "probes.rotate": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "line"
+  ],
+  "form": "table"
+ },
+ "probes.s_range": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "curve"
+  ],
+  "type": "array"
+ },
+ "probes.samples": {
+  "default": "true",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "bool"
+ },
+ "probes.sampling": {
+  "default": "\"cell\"",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "type": "string",
+  "values": [
+   "cell",
+   "point"
+  ]
+ },
+ "probes.scale": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "probes.spectra": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "probes.start": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "",
+   "line",
+   "plane"
+  ],
+  "required": true,
+  "required_for": [
+   "",
+   "line",
+   "plane"
+  ],
+  "shapes": {
+   "": "point",
+   "line": "point",
+   "plane": "point"
+  },
+  "type": "array"
+ },
+ "probes.time_interval": {
+  "dimension": "time (s)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "line",
+   "plane"
+  ],
+  "type": "number"
+ },
+ "probes.translate": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "probes.type": {
+  "dims": [
+   2,
+   3
+  ],
+  "type": "string",
+  "unset": "point or line, from point or start and end",
+  "values": [
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline",
+   "surface"
+  ],
+  "values_by_dim": {
+   "2": [
+    "arc",
+    "circle",
+    "curve",
+    "cut_plane",
+    "line",
+    "plane",
+    "point",
+    "points",
+    "polyline"
+   ],
+   "3": [
+    "arc",
+    "circle",
+    "curve",
+    "cut_plane",
+    "line",
+    "plane",
+    "point",
+    "points",
+    "polyline",
+    "surface"
+   ]
+  }
+ },
+ "probes.u_range": {
+  "dims": [
+   3
+  ],
+  "for_types": [
+   "surface"
+  ],
+  "type": "array"
+ },
+ "probes.v_range": {
+  "dims": [
+   3
+  ],
+  "for_types": [
+   "surface"
+  ],
+  "type": "array"
+ },
+ "probes.vertices": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "polyline"
+  ],
+  "required": true,
+  "required_for": [
+   "polyline"
+  ],
+  "shapes": {
+   "polyline": "points"
+  },
+  "type": "array"
+ },
+ "probes.x": {
+  "dims": [
+   2,
+   3
+  ],
+  "expression_by_dim": {
+   "2": [
+    "s"
+   ],
+   "3": [
+    "s",
+    "u",
+    "v"
+   ]
+  },
+  "for_types": [
+   "curve",
+   "surface"
+  ],
+  "required": true,
+  "required_for": [
+   "curve",
+   "surface"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "curve"
+   ],
+   "3": [
+    "curve",
+    "surface"
+   ]
+  },
+  "type": "string"
+ },
+ "probes.y": {
+  "dims": [
+   2,
+   3
+  ],
+  "expression_by_dim": {
+   "2": [
+    "s"
+   ],
+   "3": [
+    "s",
+    "u",
+    "v"
+   ]
+  },
+  "for_types": [
+   "curve",
+   "surface"
+  ],
+  "required": true,
+  "required_for": [
+   "curve",
+   "surface"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "curve"
+   ],
+   "3": [
+    "curve",
+    "surface"
+   ]
+  },
+  "type": "string"
+ },
+ "probes.z": {
+  "dims": [
+   3
+  ],
+  "for_types": [
+   "curve",
+   "surface"
+  ],
+  "required": true,
+  "required_for": [
+   "curve",
+   "surface"
+  ],
+  "type": "string"
+ },
+ "regions.<name>.a": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.axis": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "cone",
+   "cylinder",
+   "frustum",
+   "torus"
+  ],
+  "required": true,
+  "required_for": [
+   "cone",
+   "cylinder",
+   "frustum",
+   "torus"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "cone",
+    "frustum"
+   ],
+   "3": [
+    "cone",
+    "cylinder",
+    "frustum",
+    "torus"
+   ]
+  },
+  "shapes": {
+   "cone": "direction",
+   "cylinder": "direction",
+   "frustum": "direction",
+   "torus": "direction"
+  },
+  "type": "array"
+ },
+ "regions.<name>.b": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.base": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "cone",
+   "frustum"
+  ],
+  "required": true,
+  "required_for": [
+   "cone",
+   "frustum"
+  ],
+  "shapes": {
+   "cone": "point",
+   "frustum": "point"
+  },
+  "type": "array"
+ },
+ "regions.<name>.base_radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "cone",
+   "frustum"
+  ],
+  "required": true,
+  "required_for": [
+   "cone",
+   "frustum"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.center": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus",
+   "box",
+   "circle",
+   "cylinder",
+   "disk",
+   "ellipse",
+   "ellipsoid",
+   "rectangle",
+   "sphere",
+   "torus"
+  ],
+  "required": true,
+  "required_for": [
+   "annulus",
+   "box",
+   "circle",
+   "cylinder",
+   "disk",
+   "ellipse",
+   "ellipsoid",
+   "rectangle",
+   "sphere",
+   "torus"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "annulus",
+    "circle",
+    "cylinder",
+    "disk",
+    "ellipse",
+    "ellipsoid",
+    "rectangle",
+    "sphere",
+    "torus"
+   ],
+   "3": [
+    "annulus",
+    "box",
+    "circle",
+    "cylinder",
+    "disk",
+    "ellipse",
+    "ellipsoid",
+    "rectangle",
+    "sphere",
+    "torus"
+   ]
+  },
+  "shapes": {
+   "annulus": "point",
+   "box": "point",
+   "circle": "point",
+   "cylinder": "point",
+   "disk": "point",
+   "ellipse": "point",
+   "ellipsoid": "point",
+   "rectangle": "point",
+   "sphere": "point",
+   "torus": "point"
+  },
+  "shapes_by_dim": {
+   "2": {
+    "annulus": "point",
+    "circle": "point",
+    "cylinder": "point",
+    "disk": "point",
+    "ellipse": "point",
+    "ellipsoid": "point",
+    "rectangle": "point",
+    "sphere": "point",
+    "torus": "point"
+   },
+   "3": {
+    "annulus": "point",
+    "box": "point",
+    "circle": "point",
+    "cylinder": "point",
+    "disk": "point",
+    "ellipse": "point",
+    "ellipsoid": "point",
+    "rectangle": "point",
+    "sphere": "point",
+    "torus": "point"
+   }
+  },
+  "type": "array"
+ },
+ "regions.<name>.condition": {
+  "dims": [
+   2,
+   3
+  ],
+  "expression_by_dim": {
+   "2": [
+    "x",
+    "y",
+    "z",
+    "t",
+    "RHO",
+    "U_X",
+    "U_Y",
+    "P",
+    "T",
+    "MACH",
+    "H",
+    "VORTICITY",
+    "Q_CRITERION"
+   ],
+   "3": [
+    "x",
+    "y",
+    "z",
+    "t",
+    "RHO",
+    "U_X",
+    "U_Y",
+    "U_Z",
+    "P",
+    "T",
+    "MACH",
+    "H",
+    "VORTICITY_X",
+    "VORTICITY_Y",
+    "VORTICITY_Z",
+    "Q_CRITERION"
+   ]
+  },
+  "for_types": [
+   "where"
+  ],
+  "required": true,
+  "required_for": [
+   "where"
+  ],
+  "type": "string"
+ },
+ "regions.<name>.edge": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus"
+  ]
+ },
+ "regions.<name>.f": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "implicit"
+  ],
+  "required": true,
+  "required_for": [
+   "implicit"
+  ],
+  "type": "string"
+ },
+ "regions.<name>.field": {
+  "dims": [
+   2,
+   3
+  ],
+  "expression_by_dim": {
+   "2": [
+    "x",
+    "y",
+    "z",
+    "t",
+    "RHO",
+    "U_X",
+    "U_Y",
+    "P",
+    "T",
+    "MACH",
+    "H",
+    "VORTICITY",
+    "Q_CRITERION"
+   ],
+   "3": [
+    "x",
+    "y",
+    "z",
+    "t",
+    "RHO",
+    "U_X",
+    "U_Y",
+    "U_Z",
+    "P",
+    "T",
+    "MACH",
+    "H",
+    "VORTICITY_X",
+    "VORTICITY_Y",
+    "VORTICITY_Z",
+    "Q_CRITERION"
+   ]
+  },
+  "for_types": [
+   "isosurface"
+  ],
+  "required": true,
+  "required_for": [
+   "isosurface"
+  ],
+  "type": "string"
+ },
+ "regions.<name>.file": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "obj",
+   "stl"
+  ],
+  "required": true,
+  "required_for": [
+   "obj",
+   "stl"
+  ],
+  "type": "string"
+ },
+ "regions.<name>.filled": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.flip": {
+  "default": "false",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus",
+   "boundary",
+   "box",
+   "circle",
+   "cone",
+   "cylinder",
+   "difference",
+   "disk",
+   "ellipse",
+   "ellipsoid",
+   "frustum",
+   "half_space",
+   "implicit",
+   "interior",
+   "intersection",
+   "isosurface",
+   "obj",
+   "polygon",
+   "rectangle",
+   "sphere",
+   "stl",
+   "torus",
+   "union",
+   "where"
+  ],
+  "type": "bool"
+ },
+ "regions.<name>.inner_radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus",
+   "cylinder",
+   "disk"
+  ],
+  "required": true,
+  "required_for": [
+   "annulus"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.length": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "cone",
+   "cylinder",
+   "frustum"
+  ],
+  "required": true,
+  "required_for": [
+   "cone",
+   "frustum"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.major_radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "torus"
+  ],
+  "required": true,
+  "required_for": [
+   "torus"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.minor_radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "torus"
+  ],
+  "required": true,
+  "required_for": [
+   "torus"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.normal": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus",
+   "circle",
+   "disk",
+   "ellipse",
+   "half_space",
+   "rectangle"
+  ],
+  "required": true,
+  "required_for": [
+   "annulus",
+   "circle",
+   "disk",
+   "ellipse",
+   "half_space",
+   "rectangle"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "half_space"
+   ],
+   "3": [
+    "annulus",
+    "circle",
+    "disk",
+    "ellipse",
+    "half_space",
+    "rectangle"
+   ]
+  },
+  "shapes": {
+   "annulus": "direction",
+   "circle": "direction",
+   "disk": "direction",
+   "ellipse": "direction",
+   "half_space": "direction",
+   "rectangle": "direction"
+  },
+  "shapes_by_dim": {
+   "2": {
+    "half_space": "direction"
+   },
+   "3": {
+    "annulus": "direction",
+    "circle": "direction",
+    "disk": "direction",
+    "ellipse": "direction",
+    "half_space": "direction",
+    "rectangle": "direction"
+   }
+  },
+  "type": "array"
+ },
+ "regions.<name>.of": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "boundary",
+   "interior"
+  ],
+  "references": "regions",
+  "required": true,
+  "required_for": [
+   "boundary",
+   "interior"
+  ]
+ },
+ "regions.<name>.pivot": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus",
+   "boundary",
+   "box",
+   "circle",
+   "cone",
+   "cylinder",
+   "difference",
+   "disk",
+   "ellipse",
+   "ellipsoid",
+   "frustum",
+   "half_space",
+   "implicit",
+   "interior",
+   "intersection",
+   "isosurface",
+   "obj",
+   "polygon",
+   "rectangle",
+   "sphere",
+   "stl",
+   "torus",
+   "union",
+   "where"
+  ],
+  "shapes": {
+   "annulus": "point",
+   "boundary": "point",
+   "box": "point",
+   "circle": "point",
+   "cone": "point",
+   "cylinder": "point",
+   "difference": "point",
+   "disk": "point",
+   "ellipse": "point",
+   "ellipsoid": "point",
+   "frustum": "point",
+   "half_space": "point",
+   "implicit": "point",
+   "interior": "point",
+   "intersection": "point",
+   "isosurface": "point",
+   "obj": "point",
+   "polygon": "point",
+   "rectangle": "point",
+   "sphere": "point",
+   "stl": "point",
+   "torus": "point",
+   "union": "point",
+   "where": "point"
+  },
+  "shapes_by_dim": {
+   "2": {
+    "annulus": "point",
+    "boundary": "point",
+    "circle": "point",
+    "cone": "point",
+    "cylinder": "point",
+    "difference": "point",
+    "disk": "point",
+    "ellipse": "point",
+    "ellipsoid": "point",
+    "frustum": "point",
+    "half_space": "point",
+    "implicit": "point",
+    "interior": "point",
+    "intersection": "point",
+    "isosurface": "point",
+    "obj": "point",
+    "polygon": "point",
+    "rectangle": "point",
+    "sphere": "point",
+    "stl": "point",
+    "torus": "point",
+    "union": "point",
+    "where": "point"
+   },
+   "3": {
+    "annulus": "point",
+    "boundary": "point",
+    "box": "point",
+    "circle": "point",
+    "cone": "point",
+    "cylinder": "point",
+    "difference": "point",
+    "disk": "point",
+    "ellipse": "point",
+    "ellipsoid": "point",
+    "frustum": "point",
+    "half_space": "point",
+    "implicit": "point",
+    "interior": "point",
+    "intersection": "point",
+    "isosurface": "point",
+    "obj": "point",
+    "polygon": "point",
+    "rectangle": "point",
+    "sphere": "point",
+    "stl": "point",
+    "torus": "point",
+    "union": "point",
+    "where": "point"
+   }
+  },
+  "type": "array"
+ },
+ "regions.<name>.point": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "half_space"
+  ],
+  "shapes": {
+   "half_space": "point"
+  },
+  "type": "array"
+ },
+ "regions.<name>.radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "annulus",
+   "circle",
+   "cylinder",
+   "disk",
+   "sphere"
+  ],
+  "required": true,
+  "required_for": [
+   "annulus",
+   "circle",
+   "cylinder",
+   "disk",
+   "sphere"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.reference": {
+  "dims": [
+   3
+  ]
+ },
+ "regions.<name>.regions": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "difference",
+   "intersection",
+   "union"
+  ],
+  "form": "array",
+  "references": "regions",
+  "required": true,
+  "required_for": [
+   "difference",
+   "intersection",
+   "union"
+  ],
+  "type": "array"
+ },
+ "regions.<name>.repeat": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "disk"
+  ],
+  "form": "table"
+ },
+ "regions.<name>.resolution": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.rotate": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.scale": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.semi_axes": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "ellipse",
+   "ellipsoid"
+  ],
+  "required": true,
+  "required_for": [
+   "ellipse",
+   "ellipsoid"
+  ],
+  "shapes": {
+   "ellipse": "extent[2]",
+   "ellipsoid": "extent"
+  },
+  "type": "array"
+ },
+ "regions.<name>.size": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "box",
+   "rectangle"
+  ],
+  "required": true,
+  "required_for": [
+   "box",
+   "rectangle"
+  ],
+  "required_for_by_dim": {
+   "2": [
+    "rectangle"
+   ],
+   "3": [
+    "box",
+    "rectangle"
+   ]
+  },
+  "shapes": {
+   "box": "extent",
+   "rectangle": "extent[2]"
+  },
+  "shapes_by_dim": {
+   "2": {
+    "rectangle": "extent"
+   },
+   "3": {
+    "box": "extent",
+    "rectangle": "extent[2]"
+   }
+  },
+  "type": "array"
+ },
+ "regions.<name>.top_radius": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "frustum"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.translate": {
+  "dims": [
+   2,
+   3
+  ]
+ },
+ "regions.<name>.type": {
+  "dims": [
+   2,
+   3
+  ],
+  "required": true,
+  "type": "string",
+  "values": [
+   "annulus",
+   "boundary",
+   "box",
+   "circle",
+   "cone",
+   "cylinder",
+   "difference",
+   "disk",
+   "ellipse",
+   "ellipsoid",
+   "frustum",
+   "half_space",
+   "implicit",
+   "interior",
+   "intersection",
+   "isosurface",
+   "obj",
+   "polygon",
+   "rectangle",
+   "sphere",
+   "stl",
+   "torus",
+   "union",
+   "where"
+  ],
+  "values_by_dim": {
+   "2": [
+    "annulus",
+    "boundary",
+    "circle",
+    "cone",
+    "cylinder",
+    "difference",
+    "disk",
+    "ellipse",
+    "ellipsoid",
+    "frustum",
+    "half_space",
+    "implicit",
+    "interior",
+    "intersection",
+    "isosurface",
+    "obj",
+    "polygon",
+    "rectangle",
+    "sphere",
+    "stl",
+    "torus",
+    "union",
+    "where"
+   ],
+   "3": [
+    "annulus",
+    "boundary",
+    "box",
+    "circle",
+    "cone",
+    "cylinder",
+    "difference",
+    "disk",
+    "ellipse",
+    "ellipsoid",
+    "frustum",
+    "half_space",
+    "implicit",
+    "interior",
+    "intersection",
+    "isosurface",
+    "obj",
+    "polygon",
+    "rectangle",
+    "sphere",
+    "stl",
+    "torus",
+    "union",
+    "where"
+   ]
+  }
+ },
+ "regions.<name>.units": {
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "obj",
+   "stl"
+  ],
+  "required": true,
+  "required_for": [
+   "obj",
+   "stl"
+  ],
+  "type": "string"
+ },
+ "regions.<name>.value": {
+  "dimension": "pressure (kg m^-1 s^-2)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "isosurface"
+  ],
+  "required": true,
+  "required_for": [
+   "isosurface"
+  ],
+  "type": "number"
+ },
+ "regions.<name>.vertices": {
+  "dimension": "length (m)",
+  "dims": [
+   2,
+   3
+  ],
+  "for_types": [
+   "polygon"
+  ],
+  "required": true,
+  "required_for": [
+   "polygon"
+  ],
+  "shapes": {
+   "polygon": "points"
+  },
+  "type": "array"
+ }
+}
