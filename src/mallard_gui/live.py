@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +80,7 @@ class Reply:
     ok: bool
     channel: str  # "mallard ctl" | "SET file" | ""
     text: str  # Mallard's reply as written, or what is missing
+    applied: dict[str, str] = field(default_factory=dict)  # what the run confirmed it applied, by key
 
 
 class LiveControl:
@@ -109,7 +110,7 @@ class LiveControl:
         channel = self.channel(backend, run_dir)
         if backend.ctl is not None:
             reply = backend.request(job, "set", settings)
-            return Reply(reply.ok, channel, reply.text)
+            return Reply(reply.ok, channel, reply.text, reply.applied)
         if run_dir is not None and channel == "mallard ctl":
             out = self.mallard.ctl_set(run_dir, settings)
             return Reply(out.returncode == 0, channel, (out.stdout + out.stderr).strip())
@@ -119,6 +120,18 @@ class LiveControl:
         if run_dir is None:
             return Reply(False, "", "this Mallard's ctl does not reach remote runs")
         return Reply(False, "", "no control socket here, and this Mallard has no SET file (PR #1334)")
+
+
+def live_values(events: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """The settings a run has applied while running, from its run log's `set` events (`t_stop=200000`), the
+    latest of each key last."""
+    out: dict[str, str] = {}
+    for e in events:
+        if e.get("kind") == "set":
+            key, sep, value = str(e.get("setting") or "").partition("=")
+            if sep:
+                out[key.strip()] = value.strip()
+    return out
 
 
 def set_replies(events: Sequence[Mapping[str, Any]], warnings: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:

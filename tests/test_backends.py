@@ -275,6 +275,12 @@ def test_ctl_replies_say_what_the_run_did_or_why_not() -> None:
     assert not ctl_reply(1, json.dumps(refused).encode(), b"").ok
     sent = {**stop_done("signal"), "status": "sent", "replies": []}
     assert ctl_reply(0, json.dumps(sent).encode(), b"").text.startswith("sent by signal")
+    settings = [
+        {"key": "t_stop", "value": "200", "applied": True, "message": "t_stop = 200 (was 160)"},
+        {"key": "n_steps", "value": "0", "applied": False, "message": "one limit must remain"},
+    ]
+    set_done = {**stop_done(), "replies": [{"status": "done", "action": "set", "result": {"settings": settings}}]}
+    assert ctl_reply(0, json.dumps(set_done).encode(), b"").applied == {"t_stop": "200"}
     usage = ctl_reply(2, b"", b"error E-USAGE: mallard: unknown command ctl")
     assert not usage.ok and "unknown command" in usage.text
 
@@ -335,6 +341,7 @@ def test_remote_runs_take_live_settings_through_mallard_ctl(remote: Remote, tmp_
     live = LiveControl(None, Capabilities())  # type: ignore[arg-type]
     reply = live.apply(b, Job("7", "/scratch/x", "slurm"), None, {"t_stop": "200"}, ["t_stop"])
     assert reply.ok and reply.channel == "mallard ctl" and reply.text == "t_stop = 200 (was 160)"
+    assert reply.applied == {}  # a reply without the result's settings confirms none
     assert shlex.split(fake.remote_commands()[-1])[4:8] == ["ctl", "/scratch/x", "set", "t_stop=200"]
 
 
@@ -413,6 +420,7 @@ def test_a_local_run_is_set_checkpointed_and_stopped_through_mallard_ctl(  # typ
         live = LiveControl(real_mallard, real_mallard.capabilities())
         reply = live.apply(b, job, run_dir, {"t_stop": "200000"}, ["t_stop"])
         assert reply.ok and reply.channel == "mallard ctl" and "t_stop = 200000 (was 100000)" in reply.text
+        assert reply.applied == {"t_stop": "200000"}
         checkpoint = b.checkpoint(job)
         assert checkpoint.ok and checkpoint.status == "done" and (run_dir / checkpoint.restart).is_file()
         stop = b.stop(job)

@@ -1298,6 +1298,7 @@ class ControlReply:
     route: str = ""
     restart: str = ""
     hint: list[str] = field(default_factory=list)  # the command to run where a route's program is
+    applied: dict[str, str] = field(default_factory=dict)  # set: the settings the run applied, by key
 
 
 def ctl_control(run: Exec, mallard: Sequence[str]) -> dict[str, Any] | None:
@@ -1341,6 +1342,12 @@ def ctl_reply(code: int, out: bytes, err: bytes) -> ControlReply:
     result = last.get("result")
     restart = result.get("restart") if isinstance(result, dict) else None
     path = str(restart.get("path", "")) if isinstance(restart, dict) else ""
+    settings = result.get("settings") if isinstance(result, dict) else None
+    applied = {
+        str(x["key"]): str(x.get("value", ""))
+        for x in settings or []
+        if isinstance(x, dict) and x.get("applied") and x.get("key")
+    }
     if status == "sent":
         text = f"sent by {data.get('route')}; the run log is not visible here to confirm it"
     elif last.get("message"):
@@ -1349,4 +1356,5 @@ def ctl_reply(code: int, out: bytes, err: bytes) -> ControlReply:
         text = f"accepted at step {last.get('step')}"
     else:
         text = status
-    return ControlReply(status != "refused" and code == 0, status, text, str(data.get("route", "")), path)
+    ok = status != "refused" and code == 0
+    return ControlReply(ok, status, text, str(data.get("route", "")), path, applied=applied)

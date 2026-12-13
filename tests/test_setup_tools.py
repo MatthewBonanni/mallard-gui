@@ -5,18 +5,22 @@ from __future__ import annotations
 
 import asyncio
 import itertools
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 import pytest
 from trame.app import get_server
 
-from mallard_gui.mallard import CheckReport
-from mallard_gui.session import Session
+from mallard_gui.backends.base import Job
+from mallard_gui.mallard import CheckReport, ControlReply
+from mallard_gui.project import RunRecord
+from mallard_gui.runlog import RunLogFollower
+from mallard_gui.session import ActiveRun, Session
 from mallard_gui.throughput import Throughput
 from mallard_gui.ui.app import App
 
 from .conftest import FIXTURES, FakeMallard
+from .test_relocate import StubBackend
 
 _names = itertools.count()
 
@@ -170,3 +174,50 @@ def test_the_run_parts_values_reach_the_launched_process_and_the_estimates_do_no
     assert cmd[:3] == ["mpirun", "-n", "4"]
     assert f"--kokkos-num-threads={app.state.su_launch['threads']}" in cmd
     assert not {"a100-80", "123456", "--memory", "--throughput"} & set(cmd)
+
+
+class CtlBackend(StubBackend):
+    """A run whose Mallard's `mallard ctl` reaches it: `set` answers with what the run applied."""
+
+    def __init__(self, input_text: str) -> None:
+        super().__init__()
+        self.input_text = input_text
+        settings = [
+            {"key": "t_stop", "type": "time", "units": "s"},
+            {"key": "probes.<name>.interval", "type": "count", "selector": "name"},
+        ]
+        self.ctl = {"routes": [{"kind": "socket"}], "settings": settings}
+
+    def read_file(self, job: Job, path: str, offset: int) -> bytes:
+        return self.input_text.encode()[offset:] if path == "input.toml" else b""
+
+    def request(
+        self, job: Job, action: str, settings: Mapping[str, str] | None = None, wait: str = "done"
+    ) -> ControlReply:
+        applied = dict(settings or {})
+        return ControlReply(True, "done", "; ".join(f"{k} = {v}" for k, v in applied.items()), applied=applied)
+
+
+def test_a_confirmed_setting_shows_in_its_field_and_the_run_log_keeps_it_there(
+    app: App, cylinder_project: Path, loop: asyncio.AbstractEventLoop
+) -> None:
+    backend = CtlBackend((cylinder_project / "input.toml").read_text())
+    app.session.project.save_run(RunRecord("input-1", home={"remote": "hpc", "directory": "/scratch/input-1"}))
+    follower = RunLogFollower(Path("unused"), read=lambda off: b"")
+    app.session.active["input-1"] = ActiveRun(
+        app.session.project.run("input-1"), Job("7", "/scratch/input-1", "slurm"), follower, backend=backend
+    )
+    app.state.run_sel = "input-1"
+
+    def field() -> str:
+        app.setup.refresh_live("input-1")
+        (k,) = [k for k in app.state.su_live["keys"] if k["key"] == "t_stop"]
+        return str(k["value"])
+
+    assert field() == "160.0"  # the input's, as the run read it
+    loop.run_until_complete(app.setup.apply_live("t_stop", "200"))
+    assert app.state.su_live["ok"] and field() == "200"
+    follower.state.events.append({"kind": "set", "setting": "t_stop=300", "source": "SET file"})
+    assert field() == "300"  # changed from elsewhere: the run log says so
+    groups = {g["title"]: [k["leaf"] for k in g["keys"]] for g in app.state.su_live["groups"]}
+    assert groups["run"] == ["t_stop"] and groups["probes · wake_point"] == ["interval"]

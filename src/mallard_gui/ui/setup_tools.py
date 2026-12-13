@@ -19,7 +19,7 @@ from trame.widgets import client, html
 from ..backends.base import Backend, Job
 from ..backends.ssh import RemoteError
 from ..checkinfo import GPU_TARGETS, suggestions, summarize, target_label, with_throughput
-from ..live import LiveControl, Reply, current_value, set_replies, settable_keys, setting_of
+from ..live import LiveControl, Reply, current_value, live_values, set_replies, settable_keys, setting_of
 from ..mallard import Capabilities, CheckReport, capabilities_from_initialize
 from ..palette import Item, items, search
 from ..session import RestartError
@@ -70,6 +70,7 @@ class SetupTools:
         self.caps = app.session.mallard.capabilities()
         self.live = LiveControl(app.session.mallard, self.caps)
         self._live_inputs: dict[str, dict[str, Any]] = {}
+        self._live_confirmed: dict[str, dict[str, str]] = {}
         self._faces: dict[str, Faces] = {}
         self._shape: str | None = None
         self._located: list[tuple[str, Vec]] = []
@@ -653,10 +654,16 @@ class SetupTools:
         caps = self._live_caps(backend)
         data = self._live_input(name, active.job, backend)
         st = active.follower.state
+        # What the run has applied since it read its input: the run log's set events, and the settings a
+        # `mallard ctl` reply confirmed (before the run log shows them).
+        confirmed = self._live_confirmed.setdefault(name, {})
+        confirmed.update(live_values(st.events))
+        keys = [self._live_key(caps, k, data, confirmed) for k in settable_keys(caps.settable, data)]
         s.su_live = {
             **s.su_live,
             "active": True,
-            "keys": [self._live_key(caps, k, data) for k in settable_keys(caps.settable, data)],
+            "keys": keys,
+            "groups": live_groups(keys),
             "channel": self.live.channel(backend, run_dir),
             "replies": set_replies(st.events, st.warnings)[-12:],
         }
@@ -674,15 +681,20 @@ class SetupTools:
                 return {}
         return self._live_inputs[name]
 
-    def _live_key(self, caps: Capabilities, key: str, data: dict[str, Any]) -> dict[str, Any]:
+    def _live_key(
+        self, caps: Capabilities, key: str, data: dict[str, Any], confirmed: Mapping[str, str]
+    ) -> dict[str, Any]:
         info = setting_of(caps, key)
         units = info.get("units") or ""
+        section, _, leaf = key.rpartition(".")
         return {
             "key": key,
-            "value": _text(current_value(data, key)),
+            "section": section or "run",
+            "leaf": leaf,
+            "value": confirmed.get(key, _text(current_value(data, key))),
             "units": "" if self.session.nondimensional else units,
             "help": str(info.get("help") or ""),
-            "placeholder": "steps" if info.get("type") == "count" else (f"in {units}, or with a unit" if units else ""),
+            "placeholder": "steps" if info.get("type") == "count" else ("e.g. 2h" if units else ""),
         }
 
     async def apply_live(self, key: str, value: str) -> None:
@@ -701,12 +713,14 @@ class SetupTools:
             reply = await asyncio.to_thread(self.live.apply, backend, active.job, run_dir, settings, allowed)
         except (OSError, RemoteError) as e:
             reply = Reply(False, "", str(e))
+        self._live_confirmed.setdefault(name, {}).update(reply.applied)
         with self.state:
             self.state.su_live = {
                 **self.state.su_live,
                 "reply": f"{key} = {value} · {reply.channel or 'not sent'}: {reply.text}",
                 "ok": reply.ok,
             }
+            self.refresh_live(name)
 
     # Layout pieces
 
@@ -1104,19 +1118,11 @@ class SetupTools:
             )
             with html.Div(v_if="su_live.active"):
                 html.Div("settings from the next step on · via {{ su_live.channel }}", classes="prop-foot")
-                with html.Div(v_for="k in su_live.keys", key="k.key", classes="prow"):
-                    html.Div("{{ k.key }}", classes="plabel", title=("k.help || k.key",))
-                    with html.Div(classes="pval"):
-                        html.Input(
-                            value=("k.value",),
-                            aria_label=("k.key",),
-                            placeholder=("k.placeholder",),
-                            title=("k.help",),
-                            spellcheck="false",
-                            change=(self.apply_live, "[k.key, $event.target.value]"),
-                            keydown_enter="$event.target.blur()",
-                        )
-                        html.Span("{{ k.units }}", classes="unit", v_if="k.units")
+                with html.Div(v_for="g in su_live.groups", key="g.section", classes="live-group"):
+                    html.Div("{{ g.title }}", classes="group-head live-head", title=("g.section",))
+                    with html.Div(v_for="k in g.keys", key="k.key", classes="prow live"):
+                        html.Div("{{ k.leaf }}", classes="plabel", title=("k.help ? k.key + ': ' + k.help : k.key",))
+                        self._live_field()
                 html.Div(
                     "{{ su_live.reply }}",
                     classes="prop-foot",
@@ -1127,6 +1133,32 @@ class SetupTools:
                     html.Span("{{ r.step }}", classes="muted")
                     html.Span("{{ r.ok ? 'set' : 'refused' }}", classes="ekind")
                     html.Span("{{ r.setting }}", classes="etext")
+
+    def _live_field(self) -> None:
+        with html.Div(classes="pval"):
+            html.Input(
+                value=("k.value",),
+                aria_label=("k.key",),
+                placeholder=("k.placeholder",),
+                title=("k.help",),
+                spellcheck="false",
+                change=(self.apply_live, "[k.key, $event.target.value]"),
+                keydown_enter="$event.target.blur()",
+            )
+            html.Span("{{ k.units }}", classes="unit", v_if="k.units")
+
+
+def live_groups(keys: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Control tab's sections, in the keys' order: the run's own limits, then each writer, probe and force,
+    titled by its array and its name (`write_data · ./solut/wall`)."""
+    groups: dict[str, dict[str, Any]] = {}
+    for k in keys:
+        section = k["section"]
+        if section not in groups:
+            array, _, ident = section.partition(".")
+            groups[section] = {"section": section, "title": f"{array} · {ident}" if ident else array, "keys": []}
+        groups[section]["keys"].append(k)
+    return list(groups.values())
 
 
 def device_text(devices: dict[str, Any]) -> str:

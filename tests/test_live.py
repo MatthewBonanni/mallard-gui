@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from mallard_gui.backends.base import Job
-from mallard_gui.live import LiveControl, current_value, set_replies, settable_keys
+from mallard_gui.live import LiveControl, current_value, live_values, set_replies, settable_keys
 from mallard_gui.mallard import Capabilities, Completed, capabilities_from_help
 
 from .conftest import FIXTURES
@@ -70,3 +70,13 @@ def test_replies_come_from_set_events_and_refusals() -> None:
     ]
     warnings = [{"code": "W-SET-REFUSED", "step": 20, "message": "line 1: run.cfl is not settable"}]
     assert [(r["ok"], r["step"]) for r in set_replies(events, warnings)] == [(True, 10), (False, 20)]
+
+
+def test_live_values_are_the_latest_set_of_each_key() -> None:
+    events: list[dict[str, object]] = [
+        {"kind": "set", "setting": "t_stop=200", "source": "--set"},
+        {"kind": "set", "setting": "check_interval = 7", "source": "SET file"},
+        {"kind": "checkpoint", "setting": "t_stop=1"},
+        {"kind": "set", "setting": "t_stop=300", "source": "mallard ctl"},
+    ]
+    assert live_values(events) == {"t_stop": "300", "check_interval": "7"}

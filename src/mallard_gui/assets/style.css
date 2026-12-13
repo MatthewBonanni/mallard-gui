@@ -240,6 +240,11 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 .prow .plabel { padding: 0 var(--m-pad) 0 var(--m-space-5); display: flex; align-items: center;
   font-family: var(--m-font-mono); font-size: var(--m-small); color: var(--m-text-muted); overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
+/* Live control: rows grouped by section (a writer, a probe), the leaf key as the label; values are short numbers,
+   right-aligned in a field sized to them, and the label takes the rest of the width. */
+.live-head { text-transform: none; letter-spacing: 0; font-family: var(--m-font-mono); overflow-wrap: anywhere; }
+.prow.live { grid-template-columns: minmax(0, 1fr) auto; }
+.prow.live input { width: calc(12ch + 40px); text-align: right; }
 .prow .plabel.req::after { content: "*"; color: var(--m-danger); margin-left: 2px; }
 .prow .pval { display: flex; align-items: center; position: relative; min-width: 0; padding: 2px var(--m-space-3) 2px 0; }
 .prow input, .prow select { width: 100%; height: calc(var(--m-row) - 5px); border: 1px solid var(--m-field-border);
