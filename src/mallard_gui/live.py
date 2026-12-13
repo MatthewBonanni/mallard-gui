@@ -53,7 +53,8 @@ def setting_of(capabilities: Capabilities, key: str) -> dict[str, Any]:
     """What `initialize` says of a run's settable key (`write_data.flow.interval`): its type, units and help, by
     the pattern it is spelled from; empty for builds that report none."""
     for pattern, info in capabilities.settings.items():
-        if re.fullmatch("[^.]+".join(re.escape(part) for part in _PLACEHOLDER.split(pattern)[::2]), key):
+        # An element's name may hold dots itself: a writer's prefix (`./solut/wall`).
+        if re.fullmatch(".+".join(re.escape(part) for part in _PLACEHOLDER.split(pattern)[::2]), key):
             return info
     return {}
 

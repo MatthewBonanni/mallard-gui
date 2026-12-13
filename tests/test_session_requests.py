@@ -55,6 +55,7 @@ def test_run_controls_and_settings_come_from_initialize() -> None:
     assert "write_data.flow.time_interval" in keys and "write_data.1.interval" in keys
     assert "probes.p1.interval" in keys and "t_stop" in keys
     assert setting_of(caps, "write_data.flow.time_interval")["units"] == "s"
+    assert setting_of(caps, "write_data../solut/wall.time_interval")["units"] == "s"  # a prefix with dots
     assert setting_of(caps, "probes.p1.interval")["type"] == "count"
 
 
