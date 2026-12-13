@@ -133,6 +133,97 @@ def compare(pg: Page) -> list[str]:
     return [".cmp-bar"]
 
 
+def campaign_open(pg: Page, name: str = "re_sweep.toml") -> None:
+    rail(pg, "Campaigns")
+    pg.locator(".tree-row", has_text=name).first.click()
+    pg.wait_for_timeout(800)
+
+
+def campaign_axis(pg: Page) -> list[str]:
+    campaign_open(pg)
+    pg.locator(".cp-tree .tlabel", has_text=re.compile("^Re$")).first.click()
+    pg.wait_for_timeout(500)
+    return ["props"]
+
+
+def campaign_qoi(pg: Page) -> list[str]:
+    campaign_open(pg)
+    pg.locator(".cp-tree .tlabel", has_text=re.compile("^St$")).first.click()
+    pg.wait_for_timeout(500)
+    return ["props"]
+
+
+def campaign_run_settings(pg: Page) -> list[str]:
+    campaign_open(pg)
+    pg.locator(".cp-tree .tlabel", has_text=re.compile("^Run$")).first.click()
+    pg.wait_for_timeout(500)
+    return ["props"]
+
+
+def campaign_error(pg: Page) -> list[str]:
+    campaign_axis(pg)
+    field = pg.locator("input[aria-label='values']")
+    field.fill("[]")
+    field.press("Enter")
+    pg.wait_for_selector(".cp-err")
+    pg.wait_for_timeout(500)
+    return []
+
+
+def campaign_error_done(pg: Page) -> None:
+    pg.click("button[title='Undo']")
+    pg.wait_for_timeout(800)
+
+
+def campaign_planned(pg: Page) -> list[str]:
+    campaign_open(pg)
+    pg.get_by_role("tab", name="Points").click()
+    pg.click(".run-head button:has-text('Plan')")
+    pg.wait_for_selector(".cp-points td.num:has-text('160')")
+    pg.wait_for_timeout(500)
+    return []
+
+
+def campaign_running(pg: Page) -> list[str]:
+    campaign_planned(pg)
+    pg.click(".run-head button.primary")
+    pg.wait_for_selector(".cp-points .pill.running")
+    pg.wait_for_timeout(2500)
+    pg.locator(".cp-points tbody tr", has_text="Re-60").click()
+    pg.wait_for_timeout(800)
+    return []
+
+
+def campaign_log(pg: Page) -> list[str]:
+    pg.get_by_role("tab", name="Driver log").click()
+    pg.wait_for_timeout(500)
+    return []
+
+
+def campaign_results(pg: Page) -> list[str]:
+    pg.get_by_role("tab", name="Points").click()
+    pg.wait_for_selector(".cp-points .pill.finished >> nth=4", timeout=60_000)
+    pg.get_by_role("tab", name="Results").click()
+    pg.wait_for_selector("#cp-res-plot svg")
+    pg.wait_for_timeout(800)
+    return [".cp-plot"]
+
+
+def campaign_convergence(pg: Page) -> list[str]:
+    campaign_open(pg, "mesh_study.toml")
+    pg.get_by_role("tab", name="Convergence").click()
+    pg.wait_for_selector("#cp-conv-plot svg", timeout=20_000)
+    pg.wait_for_timeout(800)
+    return []
+
+
+def campaign_toml(pg: Page) -> list[str]:
+    campaign_open(pg)
+    pg.get_by_role("tab", name="re_sweep.toml").click()
+    pg.wait_for_timeout(500)
+    return []
+
+
 def remotes_ssh(pg: Page) -> list[str]:
     rail(pg, "Remotes")
     pg.locator(".rm-row", has_text="hpc").click()
@@ -209,6 +300,15 @@ STATES: dict[str, State] = {
     "data": data,
     "results": results,
     "compare": compare,
+    "campaign-axis": campaign_axis,
+    "campaign-qoi": campaign_qoi,
+    "campaign-run-settings": campaign_run_settings,
+    "campaign-toml": campaign_toml,
+    "campaign-planned": campaign_planned,
+    "campaign-running": campaign_running,
+    "campaign-log": campaign_log,
+    "campaign-results": campaign_results,
+    "campaign-convergence": campaign_convergence,
     "remotes-ssh": remotes_ssh,
     "remotes-k8s": remotes_k8s,
     "settings": settings,
@@ -327,11 +427,13 @@ def main() -> None:
         (root / "full").mkdir()
         (root / "empty").mkdir()
         project, env = make_world(root / "full")
+        env["MALLARD_GUI_TEST_CAMPAIGN_SECONDS"] = "8"
         empty, empty_env = make_world(root / "empty", runs=False)
 
         def stateful(pg: Page, base: str) -> None:
             for name, (prepare, done) in {
                 "unsaved-prompt": (unsaved, unsaved_done),
+                "campaign-error": (campaign_error, campaign_error_done),
                 "external-edit": (lambda p: external_edit(p, project), lambda p: external_edit_done(p, project)),
             }.items():
                 if only and name not in only:

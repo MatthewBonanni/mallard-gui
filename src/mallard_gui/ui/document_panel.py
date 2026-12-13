@@ -37,6 +37,7 @@ PAGES = (
     ("results", "Results"),
     ("analysis", "Analysis"),
     ("compare", "Compare runs"),
+    ("campaigns", "Campaigns"),
     ("remotes", "Remotes"),
 )
 

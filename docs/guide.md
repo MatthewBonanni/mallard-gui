@@ -15,7 +15,8 @@ mallard-gui case --input other.toml --mallard ~/mallard/build/bin/mallard --thre
   `--threads` (of local `mallard` commands and runs) to Settings, else 2.
 - The server listens on `127.0.0.1` (a random port unless `--port`); its URL carries a per-session token. The
   desktop app runs the same server on the project it was given, else the last one, else asks.
-- The rail switches pages: Case setup, Runs, Data, Results, Analysis, Compare runs, Remotes (Cmd/Ctrl+1 to 7)
+- The rail switches pages: Case setup, Runs, Data, Results, Analysis, Compare runs, Campaigns, Remotes
+  (Cmd/Ctrl+1 to 8)
   and Settings (Cmd/Ctrl+,). The command palette (Cmd/Ctrl+K) finds keys, case-tree nodes and commands.
 
 ## Open, save and recover
@@ -223,6 +224,31 @@ GUI's checks of the numbers instead:
 A GUI alert repeats only after its condition has been clear for 5 rows. Alerts show as toasts and, with
 **Notify** on, as desktop notifications. **Auto-action** stops the run with a restart on a critical alert or on
 any alert, while the GUI is open. Both are per run; a new run takes the last values set in its project.
+
+## Run a campaign
+
+The Campaigns page runs a parameter sweep or a refinement study: a campaign file (`mallard campaign`) names a base
+input, the axes it varies, and the quantities of interest (QoIs) it reads from each point's results. Every
+`.toml` in the project with `base` and `[[axis]]` is listed; **+** writes a new one from the open case.
+
+- **Edit**: the section tree has General, Axes, Design, Run, Quantities of interest and Continuation; **+** on
+  Axes or QoIs adds one, and each has duplicate and delete. An axis is a list of values or a range (`from`, `to`,
+  `count`, linear or log); its kind is a parameter, `mesh` (relative cell sizes) or `time` (relative time
+  steps), and its solver keys are set by key and expression. The design is a product of the axes, a Latin
+  hypercube or a Sobol sequence; the run block picks local, Slurm, PBS or Kubernetes and greys out keys the
+  launcher ignores. Every edit is checked by Mallard on a scratch copy before it is saved; the error is shown at
+  its key and on its section. Undo and Redo cover the file; the file's tab shows its TOML.
+- **Plan** writes every point's directory and input and lists the points with their axis values; **Run** (or
+  **Resume**) runs the points not done, **only** a name pattern, **at a time** at most that many, and **Retry
+  failed** reruns failed points. The Points tab follows each point's status, progress, attempts and outcome;
+  selecting one shows its axis values, the solver keys it sets, and the tail of its `mallard.out`, with Stop,
+  Retry and Open folder. **Stop** stops the driver and every running local point. The Driver log tab shows what
+  `mallard campaign run` printed.
+- **Results** tables every point's QoIs (with confidence intervals where Mallard gives them) and plots a QoI
+  over an axis, one line per value of another; CSV and Image export it.
+- **Convergence** (with a `mesh` or `time` axis) shows, for each group of points, each QoI's finest value,
+  extrapolated value, observed order and GCI with Mallard's verdict, and plots the values over the refinement
+  axis with the extrapolated value at zero.
 
 ## Run on a remote
 

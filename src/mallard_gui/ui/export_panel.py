@@ -75,7 +75,9 @@ class ExportPanel:
 
     def _run(self, key: str) -> str:
         s = self.state
-        return str({"probe": s.v_run, "line": s.v_run, "compare": f"compare-{s.c_a}-{s.c_b}"}.get(key, s.run_sel))
+        campaign = f"campaign-{Path(s.cp_file).stem}"
+        named = {"probe": s.v_run, "line": s.v_run, "compare": f"compare-{s.c_a}-{s.c_b}"}
+        return str((named | {"campaign": campaign, "convergence": campaign}).get(key, s.run_sel))
 
     def export_csv(self, key: str) -> None:
         spec = self.specs.get(key)

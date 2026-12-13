@@ -11,7 +11,7 @@
       (el.tagName === "INPUT" && !["checkbox", "radio", "button", "range"].includes(el.type)));
   let leaving = false;
   // Cmd/Ctrl+1... the rail's pages, in its order (document_panel.py's PAGES; the desktop menu's accelerators).
-  const PAGES = { 1: "case", 2: "runs", 3: "data", 4: "results", 5: "analysis", 6: "compare", 7: "remotes" };
+  const PAGES = { 1: "case", 2: "runs", 3: "data", 4: "results", 5: "analysis", 6: "compare", 7: "campaigns", 8: "remotes" };
 
   // A menu item or shortcut: Undo and Redo in a text field are the field's own.
   window.mallardMenu = (id, arg) => {

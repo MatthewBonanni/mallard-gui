@@ -5,6 +5,7 @@ Colors are CSS variables, so a plot follows the theme it is shown in.
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from collections.abc import Sequence
@@ -51,6 +52,16 @@ def fmt(v: float) -> str:
     if a >= 1e5 or a < 1e-3:
         return f"{v:.2e}".replace("e-0", "e-").replace("e+0", "e")
     return f"{v:.4g}"
+
+
+def tick_labels(ticks: Sequence[float]) -> list[str]:
+    """Each tick by fmt, with more digits when fmt makes neighbours equal (1.0015, 1.002, 1.0025)."""
+    labels = [fmt(v) for v in ticks]
+    if len(set(labels)) == len(labels) or len(ticks) < 2:
+        return labels
+    step = min(abs(b - a) for a, b in itertools.pairwise(ticks) if b != a)
+    digits = max(0, -math.floor(math.log10(step)) + 1)
+    return [f"{v:.{digits}f}".rstrip("0").rstrip(".") or "0" for v in ticks]
 
 
 def _decimate(x: Sequence[float], y: Sequence[float]) -> tuple[list[float], list[float]]:
@@ -134,9 +145,12 @@ def line_plot(
     logy: bool = False,
     mark_x: float | None = None,
     markers: Sequence[bool] = (),
+    errors: Sequence[Sequence[float]] = (),
+    dots: bool = False,
 ) -> str:
     """`logx`/`logy` draw that axis in decades; `mark_x` draws a dashed line at that x (a spectral peak);
-    `markers[i]` draws curve i as points (reference data) instead of a line."""
+    `markers[i]` draws curve i as points (reference data) instead of a line; `errors[i]` are half-widths of bars
+    about curve i's points (linear axes); `dots` marks each point of a line."""
     if logx or logy:
         curves = _log_curves(curves, logx, logy)
         if mark_x is not None and logx:
@@ -149,6 +163,8 @@ def line_plot(
     points = [
         (cx, cy) for c in curves for cx, cy in zip(c.x, c.y, strict=False) if math.isfinite(cx) and math.isfinite(cy)
     ]
+    bars = [] if logx or logy else _bars(curves, errors)
+    points += [(bx, by) for bx, lo, hi in bars for by in (lo, hi)]
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" class="m-plot" viewBox="0 0 {width} {height}" '
         f'width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="{escape(ylabel)} over '
@@ -178,15 +194,16 @@ def line_plot(
     def sy(v: float) -> float:
         return top + ph - (v - y0) / (y1 - y0) * ph
 
-    for v in xt:
+    xl, yl = tick_labels(xt), tick_labels(yt)
+    for v, lin in zip(xt, xl, strict=True):
         X = sx(v)
         parts.append(f'<line class="m-grid" x1="{X:.1f}" y1="{top}" x2="{X:.1f}" y2="{top + ph}"/>')
-        label = _pow10(v) if logx else fmt(v)
+        label = _pow10(v) if logx else lin
         parts.append(f'<text class="m-tick" x="{X:.1f}" y="{top + ph + 12}" text-anchor="middle">{label}</text>')
-    for v in yt:
+    for v, lin in zip(yt, yl, strict=True):
         Y = sy(v)
         parts.append(f'<line class="m-grid" x1="{left}" y1="{Y:.1f}" x2="{left + pw}" y2="{Y:.1f}"/>')
-        label = _pow10(v) if logy else fmt(v)
+        label = _pow10(v) if logy else lin
         parts.append(f'<text class="m-tick" x="{left - 4}" y="{Y + 3:.1f}" text-anchor="end">{label}</text>')
     parts.append(f'<rect class="m-frame" x="{left}" y="{top}" width="{pw}" height="{ph}"/>')
     parts.append(f'<path class="m-axisline" d="M{left} {top}V{top + ph}H{left + pw}"/>')
@@ -204,6 +221,18 @@ def line_plot(
             )
         else:
             parts.append(f'<polyline fill="none" stroke="{color}" stroke-width="1.5" points="{d}"/>')
+            if dots:
+                parts.extend(
+                    f'<circle cx="{sx(a):.1f}" cy="{sy(b):.1f}" r="2.4" fill="{color}"/>'
+                    for a, b in zip(xs, ys, strict=False)
+                    if math.isfinite(a) and math.isfinite(b)
+                )
+        for bx, lo, hi in _bars([c], errors[i : i + 1]) if bars else ():
+            X = sx(bx)
+            parts.append(
+                f'<path stroke="{color}" stroke-width="1" fill="none" d="M{X:.1f} {sy(lo):.1f}V{sy(hi):.1f}'
+                f'M{X - 3:.1f} {sy(lo):.1f}h6M{X - 3:.1f} {sy(hi):.1f}h6"/>'
+            )
     if mark_x is not None and x0 <= mark_x <= x1:
         X = sx(mark_x)
         parts.append(
@@ -223,6 +252,16 @@ def line_plot(
         parts.append(f'<text class="m-legend" x="{x + 15}" y="{y + 12}">{escape(c.label)}</text>')
     parts.append("</svg>")
     return "".join(parts)
+
+
+def _bars(curves: Sequence[Curve], errors: Sequence[Sequence[float]]) -> list[tuple[float, float, float]]:
+    """(x, low, high) of each finite, nonzero error bar."""
+    return [
+        (x, y - e, y + e)
+        for c, err in zip(curves, errors, strict=False)
+        for x, y, e in zip(c.x, c.y, err, strict=False)
+        if e and math.isfinite(x) and math.isfinite(y) and math.isfinite(e)
+    ]
 
 
 def axis_label(name: str, unit: str) -> str:

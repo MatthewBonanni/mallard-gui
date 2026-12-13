@@ -1,0 +1,67 @@
+{
+ "schema": "mallard-campaign-status",
+ "version": 1,
+ "campaign": "@ROOT@/re_sweep.toml",
+ "points": [
+  {
+   "name": "Re-60",
+   "directory": "@ROOT@/re_sweep/Re-60",
+   "status": "done",
+   "attempts": 1,
+   "step": 14000,
+   "t": 200,
+   "wall": 33.36077875,
+   "outcome": "finished",
+   "reason": "t_stop = 200 reached",
+   "job": null
+  },
+  {
+   "name": "Re-80",
+   "directory": "@ROOT@/re_sweep/Re-80",
+   "status": "done",
+   "attempts": 1,
+   "step": 12000,
+   "t": 200,
+   "wall": 29.336458375,
+   "outcome": "finished",
+   "reason": "t_stop = 200 reached",
+   "job": null
+  },
+  {
+   "name": "Re-100",
+   "directory": "@ROOT@/re_sweep/Re-100",
+   "status": "done",
+   "attempts": 1,
+   "step": 12000,
+   "t": 200,
+   "wall": 28.6883405,
+   "outcome": "finished",
+   "reason": "t_stop = 200 reached",
+   "job": null
+  },
+  {
+   "name": "Re-130",
+   "directory": "@ROOT@/re_sweep/Re-130",
+   "status": "done",
+   "attempts": 1,
+   "step": 12000,
+   "t": 200,
+   "wall": 28.508803583,
+   "outcome": "finished",
+   "reason": "t_stop = 200 reached",
+   "job": null
+  },
+  {
+   "name": "Re-160",
+   "directory": "@ROOT@/re_sweep/Re-160",
+   "status": "done",
+   "attempts": 1,
+   "step": 11607,
+   "t": 200,
+   "wall": 29.956212458,
+   "outcome": "finished",
+   "reason": "t_stop = 200 reached",
+   "job": null
+  }
+ ]
+}

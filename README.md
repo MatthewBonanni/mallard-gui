@@ -40,6 +40,7 @@ Installing the desktop app from a terminal, other packages (`.deb`, `.zip`), fir
 - Runs: cost and memory estimate before launch; live plots, health alerts, Stop, Checkpoint and live key changes
 - Results: snapshots viewed where the run is, probes and lines over time, statistics, animations, Open in ParaView
 - Analysis: signal statistics and spectra, force coefficients, line and wall extracts, run comparison
+- Campaigns: parameter sweeps and refinement studies edited, planned, run and followed per point; QoI plots, convergence and GCI
 - Remotes: SSH (Slurm, PBS, LSF) and Kubernetes, Mallard installs, verified transfers, runs launched, continued or moved there
 - No solver logic of its own: keys, defaults, diagnostics and run data come from the `mallard` command line
 

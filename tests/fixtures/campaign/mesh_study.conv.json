@@ -1,0 +1,226 @@
+{
+ "schema": "mallard-campaign-convergence",
+ "version": 1,
+ "campaign": "@ROOT@/mesh_study.toml",
+ "axis": "h",
+ "groups": [
+  {
+   "group": {
+    "amplitude": 0.1
+   },
+   "label": "amplitude-0.1",
+   "points": [
+    "amplitude-0.1_h-1",
+    "amplitude-0.1_h-0.5",
+    "amplitude-0.1_h-0.25"
+   ],
+   "sizes": [
+    1.0,
+    0.5,
+    0.25
+   ],
+   "quantities": [
+    {
+     "name": "KE",
+     "units": "",
+     "status": "ok",
+     "extracted": false,
+     "values": [
+      0.625,
+      0.625,
+      0.625
+     ],
+     "t": [
+      null,
+      null,
+      null
+     ],
+     "behavior": "unchanged",
+     "estimate": {
+      "behavior": "unchanged",
+      "order": null,
+      "r21": 2,
+      "r32": 2,
+      "R": null,
+      "extrapolated": 0.625,
+      "e_a": 0,
+      "e_ext": 0,
+      "gci": 0,
+      "safety_factor": 1.25
+     },
+     "triplets": [
+      {
+       "behavior": "unchanged",
+       "order": null,
+       "r21": 2,
+       "r32": 2,
+       "R": null,
+       "extrapolated": 0.625,
+       "e_a": 0,
+       "e_ext": 0,
+       "gci": 0,
+       "safety_factor": 1.25
+      }
+     ],
+     "verdict": "the same on every grid, to round-off: grid independent"
+    },
+    {
+     "name": "rho2",
+     "units": "",
+     "status": "ok",
+     "extracted": false,
+     "values": [
+      1.00214128679,
+      1.00241958114,
+      1.00248178007
+     ],
+     "t": [
+      null,
+      null,
+      null
+     ],
+     "behavior": "monotonic",
+     "estimate": {
+      "behavior": "monotonic",
+      "order": 2.1616499518298085,
+      "r21": 2,
+      "r32": 2,
+      "R": 0.22350051303593016,
+      "extrapolated": 1.002499682841346,
+      "e_a": 6.20449480844346e-05,
+      "e_ext": 1.7858131680494394e-05,
+      "gci": 2.232306324884997e-05,
+      "safety_factor": 1.25
+     },
+     "triplets": [
+      {
+       "behavior": "monotonic",
+       "order": 2.1616499518298085,
+       "r21": 2,
+       "r32": 2,
+       "R": 0.22350051303593016,
+       "extrapolated": 1.002499682841346,
+       "e_a": 6.20449480844346e-05,
+       "e_ext": 1.7858131680494394e-05,
+       "gci": 2.232306324884997e-05,
+       "safety_factor": 1.25
+      }
+     ],
+     "verdict": "converging monotonically, order 2.16 (design 2), extrapolated 1.0024997; fine-grid value 1.0024818 +/- 0.00223% (GCI, Fs = 1.25)"
+    }
+   ],
+   "notes": [],
+   "error": null,
+   "status": "ok"
+  },
+  {
+   "group": {
+    "amplitude": 0.2
+   },
+   "label": "amplitude-0.2",
+   "points": [
+    "amplitude-0.2_h-1",
+    "amplitude-0.2_h-0.5",
+    "amplitude-0.2_h-0.25"
+   ],
+   "sizes": [
+    1.0,
+    0.5,
+    0.25
+   ],
+   "quantities": [
+    {
+     "name": "KE",
+     "units": "",
+     "status": "ok",
+     "extracted": false,
+     "values": [
+      0.625,
+      0.625,
+      0.625
+     ],
+     "t": [
+      null,
+      null,
+      null
+     ],
+     "behavior": "unchanged",
+     "estimate": {
+      "behavior": "unchanged",
+      "order": null,
+      "r21": 2,
+      "r32": 2,
+      "R": null,
+      "extrapolated": 0.625,
+      "e_a": 0,
+      "e_ext": 0,
+      "gci": 0,
+      "safety_factor": 1.25
+     },
+     "triplets": [
+      {
+       "behavior": "unchanged",
+       "order": null,
+       "r21": 2,
+       "r32": 2,
+       "R": null,
+       "extrapolated": 0.625,
+       "e_a": 0,
+       "e_ext": 0,
+       "gci": 0,
+       "safety_factor": 1.25
+      }
+     ],
+     "verdict": "the same on every grid, to round-off: grid independent"
+    },
+    {
+     "name": "rho2",
+     "units": "",
+     "status": "ok",
+     "extracted": false,
+     "values": [
+      1.00856521512,
+      1.00967833339,
+      1.00992712118
+     ],
+     "t": [
+      null,
+      null,
+      null
+     ],
+     "behavior": "monotonic",
+     "estimate": {
+      "behavior": "monotonic",
+      "order": 2.1616193009325597,
+      "r21": 2,
+      "r32": 2,
+      "R": 0.22350526148507419,
+      "extrapolated": 1.0099987319421857,
+      "e_a": 0.0002463423199383585,
+      "e_ext": 7.090183375571485e-05,
+      "gci": 8.863357647787247e-05,
+      "safety_factor": 1.25
+     },
+     "triplets": [
+      {
+       "behavior": "monotonic",
+       "order": 2.1616193009325597,
+       "r21": 2,
+       "r32": 2,
+       "R": 0.22350526148507419,
+       "extrapolated": 1.0099987319421857,
+       "e_a": 0.0002463423199383585,
+       "e_ext": 7.090183375571485e-05,
+       "gci": 8.863357647787247e-05,
+       "safety_factor": 1.25
+      }
+     ],
+     "verdict": "converging monotonically, order 2.16 (design 2), extrapolated 1.0099987; fine-grid value 1.0099271 +/- 0.00886% (GCI, Fs = 1.25)"
+    }
+   ],
+   "notes": [],
+   "error": null,
+   "status": "ok"
+  }
+ ]
+}

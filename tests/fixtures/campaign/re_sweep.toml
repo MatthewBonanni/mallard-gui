@@ -1,0 +1,37 @@
+# The cylinder at five Reynolds numbers: the Strouhal number, drag and lift of each
+base = "input.toml"
+links = ["cylinder.msh"]
+directory = "re_sweep"
+
+[run]
+concurrency = 2
+threads = 1
+
+# U = 0.2 and D = 1, so mu = U D / Re
+[[axis]]
+name = "Re"
+values = [60, 80, 100, 130, 160]
+set = {"physics.mu" = "0.2 / Re", "run.t_stop" = 200.0}
+
+# Forces over the dynamic pressure times the diameter, 0.5 rho U^2 D = 0.02
+[[qoi]]
+name = "Cd"
+file = "solut/forces_cylinder.csv"
+value = "(F_X_PRESSURE + F_X_VISCOUS) / 0.02"
+window = [100.0, "end"]
+
+[[qoi]]
+name = "Cl_amplitude"
+file = "solut/forces_cylinder.csv"
+value = "(F_Y_PRESSURE + F_Y_VISCOUS) / 0.02"
+reduce = "amplitude"
+window = [100.0, "end"]
+
+# The lift's frequency f, as St = f D / U
+[[qoi]]
+name = "St"
+file = "solut/forces_cylinder.csv"
+value = "F_Y_PRESSURE + F_Y_VISCOUS"
+reduce = "frequency"
+window = [100.0, "end"]
+scale = 5.0

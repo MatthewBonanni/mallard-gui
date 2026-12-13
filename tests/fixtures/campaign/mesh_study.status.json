@@ -1,0 +1,79 @@
+{
+ "schema": "mallard-campaign-status",
+ "version": 1,
+ "campaign": "@ROOT@/mesh_study.toml",
+ "points": [
+  {
+   "name": "amplitude-0.1_h-1",
+   "directory": "@ROOT@/mesh_study/amplitude-0.1_h-1",
+   "status": "done",
+   "attempts": 1,
+   "step": 4,
+   "t": 0.05,
+   "wall": 0.04335125,
+   "outcome": "finished",
+   "reason": "t_stop = 0.05 reached",
+   "job": null
+  },
+  {
+   "name": "amplitude-0.1_h-0.5",
+   "directory": "@ROOT@/mesh_study/amplitude-0.1_h-0.5",
+   "status": "done",
+   "attempts": 1,
+   "step": 7,
+   "t": 0.05,
+   "wall": 0.044758959,
+   "outcome": "finished",
+   "reason": "t_stop = 0.05 reached",
+   "job": null
+  },
+  {
+   "name": "amplitude-0.1_h-0.25",
+   "directory": "@ROOT@/mesh_study/amplitude-0.1_h-0.25",
+   "status": "done",
+   "attempts": 1,
+   "step": 13,
+   "t": 0.05,
+   "wall": 0.055664209,
+   "outcome": "finished",
+   "reason": "t_stop = 0.05 reached",
+   "job": null
+  },
+  {
+   "name": "amplitude-0.2_h-1",
+   "directory": "@ROOT@/mesh_study/amplitude-0.2_h-1",
+   "status": "done",
+   "attempts": 1,
+   "step": 4,
+   "t": 0.05,
+   "wall": 0.034240417,
+   "outcome": "finished",
+   "reason": "t_stop = 0.05 reached",
+   "job": null
+  },
+  {
+   "name": "amplitude-0.2_h-0.5",
+   "directory": "@ROOT@/mesh_study/amplitude-0.2_h-0.5",
+   "status": "done",
+   "attempts": 1,
+   "step": 7,
+   "t": 0.05,
+   "wall": 0.04968225,
+   "outcome": "finished",
+   "reason": "t_stop = 0.05 reached",
+   "job": null
+  },
+  {
+   "name": "amplitude-0.2_h-0.25",
+   "directory": "@ROOT@/mesh_study/amplitude-0.2_h-0.25",
+   "status": "done",
+   "attempts": 1,
+   "step": 14,
+   "t": 0.05,
+   "wall": 0.071553958,
+   "outcome": "finished",
+   "reason": "t_stop = 0.05 reached",
+   "job": null
+  }
+ ]
+}

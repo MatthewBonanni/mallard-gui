@@ -1,0 +1,42 @@
+# A density wave advected across a periodic square: smooth, so a mesh study
+# shows the scheme's order
+[run]
+t_stop = 0.05
+cfl = 0.5
+
+[mesh]
+type = "cartesian"
+Nx = 8
+Ny = 8
+Lx = 1.0
+Ly = 1.0
+
+[[periodic]]
+zones = ["left", "right"]
+
+[[periodic]]
+zones = ["bottom", "top"]
+
+[initialize]
+type = "analytical"
+rho = "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)"
+u = ["1.0", "0.5"]
+p = "1.0"
+
+[numerics]
+riemann_solver = "HLLC"
+time_integrator = "SSPRK3"
+
+[numerics.face_reconstruction]
+type = "MUSCL"
+limiter = "none"
+
+[physics]
+type = "euler"
+gamma = 1.4
+p_ref = 1.0
+T_ref = 1.0
+rho_ref = 1.0
+
+[integrals]
+interval = 1
