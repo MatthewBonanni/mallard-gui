@@ -144,6 +144,7 @@ def main() -> None:
         fake.executable = Path(os.environ["FAKE_MALLARD_EXE"])
     fake.restart_check = os.environ.get("MALLARD_GUI_TEST_RESTART_CHECK", "")
     fake.models_fixture = os.environ.get("MALLARD_GUI_TEST_MODELS", "")
+    fake.table_fixture = os.environ.get("MALLARD_GUI_TEST_TABLE", "")
     fake.convert_fixture = os.environ.get("MALLARD_GUI_TEST_CONVERT", "")
     fake.converted_check = os.environ.get("MALLARD_GUI_TEST_CONVERTED_CHECK", "")
     if os.environ.get("MALLARD_GUI_TEST_CAMPAIGN_SECONDS"):  # how long the fake campaign driver runs

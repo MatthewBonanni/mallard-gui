@@ -51,6 +51,7 @@ from .mallard import (
     first_sentence,
     read_catalog,
     site_url,
+    table_summary,
 )
 from .postjobs import Launcher, LocalLauncher, PostJobs, SlurmLauncher
 from .presets import PresetView, SetupError, line_signature, run_log_presets, switch_changes
@@ -195,6 +196,7 @@ class Row:
     expression: dict[str, Any] = field(default_factory=dict)  # it takes an expression: variables, what of, guide
     notes: dict[str, dict[str, str]] = field(default_factory=dict)  # value -> what it does: summary, cost, why
     checks: list[dict[str, Any]] = field(default_factory=list)  # a set of choices' boxes: value, on, unknown
+    table: dict[str, Any] = field(default_factory=dict)  # the flamelet table it names, read by Mallard (`table_info`)
 
     def to_dict(self) -> dict[str, Any]:
         return dict(vars(self))
@@ -456,6 +458,8 @@ class Session:
         self.oneof_pick: dict[tuple[str, int], int] = {}  # (table, set of alternatives): the branch chosen
         self._restarts: dict[tuple[str, int, int], RestartStatus] = {}
         self.gas_models: dict[str, Any] | None = None  # `mallard list models` of the input as checked
+        self.table_report: dict[str, Any] | None = None  # `mallard table check` of its flamelet table
+        self._table_reports: dict[tuple[str, float], dict[str, Any] | None] = {}
         self.select_mallard()
         self.load_units()
 
@@ -684,6 +688,7 @@ class Session:
             self.gas_models = None
             note = f"{e}, so Physics shows the gas keys in place of the gas model choice"
             self.report.diagnostics.append(Diagnostic("warning", "", note, source="gui"))
+        self.table_report = self._table_check()
         self.report.diagnostics = self._named_as_input(self.report.diagnostics)
         read, shown = self.checked_path.name, self.input_path.name
         for d in self.report.data.get("diagnostics") or []:
@@ -1705,6 +1710,8 @@ class Session:
         d = self.diagnostic_for(path)
         if d:
             row.error, row.severity = f"{d.code}: {d.message}", d.severity
+        if path == "physics.table":
+            row.table = self.table_info()
         return row
 
     @staticmethod
@@ -2512,6 +2519,33 @@ class Session:
                 o["inert"] = next(i for i in options if i["name"] == twins[o["name"]][1])
         return Group("GAS MODEL", [], note=title, id="gas_model", models={"current": current, "options": options})
 
+    def _table_check(self) -> dict[str, Any] | None:
+        """Mallard's check of the flamelet table the input names, once per version of the file."""
+        table = self.doc.get("physics.table")
+        if self.doc.get("physics.gas") != "flamelet" or not isinstance(table, str) or not table:
+            return None
+        path = (self.input_path.parent / table).resolve()
+        try:
+            stamp = (str(path), path.stat().st_mtime)
+        except OSError:
+            return None
+        if stamp not in self._table_reports:
+            self._table_reports[stamp] = self.mallard.table_check(path)
+        return self._table_reports[stamp]
+
+    def table_info(self) -> dict[str, Any]:
+        """The flamelet table as Mallard reads it, in a line, with what it warns of and what the case's check says
+        needs another kind of table ("... or use an fpi table"); {} without a table or a build that checks one."""
+        r = self.table_report
+        if not r:
+            return {}
+        warnings = [str(w.get("message") or w) if isinstance(w, dict) else str(w) for w in r.get("warnings") or []]
+        for d in self.diagnostics:
+            if re.search(r"\bfp[iv] table", d.message):  # the case's check asks for another kind of table
+                text = re.sub(r"^.*?: line \d+: ", "", d.message)
+                warnings.append(re.sub(r"\s*See docs/\S+$", "", text))
+        return {"summary": table_summary(r), "refused": not r.get("valid"), "warnings": warnings}
+
     def gas_model_options(self) -> list[dict[str, Any]]:
         """The gas models of Mallard's listing as the GUI offers them: what each is, the keys it requires that the
         input lacks, what switching to it changes, and whether it is the reacting or inert form of its gas."""
@@ -2526,6 +2560,7 @@ class Session:
                 "missing": [k for k in m.get("requires") or [] if not self.doc.has(k)],
                 "changes": self._model_changes(m),
                 "chemistry": twins.get(m["name"], ("", "", ""))[0],
+                "table": self.table_info() if "physics.table" in (m.get("requires") or []) else {},
             }
             for m in models
         ]
@@ -2679,6 +2714,7 @@ class Session:
                 "choose": choose,
                 "mechanism": not on and not twin and not choose and missing_mechanism(f, self.doc.data),
                 "unavailable": "" if on or twin else self.unread_reason(base),
+                "table": self.table_info() if f.needs_mechanism and on else {},
             }
             if f.enabled_key:
                 g.rows = [r for r in g.rows if r.path != g.feature["key"]]

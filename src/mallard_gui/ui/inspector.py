@@ -836,6 +836,7 @@ class Inspector:
                 classes="pgroup-body",
                 style=("{'--indent': (16 * g.depth) + 'px'}",),
             ):
+                self.table_note("g.feature.table", "g.feature.path")
                 with html.Div(
                     v_if="g.models.options",
                     classes="gas-models",
@@ -896,6 +897,7 @@ class Inspector:
                                 click_stop=(self.open_theory, f"[({MODEL_SHOWN}).docs]"),
                             )
                         html.Div(f"{{{{ ({MODEL_SHOWN}).description }}}}", classes="gm-text")
+                        self.table_note("m.table", MODEL_ON)
                         html.Div(
                             "{{ m.changes.join(' · ') }}"
                             "{{ m.missing.length ? ' · asks for ' + m.missing.join(', ') : '' }}",
@@ -1113,6 +1115,18 @@ class Inspector:
                 "perr",
                 v_if="(pts_err[r.path] || []).some(e => e.some(Boolean))",
             )
+
+    @staticmethod
+    def table_note(table: str, v_if: str = "true") -> None:
+        """A flamelet table as Mallard read it (`Session.table_info`): its model and axes, or why a run refuses it,
+        and what needs another kind of table."""
+        with html.Div(
+            v_if=f"({v_if}) && {table} && {table}.summary",
+            classes=(f"['table-note', {{refused: {table}.refused}}]",),
+            role="status",
+        ):
+            html.Div(f"{{{{ {table}.summary }}}}", classes="tn-summary")
+            html.Div("{{ w }}", v_for=f"w in {table}.warnings", key="w", classes="tn-warn")
 
     def vector_error(self) -> None:
         """A vector's components' problems, under its row."""

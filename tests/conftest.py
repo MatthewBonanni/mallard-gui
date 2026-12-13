@@ -100,6 +100,7 @@ class FakeMallard:
         self.restart_check = ""  # the report of `check --restart`; empty: a build that classifies no key
         self.converted_check = ""  # the report of `check --restart` on a file under converted/, if other
         self.models_fixture = ""  # `list models`; empty: a build without it
+        self.table_fixture = ""  # `table check`; empty: a build without it
         self.convert_fixture = ""  # `restart convert`'s summary; empty: a build without it
         self.converts: list[dict[str, str]] = []
         self.stderr = stderr
@@ -227,6 +228,10 @@ class FakeMallard:
 
     def case_files(self, input_file: Path, text: str | None = None) -> dict[str, Any] | None:
         return None
+
+    def table_check(self, table: Path) -> dict[str, Any] | None:
+        """`table check --format json` as the build gives it; None (a build without it) unless set."""
+        return fixture_json(self.table_fixture) if self.table_fixture else None
 
     def gas_models(self, input_file: Path) -> dict[str, Any] | None:
         """`list models` as the build gives it, with the input's model; None (a build without it) unless set."""
