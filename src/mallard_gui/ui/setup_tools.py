@@ -582,9 +582,9 @@ class SetupTools:
         recents = self.state.doc_recent
         acts += [(f"doc:open_recent:{r['path']}", f"Open Recent: {r['label']}", r["path"]) for r in recents]
         acts += [(f"page:{p}", f"Go to {label}", f"page  ⌘{i}") for i, (p, label) in enumerate(PAGES, 1)]
-        types = rg.REGION_TYPES_2D if self.editor.dim == 2 else rg.REGION_TYPES_3D
-        acts += [(f"add_region:{t}", f"Add region: {t}", "[regions]") for t in types]
-        probes = rg.PROBE_TYPES_2D if self.editor.dim == 2 else rg.PROBE_TYPES_3D
+        general, dim = self.session.general, self.editor.dim
+        regions, probes = rg.offered_types(general, rg.REGIONS, dim), rg.offered_types(general, rg.PROBES, dim)
+        acts += [(f"add_region:{t}", f"Add region: {t}", "[regions]") for t in regions]
         acts += [(f"add_probe:{t}", f"Add probe: {t}", "[[probes]]") for t in probes]
         return items(self.state.tree, [(k, v.set, v.type or "") for k, v in keys.items()], acts)
 

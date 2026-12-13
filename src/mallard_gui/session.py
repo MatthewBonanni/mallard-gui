@@ -1017,7 +1017,7 @@ class Session:
             return False
         if info.required_for:
             table = self.doc.get(format_path(segments[:-1]))
-            return isinstance(table, dict) and table.get("type") in info.required_for
+            return isinstance(table, dict) and table.get("type") in info.required_for_in(self.case_dim)
         return info.required
 
     def catalog_key(self, path: str) -> str:
@@ -1753,7 +1753,7 @@ class Session:
         or added to those it lists."""
         dim = self.case_dim or 2
         kind = "box" if dim == 3 else "rectangle"
-        region = setup_regions.add_region(self.doc, kind, dim, bounds)
+        region = setup_regions.add_region(self.doc, kind, dim, bounds, catalog=self.general)
         name = region.removeprefix("regions.")
         if self.lists_names(path):
             listed = self.doc.get(path)
@@ -2243,6 +2243,9 @@ class Session:
         if not self.applies(table):
             return {"path": "", "types": []}
         key = f"{self.catalog_key(table)}{'.<name>' if self.is_named(table) else ''}.type"
+        entries = key.removesuffix(".type")
+        if setup_regions.states_shapes(self.general, entries):  # only types the case's build can start
+            return {"path": table, "types": setup_regions.offered_types(self.general, entries, self.case_dim or 2)}
         info = self.catalog.get(key) or self.general.get(key)
         return {"path": table, "types": list(info.values) if info else []}
 
