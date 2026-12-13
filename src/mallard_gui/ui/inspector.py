@@ -31,6 +31,12 @@ TYPING_EXPRESSION = "r.expression.variables && trigger('insp_expr', [r.path, $ev
 GROUP_OPEN = "(g.id in prop_open ? prop_open[g.id] : !g.collapsed)"
 PARENTS_OPEN = "g.parents.every(a => a.id in prop_open ? prop_open[a.id] : !a.collapsed)"
 TOGGLE_GROUP = f"prop_open = {{...prop_open, [g.id]: !{GROUP_OPEN}}}"
+# Turning a feature on: chemistry on a gas without it first asks which reacting model, from Mallard's listing
+TURN_ON = (
+    "g.feature.choose && g.feature.choose.length ? (feature_choosing = g.feature.path) : "
+    "g.feature.mechanism ? trigger('insp_feature_mech', [g.feature.path]) : "
+    "trigger('insp_feature', [g.feature.path, true])"
+)
 # A gas model card stands for a model and its inert twin (`Session._gas_model_group`)
 MODEL_ON = "(m.name === g.models.current || (m.inert && m.inert.name === g.models.current))"
 MODEL_SHOWN = "(m.inert && m.inert.name === g.models.current ? m.inert : m)"
@@ -63,6 +69,7 @@ class Inspector:
         s.fchip_sel = []  # field-list chips selected, as `path|entry`
         s.fpick_q = ""
         s.feature_confirm = ""  # a feature with settings of the user's, asked before it is turned off
+        s.feature_choosing = ""  # a feature whose model the user is choosing before it turns on (chemistry)
         s.expr_err = {}  # what Mallard says of the expression being typed, by key, until it is entered
         self._expr_task: asyncio.Future[None] | None = None
         server = app.server
@@ -301,15 +308,7 @@ class Inspector:
         """Switch the gas model; a key it requires that the input lacks (its mechanism, its table) is asked for
         first, with the file dialog."""
         files = dict(files or {})
-        option = next(
-            (
-                o
-                for g in self.state.props.get("groups", [])
-                for o in (g.get("models") or {}).get("options", [])
-                if o["name"] == name
-            ),
-            None,
-        )
+        option = next((o for o in self.session.gas_model_options() if o["name"] == name), None)
         title = option["title"] if option else name
         missing = [k for k in (option or {}).get("missing", []) if k not in files]
         if missing:
@@ -743,8 +742,7 @@ class Inspector:
                     __events=[("click_stop", "click.stop")],
                     click_stop=(
                         "g.feature.on ? trigger('insp_feature', [g.feature.path, false, g.feature.content]) : "
-                        "g.feature.mechanism ? trigger('insp_feature_mech', [g.feature.path]) : "
-                        "trigger('insp_feature', [g.feature.path, true])"
+                        f"{TURN_ON}"
                     ),
                 ):
                     html.Span(classes="knob")
@@ -797,6 +795,21 @@ class Inspector:
                             classes="btn danger",
                             click=(self.feature, "[g.feature.path, false, true]"),
                         )
+                with html.Template(v_else_if="feature_choosing === g.feature.path"):
+                    html.Div("Choose the chemistry model:", classes="fo-text")
+                    with html.Div(classes="fo-models", role="listbox", aria_label=("g.feature.name + ' model'",)):
+                        with html.Button(
+                            v_for="m in g.feature.choose",
+                            key="m.name",
+                            role="option",
+                            classes="fo-model",
+                            click="feature_choosing = ''; trigger('insp_gas_model', [m.name])",
+                        ):
+                            html.Span("{{ m.title }}", classes="fm-title")
+                            html.Span("{{ m.description }}", classes="fm-desc")
+                            html.Span("asks for {{ m.missing.join(', ') }}", classes="fm-asks", v_if="m.missing.length")
+                    with html.Div(classes="fo-actions"):
+                        html.Button("Cancel", classes="btn", click="feature_choosing = ''")
                 with html.Template(v_else_if="g.feature.unavailable"):
                     html.Div("{{ g.feature.blurb }} Off: {{ g.feature.unavailable }}.", classes="fo-text unavailable")
                 with html.Template(v_else=""):
@@ -807,14 +820,16 @@ class Inspector:
                         classes="fo-text",
                         v_if="g.feature.mechanism",
                     )
+                    html.Div(
+                        "Turn on asks which reacting gas model to use, then for the file it needs.",
+                        classes="fo-text",
+                        v_if="g.feature.choose && g.feature.choose.length",
+                    )
                     with html.Div(classes="fo-actions"):
                         html.Button(
                             "Turn on",
                             classes="btn primary",
-                            click=(
-                                "g.feature.mechanism ? trigger('insp_feature_mech', [g.feature.path]) : "
-                                "trigger('insp_feature', [g.feature.path, true])"
-                            ),
+                            click=TURN_ON,
                         )
             with html.Div(
                 v_if=GROUP_OPEN + " && (!g.feature.path || g.feature.on)",

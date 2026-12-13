@@ -2503,11 +2503,21 @@ class Session:
         """The gas model as one choice, from Mallard's listing; its keys (`physics.gas`) leave the rows below. A model
         with an inert twin carries it: the choice shows the two as one, reacting or inert."""
         data = self.gas_models or {}
-        models = [m for m in data.get("models") or [] if isinstance(m, dict) and m.get("name")]
         current = data.get("current")
-        title = next((str(m.get("title") or "") for m in models if m["name"] == current), "matches none")
+        options = self.gas_model_options()
+        title = next((o["title"] for o in options if o["name"] == current), "matches none")
         twins = self._chemistry_twins()
-        options = [
+        for o in options:
+            if o["chemistry"] == "reacting":
+                o["inert"] = next(i for i in options if i["name"] == twins[o["name"]][1])
+        return Group("GAS MODEL", [], note=title, id="gas_model", models={"current": current, "options": options})
+
+    def gas_model_options(self) -> list[dict[str, Any]]:
+        """The gas models of Mallard's listing as the GUI offers them: what each is, the keys it requires that the
+        input lacks, what switching to it changes, and whether it is the reacting or inert form of its gas."""
+        models = [m for m in (self.gas_models or {}).get("models") or [] if isinstance(m, dict) and m.get("name")]
+        twins = self._chemistry_twins()
+        return [
             {
                 "name": m["name"],
                 "title": str(m.get("title") or m["name"]),
@@ -2519,10 +2529,6 @@ class Session:
             }
             for m in models
         ]
-        for o in options:
-            if o["chemistry"] == "reacting":
-                o["inert"] = next(i for i in options if i["name"] == twins[o["name"]][1])
-        return Group("GAS MODEL", [], note=title, id="gas_model", models={"current": current, "options": options})
 
     def _chemistry_twins(self) -> dict[str, tuple[str, str, str]]:
         """Models of Mallard's listing that are one gas reacting or inert: model -> ("reacting" or "inert", its
@@ -2656,6 +2662,12 @@ class Session:
             key = f"{base}.{f.enabled_key}" if f.enabled_key else ""
             twin = self._model_twin(key)
             on = self._feature_on(base)
+            # Chemistry on a gas without it: which reacting model is the user's to choose, before any file is asked
+            choose = (
+                [o for o in self.gas_model_options() if o["chemistry"] == "reacting"]
+                if f.needs_mechanism and not on and not twin
+                else []
+            )
             g.feature = {
                 "path": base,
                 "name": f.name,
@@ -2664,7 +2676,8 @@ class Session:
                 "on": on,
                 "content": has_content(f, value),
                 "key": key,
-                "mechanism": not on and not twin and missing_mechanism(f, self.doc.data),
+                "choose": choose,
+                "mechanism": not on and not twin and not choose and missing_mechanism(f, self.doc.data),
                 "unavailable": "" if on or twin else self.unread_reason(base),
             }
             if f.enabled_key:
