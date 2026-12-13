@@ -6,6 +6,7 @@ import argparse
 import os
 import secrets
 import signal
+import subprocess
 import sys
 import tempfile
 import webbrowser
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from .settings import Settings
 
 HOST = "127.0.0.1"
+UPDATED = "MALLARD_GUI_UPDATED"  # the version this launch installed: never installed twice
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -71,6 +73,28 @@ def executables_of(settings: Settings, explicit: str | None) -> Executables:
     return Executables(front, by_dim)
 
 
+def update_at_launch(settings: Settings) -> int | None:
+    """Install the update an earlier check found, before the rest of the GUI is imported, then run the new
+    version in this one's place (its exit code); None to go on with this version."""
+    from .update import Updater
+
+    updater = Updater(settings)
+    version = updater.pending()
+    if not version or os.environ.get(UPDATED) == version:
+        return None
+    print(f"mallard-gui: updating to {version} ({updater.channel.command})", file=sys.stderr, flush=True)
+    status = updater.install()
+    if status.kind != "installed":
+        updater.failed(version)
+        print(f"mallard-gui: {status.message} Update by hand with: {status.command}", file=sys.stderr, flush=True)
+        return None
+    os.environ[UPDATED] = version
+    command = [sys.executable, "-m", "mallard_gui", *sys.argv[1:]]
+    if os.name == "posix":
+        os.execv(sys.executable, command)
+    return subprocess.call(command)
+
+
 def main(argv: list[str] | None = None) -> int:
     from .loading import Progress
 
@@ -83,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings()
     if settings.error:
         print(f"mallard-gui: {settings.error}", file=sys.stderr)
+    if argv is None and (code := update_at_launch(settings)) is not None:
+        return code
     try:
         executables = executables_of(settings, args.mallard)
         mallard = Mallard(executables.front, threads=args.threads or settings.threads)

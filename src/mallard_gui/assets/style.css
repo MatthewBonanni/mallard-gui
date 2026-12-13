@@ -675,6 +675,21 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 .doc-about .doc-dialog-body > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .doc-about .about-solver { overflow-wrap: anywhere; font-size: var(--m-small); }
 .doc-about .about-site { align-self: flex-start; padding: 0; }
+.doc-about .about-update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.doc-about .about-check, .set-update .btn { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.upd-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.upd-body { line-height: 1.45; overflow-wrap: anywhere; }
+.upd-command { align-self: flex-start; max-width: 100%; padding: 4px 8px; border-radius: var(--m-radius); background: var(--m-surface-2);
+  font-size: var(--m-small); overflow-wrap: anywhere; user-select: all; }
+.upd-card { position: fixed; right: 14px; bottom: 40px; z-index: 49; width: min(360px, calc(100vw - 28px)); display: flex; gap: 12px;
+  padding: 12px 14px; background: var(--m-raised); border: 1px solid var(--m-border-strong); border-radius: var(--m-radius-lg);
+  box-shadow: var(--m-shadow-2); }
+.upd-card-icon { width: 32px; height: 32px; flex: none; }
+.upd-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.upd-card-title { font-weight: 600; }
+.upd-card-body { font-size: var(--m-small); color: var(--m-text-muted); line-height: 1.4; overflow-wrap: anywhere; }
+.upd-card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.upd-card-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
 .doc-dialog-actions { height: auto; display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding: 12px 20px;
   border-top: 1px solid var(--m-border); background: var(--m-surface); }
 .doc-dialog-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 76px; }
@@ -854,6 +869,8 @@ html.native .scroll, html.native .ana-body, html.native .modal-body { overscroll
 .set-path { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .set-path .set-input { flex: 1; width: auto; }
 .set-path .btn { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.set-update { grid-column: 2 / 4; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.set-update .set-version { min-width: 0; }
 
 /* Audit fixes: the launch dialog's fields share the report's label column; compact selectors in strips */
 .su-dialog .prow { grid-template-columns: 170px 1fr; }

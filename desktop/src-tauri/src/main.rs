@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod menu;
+mod update;
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -26,7 +27,7 @@ use tauri::{
     AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent, Wry,
 };
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_notification::NotificationExt;
 
 const STARTUP: Duration = Duration::from_secs(120);
@@ -40,6 +41,8 @@ const COMMANDS: &[&str] = &[
     "quit",
     "reveal",
     "open_url",
+    "check_updates",
+    "restart_to_update",
 ];
 
 struct Server {
@@ -297,6 +300,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         }
         // No page to ask: the splash, or a server that stopped.
         "quit" => app.exit(0),
+        menu::CHECK_UPDATES_ID => check_updates_natively(app),
         "about" => {
             app.dialog()
                 .message(
@@ -505,6 +509,59 @@ fn close_project(app: AppHandle) {
 fn quit(app: AppHandle) {
     app.state::<Server>().quitting.store(true, Ordering::SeqCst);
     app.exit(0);
+}
+
+#[tauri::command]
+async fn check_updates(app: AppHandle) -> serde_json::Value {
+    update::answer(update::check(&app).await)
+}
+
+/// Once the page has saved or let go of its edits: quit, install the update and start the new app.
+#[tauri::command]
+fn restart_to_update(app: AppHandle) {
+    app.state::<update::Pending>()
+        .restart
+        .store(true, Ordering::SeqCst);
+    quit(app);
+}
+
+/// Check for Updates with no page to ask (the splash): the shell's own dialogs.
+fn check_updates_natively(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let answer = update::answer(update::check(&app).await);
+        let text = |key: &str| answer[key].as_str().unwrap_or_default().to_string();
+        let dialog = |message: String| app.dialog().message(message).title("Software Update");
+        match text("status").as_str() {
+            "available" => {
+                let handle = app.clone();
+                dialog(format!(
+                    "Updating to Mallard {}… it installs when Mallard quits; restart to finish now.",
+                    text("version")
+                ))
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "Restart to Update".into(),
+                    "Later".into(),
+                ))
+                .show(move |restart| {
+                    if restart {
+                        restart_to_update(handle);
+                    }
+                });
+            }
+            "current" => dialog(format!(
+                "Mallard {} is up to date.",
+                app.package_info().version
+            ))
+            .show(|_| {}),
+            _ => dialog(format!(
+                "Could not check for updates: {}\n\nThe latest release: {}",
+                text("message"),
+                update::RELEASES
+            ))
+            .show(|_| {}),
+        }
+    });
 }
 
 fn open_external(target: &str) {
@@ -1051,6 +1108,8 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(update::plugin())
+        .manage(update::Pending::default())
         .invoke_handler(tauri::generate_handler![
             notify,
             set_document,
@@ -1059,7 +1118,9 @@ fn main() {
             close_project,
             quit,
             reveal,
-            open_url
+            open_url,
+            check_updates,
+            restart_to_update
         ])
         .manage(Server {
             child: Mutex::new(None),
@@ -1140,6 +1201,7 @@ fn main() {
             let server = handle.state::<Server>();
             stop(&server);
             let _ = fs::remove_dir_all(&server.dir);
+            update::install_at_exit(handle);
         }
         _ => {}
     });

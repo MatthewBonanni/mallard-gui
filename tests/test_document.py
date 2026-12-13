@@ -8,6 +8,7 @@ import asyncio
 import itertools
 import os
 import stat
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -391,6 +392,87 @@ def test_about_names_the_gui_and_the_solver_apart(app: App, monkeypatch: pytest.
     monkeypatch.setattr(app.session.mallard, "version", gone)
     app.document.command("about")
     assert app.state.doc_about["solver"].startswith("Solver: not found")
+
+
+def _updates(app: App, kind: str, latest: str = "0.3.0", error: Exception | None = None) -> list[list[str]]:
+    """The app's updater on a fake index and a fake uv; returns the uv commands it runs."""
+    from mallard_gui.update import Channel, Updater
+
+    from .test_update import FakeIndex
+
+    ran: list[list[str]] = []
+    u = Updater(
+        app.settings_page.settings,
+        Channel(kind, "mallard-gui"),
+        FakeIndex(latest, error),
+        current="0.2.1",
+        installed=lambda: latest if ran else "0.2.1",
+    )
+    u.uv = "/bin/uv"
+
+    def run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        ran.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    u.runner = run
+    app.updates.updater = u
+    return ran
+
+
+def test_check_for_updates_offers_restart_which_saves_installs_and_reopens(
+    app: App, loop: asyncio.AbstractEventLoop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = _updates(app, "uv")
+    opened: list[Path] = []
+
+    def start_server(path: Path, *_: Any) -> str:
+        opened.append(path)
+        return "http://127.0.0.1:1/"
+
+    monkeypatch.setattr(switch, "start_server", start_server)
+    monkeypatch.setattr(app.server, "stop", lambda: asyncio.sleep(0))
+    app.document.command("check_updates")
+    loop.run_until_complete(asyncio.sleep(0.05))
+    dialog = app.state.upd_dialog
+    assert dialog["install"] and "Updating to Mallard GUI 0.3.0" in dialog["body"]
+    assert app.state.upd["checked"] != "never"
+    edit(app)
+    app.updates.restart()
+    assert app.state.doc_prompt["open"] and "before updating" in app.state.doc_prompt["title"]
+    assert not ran
+    app.document.answer("save")
+    loop.run_until_complete(asyncio.sleep(0.05))
+    assert ran == [["/bin/uv", "tool", "upgrade", "mallard-gui"]]
+    assert "t_stop = 77" in app.session.input_path.read_text()
+    assert opened == [app.session.input_path] and app.state.doc_navigate
+
+
+def test_the_launch_check_is_quiet_offline_and_offers_an_update_in_a_card(
+    app: App, loop: asyncio.AbstractEventLoop
+) -> None:
+    _updates(app, "uv", error=OSError("offline"))
+    loop.run_until_complete(app.updates.check(manual=False))
+    assert not app.state.upd_dialog and not app.state.upd_card
+    loop.run_until_complete(app.updates.check(manual=True))
+    assert app.state.upd_dialog["title"] == "Could not update" and "offline" in app.state.upd_dialog["body"]
+    assert app.state.upd_dialog["command"] == "uv tool upgrade mallard-gui"
+    app.state.upd_dialog = {}
+    _updates(app, "uv")
+    loop.run_until_complete(app.updates.check(manual=False))
+    assert not app.state.upd_dialog and app.state.upd_card["title"] == "Mallard GUI 0.3.0 is available"
+
+
+def test_the_desktop_app_asks_its_shell_to_check_and_to_restart(app: App, loop: asyncio.AbstractEventLoop) -> None:
+    ran = _updates(app, "desktop")
+    app.document.set_client(True)
+    app.document.command("check_updates")
+    loop.run_until_complete(asyncio.sleep(0.05))
+    call = app.state.doc_shell_call
+    assert (call["cmd"], call["args"]) == ("checkUpdates", [True])
+    app.document.shell_reply(call["seq"], {"status": "available", "version": "0.3.0"})
+    assert app.state.upd_dialog["install"]
+    app.updates.restart()
+    assert app.state.doc_shell_call["cmd"] == "restartToUpdate" and not ran
 
 
 def test_the_history_labels_each_step_and_go_to_moves_back_and_forward(cylinder_project: Path) -> None:

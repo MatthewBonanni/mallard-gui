@@ -5,9 +5,14 @@
 Writes to desktop/dist, with SHA256SUMS:
 
 - macOS: Mallard-<version>-macos-<arch>.zip (Mallard.app) and .dmg, ad-hoc signed (Apple Silicon runs no
-  unsigned code; there is no Developer ID signature or notarization);
+  unsigned code; there is no Developer ID signature or notarization), and .app.tar.gz, what the app's updater
+  installs;
 - Linux: Mallard-<version>-linux-<arch>.AppImage and .deb;
 - Windows: Mallard-<version>-windows-<arch>-setup.exe (an NSIS installer, unsigned).
+
+With $TAURI_SIGNING_PRIVATE_KEY (and $TAURI_SIGNING_PRIVATE_KEY_PASSWORD) the updater's bundles get a .sig by
+Tauri's update key, and $TAURI_UPDATER_PUBKEY, its public half, goes into the app so it installs only those
+(src-tauri/src/update.rs). Without them the app checks for updates but cannot install them.
 
 Needs Rust and `cargo install tauri-cli --version "^2"`, and on Linux Tauri's system packages
 (https://v2.tauri.app/start/prerequisites/).
@@ -15,6 +20,7 @@ Needs Rust and `cargo install tauri-cli --version "^2"`, and on Linux Tauri's sy
 
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -93,7 +99,9 @@ def macos(server: Path, name: str) -> list[Path]:
     (staging / "Applications").symlink_to("/Applications")
     run("hdiutil", "create", "-quiet", "-volname", "Mallard", "-srcfolder", staging, "-ov", "-format", "UDZO", dmg)
     shutil.rmtree(staging)
-    return [zipped, dmg]
+    tarball = OUT / f"{name}.app.tar.gz"
+    run("tar", "-czf", tarball, "-C", OUT, "Mallard.app")
+    return [zipped, dmg, tarball]
 
 
 def bundled_server(server: Path) -> str:
@@ -117,6 +125,24 @@ def windows(server: Path, name: str) -> list[Path]:
     return [setup]
 
 
+# The bundles the app's updater installs (src-tauri/src/update.rs), by suffix.
+UPDATABLE = (".app.tar.gz", ".AppImage", ".deb", "-setup.exe")
+
+
+def sign_updates(files: list[Path], version: str) -> list[Path]:
+    """Each updatable bundle's .sig by Tauri's update key, bound to its version (the app's updater requires it),
+    when the environment has the key."""
+    if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
+        print("package: no TAURI_SIGNING_PRIVATE_KEY, so no update signatures", flush=True)
+        return []
+    signatures = []
+    for f in files:
+        if f.name.endswith(UPDATABLE):
+            run("cargo", "tauri", "signer", "sign", "--app-version", version, f, cwd=SHELL)
+            signatures.append(f.with_name(f.name + ".sig"))
+    return signatures
+
+
 def main() -> None:
     builders = {"darwin": ("macos", macos), "linux": ("linux", linux), "win32": ("windows", windows)}
     if sys.platform not in builders:
@@ -127,6 +153,7 @@ def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     files = build(server, f"Mallard-{version}-{system}-{arch()}")
+    files += sign_updates(files, version)
     sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files)
     (OUT / "SHA256SUMS").write_text(sums, newline="\n")
     print(sums, end="")

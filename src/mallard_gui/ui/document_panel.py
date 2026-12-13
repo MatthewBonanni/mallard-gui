@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -56,6 +57,8 @@ COMMANDS = (
     ("import_mesh", "Import Mesh…", "the case's mesh file  ⇧⌘I"),
     ("paraview", "Open in ParaView", "the results view's series and view  ⇧⌘P"),
     ("docs", "Mallard Documentation", "the user guide"),
+    ("check_updates", "Check for Updates…", "a newer Mallard GUI"),
+    ("about", "About Mallard GUI", "its version and the solver's"),
 )
 
 
@@ -91,6 +94,7 @@ class DocumentPanel:
         self.session = app.session
         self._seq = itertools.count(1)
         self._replies: dict[int, tuple[str, Any]] = {}  # shell calls waiting for an answer: purpose, argument
+        self._callbacks: dict[int, tuple[Callable[[Any, Any, str], None], Any]] = {}  # shell_call's
         self._pending: tuple[str, Any] | None = None  # what the open prompt decides
         self._discard = False  # Don't Save was chosen: the recovery file goes once the document is left
         self._template: tuple[str, bool] = ("", False)  # New Project's template (blank: none) and --quick
@@ -210,6 +214,8 @@ class DocumentPanel:
             self.app.set_page(name.removeprefix("page_"))
         elif name == "about":
             self.about()
+        elif name == "check_updates":
+            self.app.updates.check_now()
         elif name == "clear_recent":
             recent.clear()
             self.sync()
@@ -273,6 +279,7 @@ class DocumentPanel:
             "new_project": "making a new project",
             "close": "closing",
             "quit": "quitting",
+            "update": "updating",
         }[action]
         self._prompt(
             (action, arg),
@@ -332,6 +339,8 @@ class DocumentPanel:
             self._choose_template()
         elif action in ("close", "quit"):
             self._leave(action)
+        elif action == "update":
+            self.app.updates.apply()
 
     def _leave(self, action: str) -> None:
         if self._discard:
@@ -341,6 +350,10 @@ class DocumentPanel:
             return
         self.state.doc_closed = f"{self.session.input_path.name} is closed. You can close this tab."
         self._stop_soon()
+
+    def reopen(self) -> None:
+        """This project again in a new server: an update installed by Restart to Update starts there."""
+        self._leave_to(self.session.input_path)
 
     def _leave_to(self, path: Path) -> None:
         """Open another project (a directory, or an input in one) in place of this one."""
@@ -467,7 +480,17 @@ class DocumentPanel:
             self._replies[seq] = (purpose, None)
         self.state.doc_shell_call = {"seq": seq, "cmd": cmd, "args": args}
 
+    def shell_call(self, cmd: str, args: list[Any], callback: Callable[[Any, Any, str], None], arg: Any = None) -> None:
+        """A bridge call whose answer goes to `callback(arg, result, error)`."""
+        seq = next(self._seq)
+        self._callbacks[seq] = (callback, arg)
+        self.state.doc_shell_call = {"seq": seq, "cmd": cmd, "args": args}
+
     def shell_reply(self, seq: int, result: Any = None, error: str = "") -> None:
+        if (call := self._callbacks.pop(int(seq), None)) is not None:
+            callback, arg = call
+            callback(arg, result, error)
+            return
         purpose, _ = self._replies.pop(int(seq), ("", None))
         if error:
             if purpose == "open_project" and self.session.doc.dirty:
@@ -526,6 +549,9 @@ class DocumentPanel:
                         html.Div("{{ doc_about.gui }}", classes="doc-dialog-title about-gui")
                         html.Div("Case setup, runs and analysis for the Mallard flow solver", classes="muted")
                         html.Div("{{ doc_about.solver }}", classes="mono about-solver", title=("doc_about.solver",))
+                        with html.Div(classes="about-update"):
+                            html.Span("Last checked for updates: {{ upd.checked }}", classes="muted about-checked")
+                            self.app.updates.check_button("btn about-check")
                         html.Div("Matthew Bonanni · Apache License 2.0 · Icons: Lucide (ISC License)", classes="muted")
                         html.Button(
                             SITE.removeprefix("https://"),

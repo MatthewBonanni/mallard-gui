@@ -26,6 +26,9 @@ uv tool install mallard-gui
 mallard-gui            # opens the GUI in your browser
 ```
 
+Both update themselves: a check once a day, the update installed on the next start or with **Restart to Update**
+(Mallard › Check for Updates…; off in Settings › Updates). By hand: `uv tool upgrade mallard-gui`.
+
 The app drives a `mallard` install: see Mallard's [installation guide](https://matthewbonanni.github.io/mallard/docs/installation/).
 It can also install Mallard on a remote machine for you (Remotes page).
 On a remote or headless machine: [browser mode](https://github.com/MatthewBonanni/mallard-gui/blob/main/docs/install.md#browser-mode).

@@ -66,6 +66,7 @@ from .results_page import ResultsPage
 from .section import section_bar, section_state
 from .settings_page import SettingsPage
 from .setup_tools import SetupTools
+from .update_panel import UpdatePanel
 
 # Surfaces the browser draws itself up to this many polygons (the design's ~2 million for vtk.js); above it,
 # images rendered here.
@@ -239,6 +240,7 @@ class App:
         self.analysis_page = AnalysisPage(self)
         self.monitor = MonitorPlots(self)
         self.settings_page = SettingsPage(self)
+        self.updates = UpdatePanel(self)
         self.panes = Panes(self)
         self.watch = FileWatch(self)
         self._register()
@@ -356,6 +358,7 @@ class App:
         self.page_log.write("server", {"project": str(self.session.project.root), **versions}, source="server")
         self._tasks.add(task := asyncio.ensure_future(self._first_check()))
         task.add_done_callback(self._tasks.discard)
+        self.updates.start()
 
     async def _first_check(self) -> None:
         await self.run_check()
@@ -1374,6 +1377,7 @@ class App:
             self.paths.layout()
             self.expression_builder.layout()
             self.images.layout()  # above the builder, which exports through it
+            self.updates.layout()
 
     def _topbar(self) -> None:
         with html.Div(classes="topbar"):

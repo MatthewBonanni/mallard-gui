@@ -21,6 +21,8 @@ notifications, the mallard executables, and the recently opened inputs.
     path = ""               # the front end; empty: --mallard, $MALLARD, beside the GUI, PATH
     path_2d = ""            # mallard2d, for 2D cases; empty: the front end
     path_3d = ""
+    [updates]
+    automatic = true        # check for a newer release once a day and install it when the GUI quits
     [layout]
     case-left = 320         # a pane's size in px, by splitter (panes.js); absent: the page's default
     case-left-collapsed = true
@@ -59,6 +61,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "runs": {"threads": 2, "remote": ""},
     "notifications": {"enabled": True, "level": "warning", "finished": True},
     "mallard": {"path": "", "path_2d": "", "path_3d": ""},
+    "updates": {"automatic": True},
 }
 
 
@@ -236,6 +239,8 @@ def validate(name: str, key: str, value: Any) -> Any:
         if threads < 1:
             raise SettingsError("threads is at least 1")
         return threads
+    if name == "updates":
+        return bool(value)
     if name == "notifications":
         if key == "level":
             if value not in LEVELS:
