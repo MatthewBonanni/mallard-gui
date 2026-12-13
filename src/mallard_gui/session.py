@@ -28,7 +28,7 @@ from .checklinks import referenced_keys
 from .data.chunks import tree_at
 from .data.locations import LOCAL, ShellLocation, SshLocation, TransferError
 from .data.manager import DataManager
-from .data.relocate import RelocateError, Relocator, RestartCheck
+from .data.relocate import RelocateError, Relocator, RestartCheck, location_exec, mallard_command
 from .executables import Executables
 from .features import FEATURES, has_content, is_on, missing_mechanism
 from .fields import FieldCatalog, Where, toml_array
@@ -59,6 +59,7 @@ from .project import Project, RunRecord, copy_project_files, sha256_file
 from .runlog import RunLogFollower, RunState
 from .setup import regions as setup_regions
 from .setup.editor import COORDINATE_KEYS, canonical
+from .signal_analysis import Analyzer
 from .throughput import TIME_CAP, Summary, Throughput, from_runs, from_table, interval_for
 from .throughput import measure as measure_throughput
 from .units import Dim, UnitError, convert, dimension_of, field_of, parse_unit, si_unit, store
@@ -445,6 +446,7 @@ class Session:
         self.active: dict[str, ActiveRun] = {}
         self._data: DataManager | None = None
         self.viewers: dict[str, Viewer] = {}
+        self._analyzers: dict[tuple[str, ...], Analyzer] = {}
         self.postjobs = PostJobs()
         self.boundary_values: dict[str, Any] | None = None  # `case.boundary_values` of the last check
         self.case_files: dict[str, Any] | None = None  # `case.files` of the last check
@@ -3213,6 +3215,20 @@ class Session:
         if not isinstance(location, SshLocation):
             raise ValueError(f"remote {name}: no post-processing jobs for its backend yet")
         return SlurmLauncher(location.conn, self.data.remotes.remotes[name]), home.root
+
+    def signal_analyzer(self, record: RunRecord | None = None) -> Analyzer:
+        """`mallard post signal` where the run's files are (this machine's Mallard without a run), one per place:
+        each asks its Mallard once whether it has the command."""
+        name = self.data.home(record).location.name if record is not None else LOCAL
+        remote = None if name == LOCAL else self.data.remotes.remotes[name]
+        try:
+            mallard = mallard_command(remote, self.mallard.executable)
+        except RelocateError:
+            mallard = ["mallard"]
+        key = (name, *mallard)
+        if key not in self._analyzers:
+            self._analyzers[key] = Analyzer(location_exec(self.data.location(name)), mallard)
+        return self._analyzers[key]
 
     def batch_images(self, record: RunRecord) -> tuple[BatchImages, str]:
         """Images of a remote run rendered by batch jobs: when no live viewer can be reached."""

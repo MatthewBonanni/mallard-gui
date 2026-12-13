@@ -77,7 +77,6 @@ Where Mallard does not yet provide something, a `TODO(#issue)` in the source mar
 | #1320 | a Mallard without `install verify` gets the environment check alone |
 | #1322 | a release without `release-manifest.json`: archives named by convention, checked against `.sha256` files |
 | #1360, #1361 | a wall is extracted through a copy of the run's input with a boundary `[[probes]]` entry added |
-| #1362 | spectra, autocorrelation, window statistics and coefficients computed in the GUI (`signals.py`) |
 | #1363 | a nondimensional run's CSV units lines say SI; plots go by the input |
 
 ## Desktop shell
