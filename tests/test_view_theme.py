@@ -16,9 +16,9 @@ from vtkmodules.vtkCommonDataModel import vtkPolyData
 
 from mallard_gui.session import Session
 from mallard_gui.ui.app import App
-from mallard_gui.view.scene import LINE_CONTRAST, MESH_CONTRAST, contrast
+from mallard_gui.view.scene import LINE_CONTRAST, MESH_CONTRAST, CaseScene, contrast
 
-from .conftest import FakeMallard
+from .conftest import FIXTURES, FakeMallard
 
 _names = itertools.count()
 
@@ -76,3 +76,23 @@ def test_lines_and_points_read_on_either_background(app: App, order: tuple[str, 
         legend = {b["name"]: b["color"] for b in app.state.blocks}
         yellow = legend['probes[name = "wake_point"]']
         assert (yellow == "rgb(240,228,66)") == (theme == "dark")  # Okabe-Ito yellow, darkened on white
+
+
+def test_3d_faces_keep_their_colors_on_either_background() -> None:
+    """Faces darkened to a line's contrast drew the light theme's 3D view as dark slabs, and a face turned
+    from the browser's light went black: faces keep the legend's palette color, lit from every side too,
+    while their outlines stand out against the background."""
+    scene = CaseScene(offscreen=True)
+    scene.load(FIXTURES / "box_view" / "case.vtm", {})
+    faces = [b for b in scene.blocks.values() if b.kind != "mesh" and b.dimension == 2]
+    assert faces
+    for theme in ("light", "dark", "light"):
+        scene.set_theme(theme)
+        bg = scene.renderer.GetBackground()
+        for b in faces:
+            p = b.actor.GetProperty()
+            assert p.GetColor() == pytest.approx(b.color), f"{theme}: {b.name}"
+            assert b.drawn == b.color  # the legend's swatch
+            assert p.GetAmbient() > 0.3, f"{b.name}: unlit where the light does not reach"
+            for e in b.extra:
+                assert contrast(e.GetProperty().GetColor(), bg) >= LINE_CONTRAST - 1e-6, f"{theme}: {b.name} outline"
