@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from trame.widgets import client, html
 
 from .. import __version__, recent, switch
+from ..mallard import MallardError
 from ..project import copy_plan, new_project
 from .fmt import bytes_text
 
@@ -58,6 +59,31 @@ COMMANDS = (
 )
 
 
+BLANK = {"name": "", "title": "Blank project", "summary": "An input with empty [mesh] and [physics], set up here"}
+
+
+def template_groups(listing: dict[str, Any]) -> list[dict[str, Any]]:
+    """`mallard list templates`'s groups with their templates, after a group holding the blank project."""
+    templates = [t for t in listing.get("templates", []) if isinstance(t, dict) and t.get("name")]
+    groups = [{"name": "", "title": "", "templates": [{**BLANK, "dim": None, "cost": "", "note": ""}]}]
+    for g in listing.get("groups", []):
+        members = [
+            {
+                "name": str(t["name"]),
+                "title": str(t["name"]),
+                "summary": str(t.get("summary", "")),
+                "dim": t.get("dim"),
+                "cost": str(t.get("cost", "")),
+                "note": "" if t.get("installed", True) else f"needs mallard{t.get('dim')}d, not installed here",
+            }
+            for t in templates
+            if t.get("group") == g.get("name")
+        ]
+        if members:
+            groups.append({"name": str(g.get("name", "")), "title": str(g.get("title", "")), "templates": members})
+    return groups
+
+
 class DocumentPanel:
     def __init__(self, app: App) -> None:
         self.app = app
@@ -67,12 +93,14 @@ class DocumentPanel:
         self._replies: dict[int, tuple[str, Any]] = {}  # shell calls waiting for an answer: purpose, argument
         self._pending: tuple[str, Any] | None = None  # what the open prompt decides
         self._discard = False  # Don't Save was chosen: the recovery file goes once the document is left
+        self._template: tuple[str, bool] = ("", False)  # New Project's template (blank: none) and --quick
         s = self.state
         s.doc_shell = False
         s.doc_about = {}
         s.doc_goto = {}
         s.doc_reveal = {}
         s.doc_prompt = {"open": False}
+        s.doc_templates = {"open": False}
         s.doc_shell_call = {}
         s.doc_navigate = ""
         s.doc_closed = ""
@@ -95,6 +123,7 @@ class DocumentPanel:
         server.trigger("doc_client")(self.set_client)
         server.trigger("doc_answer")(self.answer)
         server.trigger("doc_shell_reply")(self.shell_reply)
+        server.trigger("doc_template")(self.pick_template)
         self.state.change("mesh_edges")(lambda **_: self.sync())
         self.sync()
 
@@ -300,7 +329,7 @@ class DocumentPanel:
         elif action == "open_recent":
             self._leave_to(Path(str(arg)))
         elif action == "new_project":
-            self._ask_path("new_project")
+            self._choose_template()
         elif action in ("close", "quit"):
             self._leave(action)
 
@@ -360,12 +389,29 @@ class DocumentPanel:
         elif purpose == "open":
             paths.choose("open_input", ses.input_path.parent, "", self._leave_to)
         else:
-            paths.choose("new_project", ses.project.root.parent, "new-case", self._new_project)
+            name = self._template[0] or "new-case"
+            paths.choose("new_project", ses.project.root.parent, name, self._new_project)
+
+    def _choose_template(self) -> None:
+        """New Project starts from one of the build's case templates, or blank; a build that does not list them
+        makes a blank project."""
+        listing = self.session.mallard.templates()
+        if listing is None:
+            self._template = ("", False)
+            self._ask_path("new_project")
+            return
+        self.state.doc_templates = {"open": True, "groups": template_groups(listing), "selected": "", "quick": False}
+
+    def pick_template(self, name: str, quick: bool) -> None:
+        self.state.doc_templates = {"open": False}
+        self._template = (str(name), bool(quick))
+        self._ask_path("new_project")
 
     def _new_project(self, target: Path) -> None:
+        template, quick = self._template
         try:
-            created = new_project(target)
-        except OSError as e:
+            created = self.session.mallard.new_case(template, target, quick) if template else new_project(target)
+        except (OSError, MallardError) as e:
             self._error(f"Could not make {target}: {e}")
             return
         self._leave_to(created)
@@ -450,6 +496,7 @@ class DocumentPanel:
 
     def layout(self) -> None:
         self._prompt_layout()
+        self._templates_layout()
         self._about_layout()
         with html.Div(classes="doc-notice", v_if="doc_recovered || doc_error || doc_busy", role="status"):
             html.Span("{{ doc_error || doc_busy || doc_recovered }}", classes=("doc_error ? 'err' : ''",))
@@ -487,6 +534,51 @@ class DocumentPanel:
                         )
                 with html.Div(classes="actions doc-dialog-actions"):
                     html.Button("OK", classes="btn primary", click="doc_about = {}")
+
+    def _templates_layout(self) -> None:
+        pick = "trigger('doc_template', [doc_templates.selected, doc_templates.quick && !!doc_templates.selected])"
+        with html.Div(classes="modal-scrim doc-templates", v_if="doc_templates.open", click_self="doc_templates = {}"):
+            with html.Div(classes="modal", role="dialog", aria_label="New Project"):
+                with html.Div(classes="modal-head"):
+                    html.Span("New Project")
+                    html.Span("from one of Mallard's ready-to-run cases, made by mallard new", classes="muted tmpl-by")
+                with html.Div(classes="modal-body tmpl-list", role="listbox", aria_label="Templates"):
+                    with html.Template(v_for="g in doc_templates.groups", key="g.name"):
+                        html.Div("{{ g.title }}", classes="tmpl-group", v_if="g.title")
+                        with html.Div(
+                            v_for="t in g.templates",
+                            key="t.name",
+                            role="option",
+                            aria_selected=("t.name === doc_templates.selected",),
+                            classes=("['tmpl-row', {sel: t.name === doc_templates.selected}]",),
+                            click="doc_templates = {...doc_templates, selected: t.name}",
+                            dblclick=f"doc_templates = {{...doc_templates, selected: t.name}}; {pick}",
+                        ):
+                            with html.Div(classes="tmpl-line"):
+                                html.Span("{{ t.title }}", classes=("t.name ? 'mono tmpl-name' : 'tmpl-name'",))
+                                html.Span("{{ t.dim }}D", classes="tmpl-dim", v_if="t.dim")
+                                html.Span("{{ t.summary }}", classes="tmpl-summary")
+                            html.Div(
+                                "{{ [t.cost, t.note].filter(Boolean).join(' · ') }}",
+                                classes=("['tmpl-cost', {warn: t.note}]",),
+                                v_if="t.cost || t.note",
+                            )
+                with html.Div(classes="actions doc-dialog-actions"):
+                    with html.Label(
+                        classes="tmpl-quick",
+                        title="A coarse, short version that runs in seconds to a minute: for trying the steps, "
+                        "not for the physical result",
+                    ):
+                        html.Input(
+                            type="checkbox",
+                            checked=("doc_templates.quick",),
+                            disabled=("!doc_templates.selected",),
+                            change="doc_templates = {...doc_templates, quick: $event.target.checked}",
+                        )
+                        html.Span("Quick version")
+                    html.Div(classes="grow")
+                    html.Button("Cancel", classes="btn", click="doc_templates = {}")
+                    html.Button("Choose Location…", classes="btn primary", click=pick)
 
     def _prompt_layout(self) -> None:
         with html.Div(classes="modal-scrim doc-prompt", v_if="doc_prompt.open"):

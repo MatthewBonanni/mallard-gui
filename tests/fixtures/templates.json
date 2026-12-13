@@ -1,0 +1,418 @@
+{
+ "schema": "mallard-templates",
+ "version": 1,
+ "groups": [
+  {
+   "name": "shocks",
+   "title": "Shocks and compressible flow"
+  },
+  {
+   "name": "axisymmetric",
+   "title": "Axisymmetric flows"
+  },
+  {
+   "name": "viscous",
+   "title": "Viscous flows"
+  },
+  {
+   "name": "turbulence",
+   "title": "Turbulence"
+  },
+  {
+   "name": "reacting",
+   "title": "Reacting flows and mixtures"
+  },
+  {
+   "name": "tutorials",
+   "title": "Tutorials (docs/tutorials: each step explained)"
+  }
+ ],
+ "templates": [
+  {
+   "name": "sod",
+   "group": "shocks",
+   "summary": "Sod shock tube: shock, contact and rarefaction against the exact solution",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "800 cells, about a second on 4 threads",
+   "source": "examples/sod",
+   "files": [
+    "input.toml",
+    "plot_sod.py"
+   ],
+   "results": "sod.png, the density against the exact solution",
+   "packages": []
+  },
+  {
+   "name": "shu_osher",
+   "group": "shocks",
+   "summary": "Mach 3 shock running into an entropy wave, the test for high-order schemes",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "800 cells, seconds on 4 threads",
+   "source": "examples/shu_osher",
+   "files": [
+    "input.toml"
+   ],
+   "results": "shu_osher.png, the density along the tube",
+   "packages": []
+  },
+  {
+   "name": "riemann_2d",
+   "group": "shocks",
+   "summary": "2D Riemann problem (Lax-Liu configuration 3) on triangles",
+   "dim": 2,
+   "installed": true,
+   "threads": 8,
+   "cost": "320,000 triangles, about 20 minutes on 8 threads",
+   "source": "examples/riemann_2d",
+   "files": [
+    "input.toml"
+   ],
+   "results": "riemann.png, the final density, and the animation riemann.mp4",
+   "packages": []
+  },
+  {
+   "name": "riemann_2d_quads",
+   "group": "shocks",
+   "summary": "The same 2D Riemann problem on quadrilaterals",
+   "dim": 2,
+   "installed": true,
+   "threads": 8,
+   "cost": "160,000 quadrilaterals, about 9 minutes on 6 threads",
+   "source": "examples/riemann_2d_quads",
+   "files": [
+    "input.toml"
+   ],
+   "results": "riemann.png, the final density, and the animation riemann.mp4",
+   "packages": []
+  },
+  {
+   "name": "double_mach",
+   "group": "shocks",
+   "summary": "Double Mach reflection of a Mach 10 shock",
+   "dim": 2,
+   "installed": true,
+   "threads": 8,
+   "cost": "460,000 triangles, about an hour on 12 threads",
+   "source": "examples/double_mach",
+   "files": [
+    "input.toml"
+   ],
+   "results": "dmr.png, the final density, and the animation dmr.mp4",
+   "packages": []
+  },
+  {
+   "name": "wedge",
+   "group": "shocks",
+   "summary": "Mach 1.76 flow over an 8 degree ramp: oblique shock against theory",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "19,200 quadrilaterals, minutes on 4 threads",
+   "source": "examples/wedge",
+   "files": [
+    "input.toml"
+   ],
+   "results": "wedge.png, the pressure of the last snapshot",
+   "packages": []
+  },
+  {
+   "name": "explosion_3d",
+   "group": "shocks",
+   "summary": "Spherical explosion: one octant with symmetry planes, on hexahedra",
+   "dim": 3,
+   "installed": false,
+   "threads": 8,
+   "cost": "262,144 cells, about 5 minutes on 8 threads",
+   "source": "examples/explosion_3d",
+   "files": [
+    "input.toml"
+   ],
+   "results": "explosion.png, the density on the symmetry plane z = 0",
+   "packages": []
+  },
+  {
+   "name": "sedov_3d",
+   "group": "shocks",
+   "summary": "Sedov-Taylor point blast against the exact similarity solution",
+   "dim": 3,
+   "installed": false,
+   "threads": 4,
+   "cost": "2.1M cells, about 1.5 hours on four A100s",
+   "source": "examples/sedov_3d",
+   "files": [
+    "input.toml"
+   ],
+   "results": "sedov.png, the shock radius and density profile against the exact solution",
+   "packages": []
+  },
+  {
+   "name": "sphere_mach3",
+   "group": "shocks",
+   "summary": "Mach 3 flow over a sphere on tetrahedra: bow-shock standoff",
+   "dim": 3,
+   "installed": false,
+   "threads": 4,
+   "cost": "800,000 tetrahedra, about 1.5 hours on four A100s",
+   "source": "examples/sphere_mach3",
+   "files": [
+    "input.toml",
+    "make_sphere_mesh.py"
+   ],
+   "results": "sphere.png, the pressure on the symmetry plane z = 0",
+   "packages": []
+  },
+  {
+   "name": "mallard",
+   "group": "shocks",
+   "summary": "Mach 8 flow over a flying mallard",
+   "dim": 2,
+   "installed": true,
+   "threads": 8,
+   "cost": "1.05M cubic triangles, about 1h 15m on an A100",
+   "source": "examples/mallard",
+   "files": [
+    "input.toml",
+    "make_mallard_mesh.py"
+   ],
+   "results": "mallard.png, the final density, and the animation mallard.mp4",
+   "packages": []
+  },
+  {
+   "name": "poiseuille_pipe",
+   "group": "axisymmetric",
+   "summary": "Hagen-Poiseuille flow in a round pipe against the exact profile",
+   "dim": 2,
+   "installed": true,
+   "threads": 1,
+   "cost": "128 quadrilaterals, a minute on one thread",
+   "source": "examples/poiseuille_pipe",
+   "files": [
+    "input.toml",
+    "plot_poiseuille.py"
+   ],
+   "results": "poiseuille.png, the axial velocity against the exact profile",
+   "packages": []
+  },
+  {
+   "name": "pulsed_jet",
+   "group": "axisymmetric",
+   "summary": "A pulsed round jet launching a train of vortex rings (a nozzle split from the wall, inflow as an expression of t)",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "442,368 quadrilaterals, about 5 minutes on one A100",
+   "source": "examples/pulsed_jet",
+   "files": [
+    "input.toml",
+    "plot_pulsed_jet.py"
+   ],
+   "results": "pulsed_jet.png, the vorticity, the rings' core positions and the inlet velocity against U(t)",
+   "packages": []
+  },
+  {
+   "name": "noh_axisymmetric",
+   "group": "axisymmetric",
+   "summary": "Spherical Noh implosion on the meridian plane",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "40,000 quadrilaterals, about 2 minutes on 4 threads",
+   "source": "examples/noh_axisymmetric",
+   "files": [
+    "input.toml",
+    "plot_noh.py"
+   ],
+   "results": "noh.png, the density against the exact solution",
+   "packages": []
+  },
+  {
+   "name": "sedov_axisymmetric",
+   "group": "axisymmetric",
+   "summary": "Sedov-Taylor blast as an axisymmetric run, against the exact solution",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "65,536 quadrilaterals, 5 minutes on one A100",
+   "source": "examples/sedov_axisymmetric",
+   "files": [
+    "input.toml"
+   ],
+   "results": "sedov.png, the shock radius and density profile against the exact solution",
+   "packages": []
+  },
+  {
+   "name": "sphere_axisymmetric",
+   "group": "axisymmetric",
+   "summary": "Steady flow past a sphere at Re = 100: drag, separation, wake length",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "16,384 quadrilaterals, about 30 minutes on one A100",
+   "source": "examples/sphere_axisymmetric",
+   "files": [
+    "input.toml",
+    "plot_sphere_axisymmetric.py"
+   ],
+   "results": "sphere.png, drag history, separation angle and wake length against the literature",
+   "packages": []
+  },
+  {
+   "name": "viscous_shock_tube",
+   "group": "viscous",
+   "summary": "Daru-Tenaud viscous shock tube: shock / boundary-layer interaction",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "500,000 quadrilaterals; use a GPU, or Nx = 500, Ny = 250 for 20 minutes on 6 threads",
+   "source": "examples/viscous_shock_tube",
+   "files": [
+    "input.toml",
+    "plot_viscous_shock_tube.py"
+   ],
+   "results": "vst.png, the density and wall density against the reference",
+   "packages": []
+  },
+  {
+   "name": "cylinder",
+   "group": "viscous",
+   "summary": "Flow past a cylinder at Re = 100: vortex shedding",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "49,152 quadrilaterals, about 50 minutes on a laptop CPU",
+   "source": "examples/cylinder",
+   "files": [
+    "input.toml"
+   ],
+   "results": "cylinder.png, the transverse velocity, and the animation cylinder.mp4 (forces in solut/forces_cylinder.csv)",
+   "packages": []
+  },
+  {
+   "name": "sphere_re300",
+   "group": "viscous",
+   "summary": "Flow past a sphere at Re = 300: hairpin vortex shedding, prisms and tetrahedra",
+   "dim": 3,
+   "installed": false,
+   "threads": 4,
+   "cost": "850,000 cells, about 4.7 hours on four A100s",
+   "source": "examples/sphere_re300",
+   "files": [
+    "input.toml",
+    "make_sphere_re300_mesh.py",
+    "plot_sphere_re300.py"
+   ],
+   "results": "sphere_re300.png, drag and lift with the Strouhal number against the literature",
+   "packages": []
+  },
+  {
+   "name": "taylor_green_3d",
+   "group": "turbulence",
+   "summary": "Taylor-Green vortex at Re = 1600: transition and decay, against DNS",
+   "dim": 3,
+   "installed": false,
+   "threads": 4,
+   "cost": "262,144 cells, about an hour on one A100",
+   "source": "examples/taylor_green_3d",
+   "files": [
+    "input.toml",
+    "plot_taylor_green.py"
+   ],
+   "results": "tgv.png, kinetic energy and dissipation rate",
+   "packages": []
+  },
+  {
+   "name": "reactive_shock_tube",
+   "group": "reacting",
+   "summary": "Reactive shock tube in H2-O2-Ar: ignition behind the reflected shock",
+   "dim": 2,
+   "installed": true,
+   "threads": 4,
+   "cost": "2,400 cells, minutes on 4 threads",
+   "source": "examples/reactive_shock_tube",
+   "files": [
+    "input.toml"
+   ],
+   "results": "rst.png, the temperature along the tube",
+   "packages": []
+  },
+  {
+   "name": "flame_outflow",
+   "group": "reacting",
+   "summary": "H2/air flame blown out through characteristic (NSCBC) boundaries",
+   "dim": 2,
+   "installed": true,
+   "threads": 3,
+   "cost": "60 cells, about 2 minutes on 3 threads",
+   "source": "examples/flame_outflow",
+   "files": [
+    "input.toml"
+   ],
+   "results": "flame.png, the temperature profile",
+   "packages": []
+  },
+  {
+   "name": "cone",
+   "group": "tutorials",
+   "summary": "Supersonic flow over a cone against the Taylor-Maccoll solution",
+   "dim": 3,
+   "installed": false,
+   "threads": 8,
+   "cost": "100,000 tetrahedra, minutes on 8 threads",
+   "source": "tutorials/cone",
+   "files": [
+    "input.toml",
+    "cone.geo"
+   ],
+   "results": "figures/, the mesh, the flow field and the comparison with Taylor-Maccoll (docs/tutorials/cone.md)",
+   "packages": [
+    "numpy",
+    "scipy",
+    "matplotlib"
+   ]
+  },
+  {
+   "name": "channel_les",
+   "group": "tutorials",
+   "summary": "Wall-resolved LES of turbulent channel flow at Re_tau = 180 against DNS",
+   "dim": 3,
+   "installed": false,
+   "threads": 8,
+   "cost": "300,000 steps: under an hour on one A100, hours on a CPU",
+   "source": "tutorials/channel_les",
+   "files": [
+    "input.toml",
+    "channel.geo"
+   ],
+   "results": "figures/, the mesh, profiles and spectra against Moser, Kim & Mansour (docs/tutorials/channel_les.md)",
+   "packages": [
+    "numpy",
+    "scipy",
+    "matplotlib"
+   ]
+  },
+  {
+   "name": "tracers",
+   "group": "tutorials",
+   "summary": "Tracer pathlines in a cylinder wake: streaklines, residence time in the recirculation, Lagrangian statistics",
+   "dim": 2,
+   "installed": true,
+   "threads": 2,
+   "cost": "13,000 cells, the flow about 3 minutes and the tracers about 8 on 2 CPU threads",
+   "source": "tutorials/tracers",
+   "files": [
+    "input.toml",
+    "flow.toml"
+   ],
+   "results": "figures/, the streaklines and pathlines, the bubble's washout and residence times, and the tracers against the gas (docs/tutorials/tracers.md)",
+   "packages": [
+    "numpy",
+    "scipy",
+    "matplotlib"
+   ]
+  }
+ ]
+}
