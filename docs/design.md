@@ -51,11 +51,15 @@ request gets the fallback.
 | `expression eval` | the expression builder's preview, and the variables an expression uses (where its values change on a small grid) | the builder says it could not run |
 | run log `warning` (`W-HEALTH-*`: `step`, `t`, `values`, `docs`), health `event`s, `heartbeat` | health alerts; stalled runs (resolved `[output] heartbeat_interval`, the start record's `start_time` plus the records' `wall`) | the GUI's checks of the numbers (`health.py`), for run logs without `heartbeat_interval` |
 
-Campaigns go through `mallard campaign plan|run|status|results|convergence FILE --format json` (schemas
-`mallard-campaign-plan`, `-status`, `-results`, `-convergence`), run in the campaign file's directory with
-`MALLARD_PYTHON` set to the GUI's own interpreter. `run` is a child process the page follows by polling `status`;
-a point is stopped with `mallard ctl . stop` in its directory. Unsaved edits are checked by running `status` on a
-scratch copy next to the file.
+Campaigns go through `mallard campaign plan|status|results|convergence FILE --format json` (schemas
+`mallard-campaign-plan`, `-status`, `-results`, `-convergence`; an error is `mallard-campaign-error`, each placed
+at its section and key), run in the campaign file's directory with `MALLARD_PYTHON` set to the GUI's own
+interpreter. The form is `mallard campaign keys --format json` (`mallard-campaign-keys`): keys, defaults,
+choices, and the launcher or design each applies to; a Mallard without it gets a notice to update. Unsaved edits
+are checked by `plan --dry-run` on a scratch copy next to the file, which also gives every point's axis values
+and t_stop. `run --format jsonl` is a child process whose events (`mallard-campaign-events`) are its log and
+each running point's progress, the last its final status; a point is stopped with `mallard ctl . stop` in its
+directory.
 
 Where Mallard does not yet provide something, a `TODO(#issue)` in the source marks the workaround:
 
@@ -72,8 +76,6 @@ Where Mallard does not yet provide something, a `TODO(#issue)` in the source mar
 | #1322 | a release without `release-manifest.json`: archives named by convention, checked against `.sha256` files |
 | #1360, #1361 | a wall is extracted through a copy of the run's input with a boundary `[[probes]]` entry added |
 | #1362 | spectra, autocorrelation, window statistics and coefficients computed in the GUI (`signals.py`) |
-| campaign key catalog | the campaign form's keys, types and help mirror Mallard's campaign guide (`campaign.py`) |
-| campaign errors as JSON | an error's section and key parsed from the text on stderr |
 | #1363 | a nondimensional run's CSV units lines say SI; plots go by the input |
 
 ## Desktop shell
