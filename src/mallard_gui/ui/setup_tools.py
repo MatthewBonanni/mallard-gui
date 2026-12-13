@@ -1116,7 +1116,7 @@ class SetupTools:
                 "!su_live.active",
                 compact=True,
             )
-            with html.Div(v_if="su_live.active"):
+            with html.Div(v_if="su_live.active", classes=("su_live.keys.some(k => k.units) ? 'live-units' : ''",)):
                 html.Div("settings from the next step on · via {{ su_live.channel }}", classes="prop-foot")
                 with html.Div(v_for="g in su_live.groups", key="g.section", classes="live-group"):
                     html.Div("{{ g.title }}", classes="group-head live-head", title=("g.section",))

@@ -244,12 +244,22 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
    right-aligned in a field sized to them, and the label takes the rest of the width. */
 .live-head { text-transform: none; letter-spacing: 0; font-family: var(--m-font-mono); overflow-wrap: anywhere; }
 .prow.live { grid-template-columns: minmax(0, 1fr) auto; }
-.prow.live input { width: calc(12ch + 40px); text-align: right; }
+.prow.live .pval { gap: 4px; }
+/* A unit is a column beside its field, as in the setup forms; when any key has one, every row keeps the column so
+   the fields share one right edge. */
+.live-units { --unit-w: 24px; }
+.prow.live .unit { position: static; flex: none; width: var(--unit-w); max-width: none; padding: 0; }
+.live-units .prow.live .pval:not(:has(> .unit)) { padding-right: calc(var(--m-space-3) + var(--unit-w) + 4px); }
 .prow .plabel.req::after { content: "*"; color: var(--m-danger); margin-left: 2px; }
 .prow .pval { display: flex; align-items: center; position: relative; min-width: 0; padding: 2px var(--m-space-3) 2px 0; }
 .prow input, .prow select { width: 100%; height: calc(var(--m-row) - 5px); border: 1px solid var(--m-field-border);
   background: var(--m-field); color: var(--m-text); font-family: var(--m-font-mono); font-size: var(--m-body);
-  padding: 0 34px 0 var(--m-space-3); outline: none; border-radius: var(--m-radius-sm); appearance: none; }
+  padding: 0 var(--m-space-3); outline: none; border-radius: var(--m-radius-sm); appearance: none; }
+/* Room on the right only for what sits there: a unit drawn over the field, a select's chevron. */
+.prow .pval:has(> .unit) > input { padding-right: 34px; }
+.prow select { padding-right: 26px; }
+/* Live control: values are short numbers, right-aligned in a field sized to them. */
+.prow.live .pval > input { width: calc(12ch + 2 * var(--m-space-3) + 2px); padding: 0 var(--m-space-3); text-align: right; }
 .prow input:hover, .prow select:hover { border-color: var(--m-border-strong); }
 .prow select { font-family: var(--m-font-sans); cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--m-text-muted) 50%), linear-gradient(135deg, var(--m-text-muted) 50%, transparent 50%);
