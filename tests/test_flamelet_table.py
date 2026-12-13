@@ -60,8 +60,9 @@ def test_a_picked_table_shows_its_model_and_axes_wherever_it_is_chosen(app: App)
 
 def test_what_needs_another_kind_of_table_is_said_beside_it(app: App) -> None:
     pick_table(app)
-    needs = "les.combustion.delta_L: missing. Set delta_L and s_L, or use an fpi table"
-    app.session.report.diagnostics.append(Diagnostic("error", "E-INPUT", needs, key="les.combustion.delta_L"))
+    needs = "les.combustion.delta_L: missing. Set delta_L and s_L, or use an fpi table."
+    message = f"input.toml: line 56: {needs} See docs/input.md#les."
+    app.session.report.diagnostics.append(Diagnostic("error", "E-INPUT", message, key="les.combustion.delta_L"))
     app.session.report.diagnostics.append(Diagnostic("error", "E-INPUT", "mesh: missing", key="mesh"))
     assert app.session.table_info()["warnings"] == [needs]
 

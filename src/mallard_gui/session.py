@@ -2540,7 +2540,10 @@ class Session:
         if not r:
             return {}
         warnings = [str(w.get("message") or w) if isinstance(w, dict) else str(w) for w in r.get("warnings") or []]
-        warnings += [d.message for d in self.diagnostics if re.search(r"\bfp[iv] table", d.message)]
+        for d in self.diagnostics:
+            if re.search(r"\bfp[iv] table", d.message):  # the case's check asks for another kind of table
+                text = re.sub(r"^.*?: line \d+: ", "", d.message)
+                warnings.append(re.sub(r"\s*See docs/\S+$", "", text))
         return {"summary": table_summary(r), "refused": not r.get("valid"), "warnings": warnings}
 
     def gas_model_options(self) -> list[dict[str, Any]]:
