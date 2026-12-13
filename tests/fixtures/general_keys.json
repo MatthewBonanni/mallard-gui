@@ -234,6 +234,17 @@
 3
 ]
 },
+"boundaries.frame": {
+"description": "(walls, `inlet_state` and `farfield`, with [`[frame]`](#frame)) The frame of `u`: `relative` (default, the rotating frame) or `absolute`, the laboratory frame (a wall with no `u` is then at rest in the laboratory); not with `nscbc`",
+"dims": [
+3
+],
+"type": "string",
+"values": [
+"absolute",
+"relative"
+]
+},
 "boundaries.mass_flux": {
 "dimension": "mass flux (kg m^-2 s^-1)",
 "dims": [
@@ -4344,16 +4355,6 @@
 ],
 "type": "array"
 },
-"write_data.boundary": {
-"dims": [
-3
-]
-},
-"write_data.boundary_type": {
-"dims": [
-3
-]
-},
 "write_data.chunk_cells": {
 "dims": [
 2,
@@ -4370,11 +4371,6 @@
 "values": [
 "none",
 "zlib"
-]
-},
-"write_data.end": {
-"dims": [
-3
 ]
 },
 "write_data.fields": {
@@ -4406,11 +4402,6 @@
 ],
 "type": "integer"
 },
-"write_data.point": {
-"dims": [
-3
-]
-},
 "write_data.prefix": {
 "dims": [
 2,
@@ -4418,11 +4409,6 @@
 ],
 "required": true,
 "type": "string"
-},
-"write_data.reference": {
-"dims": [
-3
-]
 },
 "write_data.region": {
 "dims": [
@@ -4448,11 +4434,6 @@
 3
 ]
 },
-"write_data.start": {
-"dims": [
-3
-]
-},
 "write_data.time_interval": {
 "dimension": "time (s)",
 "dims": [
@@ -4460,13 +4441,6 @@
 3
 ],
 "type": "number"
-},
-"write_data.type": {
-"default": "\"\"",
-"dims": [
-3
-],
-"type": "string"
 }
 },
 "section": null
