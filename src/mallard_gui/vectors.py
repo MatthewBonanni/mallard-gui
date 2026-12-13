@@ -21,7 +21,6 @@ POINTS = {
     "probes.pivot",
     "probes.translate",
     "probes.moment_center",
-    "write_data.point",
     "regions.<name>.center",
     "regions.<name>.size",
     "regions.<name>.pivot",

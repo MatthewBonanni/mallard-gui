@@ -357,13 +357,13 @@ def test_when_the_input_does_not_set_up_the_preset_bar_shows_mallards_error(cyli
 
 
 def test_a_2d_case_offers_no_key_only_3d_reads(cylinder_project: Path) -> None:
-    """`write_data.boundary` and `boundary_type` are read in 3D only (the catalog's dims): mallard2d check rejects
-    them as unused, so a 2D write_data entry does not offer them, not even folded away."""
+    """`boundaries.frame` is read in 3D only (the catalog's dims): the 2D case's catalog lists it untyped and
+    mallard2d check rejects it as unused, so a 2D wall does not offer it, not even folded away."""
     s = session(cylinder_project)
-    assert s.case_dim == 2 and s.general["write_data.boundary"].dims == [3]
-    page = groups(s, "el:write_data[0]")
+    assert s.case_dim == 2 and s.general["boundaries.frame"].dims == [3] and "boundaries.frame" in s.catalog
+    page = groups(s, "el:boundaries[0]")
     labels = {r["label"] for g in page.values() for r in g["rows"]}
-    assert not labels & {"boundary", "boundary_type"}
+    assert "frame" not in labels
     assert not any("not read" in g["title"] for g in page.values())
     for n in s.tree():
         if n["depth"] != 0 and not n["id"].startswith("el:"):
@@ -389,14 +389,14 @@ def test_a_feature_whose_keys_2d_does_not_read_keeps_its_title(cylinder_project:
 
 def test_a_3d_only_key_the_2d_input_sets_is_flagged_with_reset(cylinder_project: Path) -> None:
     text = (cylinder_project / "input.toml").read_text()
-    text = text.replace('prefix = "./solut/cylinder"\n', 'prefix = "./solut/cylinder"\nboundary = "cylinder"\n', 1)
+    text = text.replace('type = "wall_adiabatic"\n', 'type = "wall_adiabatic"\nframe = "absolute"\n', 1)
     (cylinder_project / "input.toml").write_text(text)
     s = session(cylinder_project)
-    row = rows(s, "el:write_data[0]", "write_data[0]")["boundary"]
+    row = rows(s, "el:boundaries[0]", "boundaries[0]")["frame"]
     assert row["readonly"] and row["set"] and row["severity"] == "warning"
-    assert "does not read boundary" in row["error"]
-    s.reset_key("write_data[0].boundary")
-    assert "boundary" not in s.doc.data["write_data"][0]
+    assert "does not read frame" in row["error"]
+    s.reset_key("boundaries[0].frame")
+    assert "frame" not in s.doc.data["boundaries"][0]
 
 
 def run_rows_with_dt(s: Session) -> dict[str, dict[str, Any]]:
