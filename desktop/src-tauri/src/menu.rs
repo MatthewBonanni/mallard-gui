@@ -60,6 +60,10 @@ pub const QUIT: (&str, &str, Option<&str>) = ("quit", "Quit Mallard", Some("CmdO
 pub const SETTINGS: (&str, &str, Option<&str>) = ("settings", "Settings…", Some("CmdOrCtrl+,"));
 /// The page's About box: the GUI's version and, apart from it, the solver's, which only the server knows.
 pub const ABOUT: (&str, &str, Option<&str>) = ("about", "About Mallard GUI", None);
+/// The page's check (it knows when the last one was and how the GUI was installed); the shell's own without a page.
+pub const CHECK_UPDATES_ID: &str = "check_updates";
+pub const CHECK_UPDATES: (&str, &str, Option<&str>) =
+    (CHECK_UPDATES_ID, "Check for Updates…", None);
 
 /// The page commands the menu sends; a page without one of these ignores it.
 pub fn page_commands() -> Vec<&'static str> {
@@ -69,7 +73,7 @@ pub fn page_commands() -> Vec<&'static str> {
         .chain(VIEW)
         .chain(PAGES)
         .map(|(id, _, _)| *id)
-        .chain([SHOW_MESH.0, QUIT.0, SETTINGS.0, ABOUT.0])
+        .chain([SHOW_MESH.0, QUIT.0, SETTINGS.0, ABOUT.0, CHECK_UPDATES.0])
         .collect()
 }
 
@@ -240,6 +244,7 @@ pub fn spec(recent: &[PathBuf]) -> Vec<Entry> {
             label: "Mallard",
             entries: vec![
                 item(&ABOUT, true),
+                item(&CHECK_UPDATES, true),
                 Separator,
                 item(&SETTINGS, true),
                 Separator,
@@ -391,6 +396,7 @@ fn kind<R: Runtime>(
             }
             if page_commands().contains(&id.as_str())
                 && id != QUIT.0
+                && id != CHECK_UPDATES.0
                 && !FILE.iter().any(|f| f.0 == id)
             {
                 handles.page_items.push(item.clone());
@@ -495,6 +501,10 @@ mod tests {
             Some(("settings".into(), None))
         );
         assert_eq!(page_call(ABOUT.0, &files), Some(("about".into(), None)));
+        assert_eq!(
+            page_call(CHECK_UPDATES.0, &files),
+            Some(("check_updates".into(), None))
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

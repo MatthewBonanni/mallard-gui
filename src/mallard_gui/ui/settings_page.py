@@ -1,5 +1,5 @@
 """The Settings page: settings.toml (settings.py) edited in place, each change checked and saved at once, as a
-platform's preferences window does: theme, units, run defaults, notifications, the mallard executables per
+platform's preferences window does: theme, units, run defaults, notifications, updates, the mallard executables per
 dimension, and the recent inputs."""
 
 from __future__ import annotations
@@ -140,6 +140,8 @@ class SettingsPage:
             app._refresh_case()
         elif section == "notifications":
             self.apply_notifications()
+        elif section == "updates" and self.settings.get("updates", "automatic"):
+            self.app.updates.start_if_due()
         elif section == "runs" and key == "threads":
             ses.mallard.threads = ses.backend.threads = self.settings.threads
         elif section == "mallard":
@@ -175,6 +177,7 @@ class SettingsPage:
                 self._section_units()
                 self._section_runs()
                 self._section_notifications()
+                self._section_updates()
                 self._section_mallard()
                 self._section_recent()
                 with html.Div(classes="settings-foot mono muted"):
@@ -293,6 +296,25 @@ class SettingsPage:
                         change=(self.change, "['notifications', 'finished', $event.target.checked]"),
                     )
                     html.Span("When a run ends")
+
+    def _section_updates(self) -> None:
+        with html.Section(classes="set-sec", aria_label="Updates"):
+            html.H2("Updates", classes="set-h")
+            with html.Div(classes="set-row"):
+                html.Span("Automatic", classes="set-label")
+                with html.Label(classes="set-check"):
+                    html.Input(
+                        type="checkbox",
+                        aria_label="update automatically",
+                        checked=("set_values.updates.automatic",),
+                        change=(self.change, "['updates', 'automatic', $event.target.checked]"),
+                    )
+                    html.Span("Check for a new release once a day and install it the next time the GUI starts")
+            with html.Div(classes="set-row"):
+                html.Span("Version", classes="set-label")
+                with html.Div(classes="set-update"):
+                    html.Span("{{ upd.version }} · last checked {{ upd.checked }}", classes="set-hint set-version")
+                    self.app.updates.check_button("btn set-update-check")
 
     def _section_mallard(self) -> None:
         with html.Section(classes="set-sec", aria_label="Mallard"):

@@ -4,7 +4,7 @@
   const text = (v) => String(v ?? "");
   Object.defineProperty(window, "mallardShell", {
     value: Object.freeze({
-      version: 3,
+      version: 4,
       // level: "info" | "warning" | "error"; resolves once the notification is posted
       notify: ({ title, body = "", level = "info" } = {}) =>
         invoke("notify", { title: text(title), body: text(body), level: text(level) }),
@@ -30,6 +30,10 @@
       quit: () => invoke("quit"),
       reveal: (path) => invoke("reveal", { path: text(path) }),
       openUrl: (url) => invoke("open_url", { url: text(url) }),
+      // The app's updates: resolves to {status: "current" | "available" | "error", version, message}
+      checkUpdates: () => invoke("check_updates"),
+      // Once the page has saved or let go of its edits: quit, install the downloaded update, start the new app
+      restartToUpdate: () => invoke("restart_to_update"),
     }),
   });
 })();

@@ -63,6 +63,20 @@ The app is not notarized (macOS) or code-signed (Windows): both need paid develo
   `xattr -dr com.apple.quarantine /Applications/Mallard.app` does the same as Open Anyway.
 - **Windows:** SmartScreen may warn about the installer; click More info > Run anyway.
 
+## Updates
+
+The GUI checks for a new release once a day, quietly, and offers **Restart to Update** when it finds one;
+otherwise the update installs the next time the GUI starts. Mallard › Check for Updates… (or the About box, or
+Settings › Updates) checks now; Settings › Updates › Automatic turns the daily check off.
+
+- `uv tool install mallard-gui` and `uv tool install "mallard-solver[gui]"` update with `uv tool upgrade` of that
+  tool (`uv tool upgrade mallard-gui` or `uv tool upgrade mallard-solver` by hand).
+- The desktop app downloads the new app from the latest release, checks its signature and replaces itself as it
+  quits.
+- A source checkout or an editable install is a development build and never updates itself.
+
+A run started from the GUI keeps running through an update and a restart.
+
 ## Mallard
 
 The GUI drives a `mallard` build. It uses the first it finds: `--mallard PATH`, Settings > Mallard, `$MALLARD`,

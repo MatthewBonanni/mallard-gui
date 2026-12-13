@@ -22,5 +22,12 @@
       "minimumSystemVersion": "11.0",
       "signingIdentity": null
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "endpoints": ["https://github.com/MatthewBonanni/mallard-gui/releases/latest/download/latest.json"]
+    }
   }
 }
