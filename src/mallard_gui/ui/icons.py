@@ -443,6 +443,14 @@ _SHAPES = {
         '<path d="M10.268 21a2 2 0 0 0 3.464 0"/>',
         '<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
     ),
+    "campaigns": (  # chart-scatter
+        '<circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+        '<circle cx="18.5" cy="5.5" r=".5" fill="currentColor"/>',
+        '<circle cx="11.5" cy="11.5" r=".5" fill="currentColor"/>',
+        '<circle cx="7.5" cy="16.5" r=".5" fill="currentColor"/>',
+        '<circle cx="17.5" cy="14.5" r=".5" fill="currentColor"/>',
+        '<path d="M3 3v16a2 2 0 0 0 2 2h16"/>',
+    ),
     "compare": (  # columns-2
         '<rect width="18" height="18" x="3" y="3" rx="2"/>',
         '<path d="M12 3v18"/>',

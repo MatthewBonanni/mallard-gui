@@ -21,7 +21,7 @@ __all__ = ["FAKE_NOTIFICATION", "free_port"]
 pytestmark = pytest.mark.ui
 sync_api = pytest.importorskip("playwright.sync_api")
 ALIGNMENT = (Path(__file__).parent / "ui" / "alignment.js").read_text()
-PAGES = ("Case setup", "Runs", "Data", "Results", "Analysis", "Compare runs", "Remotes", "Settings")
+PAGES = ("Case setup", "Runs", "Data", "Results", "Analysis", "Compare runs", "Campaigns", "Remotes", "Settings")
 ENGINES = ("chromium", "webkit", "native")  # native: WebKit as the desktop app styles it (html.native)
 
 

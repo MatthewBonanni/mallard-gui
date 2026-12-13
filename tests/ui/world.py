@@ -50,6 +50,8 @@ def make_world(root: Path, runs: bool = True) -> tuple[Path, dict[str, str]]:
     project.mkdir()
     shutil.copy(FIXTURES / "cylinder_input.toml", project / "input.toml")
     shutil.copy(FIXTURES / "cylinder.msh", project / "cylinder.msh")
+    shutil.copy(FIXTURES / "campaign" / "re_sweep.toml", project / "re_sweep.toml")
+    shutil.copy(FIXTURES / "campaign" / "mesh_study.toml", project / "mesh_study.toml")
     if runs:
         run = project / "runs" / "input-1"
         run.mkdir(parents=True)

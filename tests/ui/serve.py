@@ -146,6 +146,8 @@ def main() -> None:
     fake.models_fixture = os.environ.get("MALLARD_GUI_TEST_MODELS", "")
     fake.convert_fixture = os.environ.get("MALLARD_GUI_TEST_CONVERT", "")
     fake.converted_check = os.environ.get("MALLARD_GUI_TEST_CONVERTED_CHECK", "")
+    if os.environ.get("MALLARD_GUI_TEST_CAMPAIGN_SECONDS"):  # how long the fake campaign driver runs
+        fake.campaigns.driver_seconds = float(os.environ["MALLARD_GUI_TEST_CAMPAIGN_SECONDS"])
     session = Session(project, fake)  # type: ignore[arg-type]
     app = App(session, server)
     server.controller.trigger("test_reuse_address")(lambda: reuse_address(app))

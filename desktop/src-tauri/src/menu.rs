@@ -51,7 +51,8 @@ pub const PAGES: &[(&str, &str, Option<&str>)] = &[
     ("page_results", "Results", Some("CmdOrCtrl+4")),
     ("page_analysis", "Analysis", Some("CmdOrCtrl+5")),
     ("page_compare", "Compare Runs", Some("CmdOrCtrl+6")),
-    ("page_remotes", "Remotes", Some("CmdOrCtrl+7")),
+    ("page_campaigns", "Campaigns", Some("CmdOrCtrl+7")),
+    ("page_remotes", "Remotes", Some("CmdOrCtrl+8")),
 ];
 pub const SHOW_MESH: (&str, &str, Option<&str>) =
     ("show_mesh", "Show Mesh", Some("CmdOrCtrl+Shift+M"));

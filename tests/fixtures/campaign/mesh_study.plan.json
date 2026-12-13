@@ -1,0 +1,86 @@
+{
+ "schema": "mallard-campaign-plan",
+ "version": 1,
+ "campaign": "@ROOT@/mesh_study.toml",
+ "directory": "@ROOT@/mesh_study",
+ "points": [
+  {
+   "name": "amplitude-0.1_h-1",
+   "directory": "@ROOT@/mesh_study/amplitude-0.1_h-1",
+   "values": {
+    "amplitude": 0.1,
+    "h": 1.0
+   },
+   "settings": {
+    "initialize.rho": "1.0 + 0.1 * sin(2 * pi * x) * sin(2 * pi * y)",
+    "mesh.Nx": 8,
+    "mesh.Ny": 8
+   }
+  },
+  {
+   "name": "amplitude-0.1_h-0.5",
+   "directory": "@ROOT@/mesh_study/amplitude-0.1_h-0.5",
+   "values": {
+    "amplitude": 0.1,
+    "h": 0.5
+   },
+   "settings": {
+    "initialize.rho": "1.0 + 0.1 * sin(2 * pi * x) * sin(2 * pi * y)",
+    "mesh.Nx": 16,
+    "mesh.Ny": 16
+   }
+  },
+  {
+   "name": "amplitude-0.1_h-0.25",
+   "directory": "@ROOT@/mesh_study/amplitude-0.1_h-0.25",
+   "values": {
+    "amplitude": 0.1,
+    "h": 0.25
+   },
+   "settings": {
+    "initialize.rho": "1.0 + 0.1 * sin(2 * pi * x) * sin(2 * pi * y)",
+    "mesh.Nx": 32,
+    "mesh.Ny": 32
+   }
+  },
+  {
+   "name": "amplitude-0.2_h-1",
+   "directory": "@ROOT@/mesh_study/amplitude-0.2_h-1",
+   "values": {
+    "amplitude": 0.2,
+    "h": 1.0
+   },
+   "settings": {
+    "initialize.rho": "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)",
+    "mesh.Nx": 8,
+    "mesh.Ny": 8
+   }
+  },
+  {
+   "name": "amplitude-0.2_h-0.5",
+   "directory": "@ROOT@/mesh_study/amplitude-0.2_h-0.5",
+   "values": {
+    "amplitude": 0.2,
+    "h": 0.5
+   },
+   "settings": {
+    "initialize.rho": "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)",
+    "mesh.Nx": 16,
+    "mesh.Ny": 16
+   }
+  },
+  {
+   "name": "amplitude-0.2_h-0.25",
+   "directory": "@ROOT@/mesh_study/amplitude-0.2_h-0.25",
+   "values": {
+    "amplitude": 0.2,
+    "h": 0.25
+   },
+   "settings": {
+    "initialize.rho": "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)",
+    "mesh.Nx": 32,
+    "mesh.Ny": 32
+   }
+  }
+ ]
+}

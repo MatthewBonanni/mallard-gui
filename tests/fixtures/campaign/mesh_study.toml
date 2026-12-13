@@ -1,0 +1,32 @@
+# The wave on three meshes at two amplitudes: observed order, extrapolated
+# value and GCI of the density variance in each
+base = "input.toml"
+links = []
+directory = "mesh_study"
+
+[run]
+concurrency = 2
+threads = 1
+
+[[axis]]
+name = "amplitude"
+values = [0.1, 0.2]
+set = {"initialize.rho" = "1.0 + {amplitude} * sin(2 * pi * x) * sin(2 * pi * y)"}
+
+# Relative cell sizes: Nx and Ny of the base mesh times 1 / h
+[[axis]]
+name = "h"
+kind = "mesh"
+values = [1.0, 0.5, 0.25]
+
+[[qoi]]
+name = "rho2"
+file = "integrals.csv"
+value = "DENSITY_SQUARED"
+reduce = "last"
+
+[[qoi]]
+name = "KE"
+file = "integrals.csv"
+value = "KINETIC_ENERGY"
+reduce = "last"

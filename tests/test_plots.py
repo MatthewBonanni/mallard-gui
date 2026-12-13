@@ -15,7 +15,13 @@ from mallard_gui.plots import (
     mpl_label,
     mpl_title,
     nice_ticks,
+    tick_labels,
 )
+
+
+def test_tick_labels_keep_neighbours_apart() -> None:
+    assert tick_labels([0, 0.25, 0.5]) == ["0", "0.25", "0.5"]
+    assert tick_labels(nice_ticks(1.0015, 1.0025)) == ["1.0015", "1.00175", "1.002", "1.00225", "1.0025"]
 
 
 def test_nice_ticks_cover_range_with_round_steps() -> None:

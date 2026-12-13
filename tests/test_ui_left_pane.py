@@ -13,7 +13,7 @@ from .test_ui import open_app, pw  # noqa: F401  (fixtures)
 from .ui.world import make_world, serve
 
 pytestmark = pytest.mark.ui
-RAIL = ["Case setup", "Runs", "Data", "Results", "Analysis", "Compare runs", "Remotes"]
+RAIL = ["Case setup", "Runs", "Data", "Results", "Analysis", "Compare runs", "Campaigns", "Remotes"]
 NOTES = """[...document.querySelectorAll('.case-tree .tree-row')].filter(r => r.offsetParent).map(r => ({
   label: r.querySelector('.tlabel').textContent, note: r.querySelector('.tval').textContent.trim(),
   right: r.querySelector('.tval').getBoundingClientRect().right, add: !!r.querySelector('.tadd'),

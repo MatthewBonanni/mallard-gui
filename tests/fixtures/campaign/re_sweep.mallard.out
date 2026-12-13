@@ -1,0 +1,25 @@
+$ mallard -i input.toml --kokkos-num-threads=1
+== Setup ==================================================================================
+  input                         1.10 ms
+  mesh                          2.31 ms
+  boundaries                   71.8  µs
+  numerics                    123    ms
+  fields and output           
+warning W-FORMAT-VTU: [[write_data]] writes VTU files: the default format, "vtkhdf", needs a build with HDF5 (Mallard_ENABLE_HDF5=ON); set format = "vtu" to silence this.
+  docs/guide/running.md#w-format-vtu
+                                9.87 ms
+  initial solution             20.8  ms
+  mesh quality and resolution 479    µs
+  total                       158    ms
+== Run ====================================================================================
+  done: of the run, by the stop that comes first; wall/step and throughput (cell updates per
+  second): time stepping since the previous row; ETA: wall time to the stop; min and max:
+  over the cells; troubled: cells where TENO selects stencils (shocks); written: files since
+  the previous row, named in mallard.jsonl and the summary (--verbose: a line each).
+  Nondimensional case (physics.units): no units.
+         step           t        dt   done    wall/step  throughput        ETA     min rho       min p   max Ma  troubled  written
+            -           -         -      %           ms     cells/s    h:mm:ss           -           -        -         %  files
+            0  0.0000e+00  1.88e-02    0.0            -           -          -   1.000e+00   7.143e-01    0.223      0.00  4 vtp
+        2,000  3.3337e+01  1.85e-02   16.7         2.22    6.92e+05    0:00:25   9.611e-01   6.900e-01    0.264      0.00  198 vtp, 118 vtu
+        4,000  6.6674e+01  1.85e-02   33.3         2.11    7.30e+05    0:00:20   9.619e-01   6.902e-01    0.260      0.00  122 vtu, 201 vtp
+        6,000  1.0000e+02  7.62e-03   50.0         2.02    7.59e+05    0:00:14   9.606e-01   6.892e-01    0.262      0.00  123 vtu, 199 vtp

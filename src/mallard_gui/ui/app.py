@@ -36,6 +36,7 @@ from ..view.scene import PRESETS, CaseScene
 from ..view.scene_ids import reference_id
 from .analysis_page import AnalysisPage
 from .analysis_panel import AnalysisPanel
+from .campaign_page import CampaignPage
 from .case_files_panel import CaseFilesPanel
 from .compare_page import ComparePage
 from .copy import COPY_PROPS, DOCS_BASE, copy_button, message
@@ -232,6 +233,7 @@ class App:
         self.case_files = CaseFilesPanel(self)
         self.exports = ExportPanel(self)
         self.compare_page = ComparePage(self)
+        self.campaign_page = CampaignPage(self)
         self.analysis = AnalysisPanel(self)
         self.analysis_page = AnalysisPage(self)
         self.monitor = MonitorPlots(self)
@@ -995,6 +997,8 @@ class App:
         elif page == "analysis":
             self.state.runs = self._runs_list()
             self.analysis_page.open()
+        elif page == "campaigns":
+            self.campaign_page.open()
         elif page == "settings":
             self.settings_page.open()
         elif page == "runs":
@@ -1346,6 +1350,8 @@ class App:
                         self.compare_page.layout()
                     with html.Div(v_if="page === 'analysis'", style="display: contents"):
                         self.analysis_page.layout()
+                    with html.Div(v_if="page === 'campaigns'", style="display: contents"):
+                        self.campaign_page.layout()
                     with html.Div(v_if="page === 'settings'", style="display: contents"):
                         self.settings_page.layout()
                 self._statusbar()
@@ -1415,7 +1421,8 @@ class App:
                 with html.Div(classes="crumbs"):
                     html.Span(
                         "{{ {case: 'Case', runs: 'Runs', data: 'Data', remotes: 'Remotes', results: 'Results', "
-                        "compare: 'Compare', analysis: 'Analysis', settings: 'Settings'}[page] }}",
+                        "compare: 'Compare', analysis: 'Analysis', campaigns: 'Campaigns', "
+                        "settings: 'Settings'}[page] }}",
                         classes="page-name",
                     )
                     html.Span("/", classes="sep", v_if="page === 'case'")
@@ -1435,6 +1442,8 @@ class App:
                     html.Span("{{ c_a }} vs {{ c_b }}", classes="last", v_if="page === 'compare' && c_a && c_b")
                     html.Span("/", classes="sep", v_if="page === 'analysis' && a_run")
                     html.Span("{{ a_run }}", classes="last", v_if="page === 'analysis'")
+                    html.Span("/", classes="sep", v_if="page === 'campaigns' && cp_file")
+                    html.Span("{{ cp_file }}", classes="last mono", v_if="page === 'campaigns'")
             with html.Div(classes="search"):
                 html.Span(v_html="icons.search", classes="icon")
                 html.Input(

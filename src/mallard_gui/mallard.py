@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .campaign import Driver
 from .presets import SetupError
 from .service import MallardService, session_env
 from .session_client import SessionError
@@ -542,14 +543,11 @@ class Mallard:
         for proc in procs:
             proc.kill()
 
-    def run(self, args: Sequence[str], cwd: Path, kokkos: bool = True) -> Completed:
+    def run(self, args: Sequence[str], cwd: Path, kokkos: bool = True, timeout: float | None = None) -> Completed:
         cmd = [str(self.executable), *args]
         if kokkos:
             cmd.append(f"--kokkos-num-threads={self.threads}")
-        env = dict(os.environ)
-        data = self.data_dir()
-        if data is not None and "MALLARD_DATA_DIR" not in env:
-            env["MALLARD_DATA_DIR"] = str(data)
+        env = self._env()
         start = time.monotonic()
         group = _GROUP.get()
         with subprocess.Popen(
@@ -558,11 +556,13 @@ class Mallard:
             with self._lock:
                 self._running.setdefault(group, set()).add(running)
             try:
-                stdout, stderr = running.communicate(timeout=self.timeout)
+                stdout, stderr = running.communicate(timeout=timeout or self.timeout)
             except subprocess.TimeoutExpired:
                 running.kill()
                 running.communicate()
-                raise MallardError(f"mallard {' '.join(args[:2])}: no answer in {self.timeout:g} s") from None
+                raise MallardError(
+                    f"mallard {' '.join(args[:2])}: no answer in {timeout or self.timeout:g} s"
+                ) from None
             finally:
                 with self._lock:
                     self._running[group].discard(running)
@@ -571,6 +571,37 @@ class Mallard:
         if superseded:
             raise Superseded(f"mallard {args[0] if args else ''}: superseded")
         return Completed(running.returncode, stdout, stderr, time.monotonic() - start)
+
+    def _env(self) -> dict[str, str]:
+        env = dict(os.environ)
+        data = self.data_dir()
+        if data is not None and "MALLARD_DATA_DIR" not in env:
+            env["MALLARD_DATA_DIR"] = str(data)
+        if "MALLARD_PYTHON" not in env and not getattr(sys, "frozen", False):
+            env["MALLARD_PYTHON"] = sys.executable  # `mallard campaign` needs a Python with numpy: the GUI's has it
+        return env
+
+    def campaign(self, command: str, path: Path, args: Sequence[str] = ()) -> tuple[dict[str, Any] | None, str]:
+        """`mallard campaign COMMAND FILE --format json`: its JSON, or None and what it printed on stderr."""
+        out = self.run(["campaign", command, path.name, "--format", "json", *args], path.parent, False, timeout=900)
+        data = json_reply(out.stdout)
+        if data is None or not str(data.get("schema", "")).startswith("mallard-campaign"):
+            return None, out.stderr.strip() or out.stdout.strip() or f"mallard campaign {command} failed"
+        return data, out.stderr
+
+    def campaign_driver(self, path: Path, args: Sequence[str] = ()) -> Driver:
+        """`mallard campaign run FILE` in the background (`campaign.Driver`)."""
+        argv = [str(self.executable), "campaign", "run", path.name, "--format", "json", *args]
+        proc = subprocess.Popen(
+            argv,
+            cwd=path.parent,
+            env=self._env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return Driver(proc, argv)
 
     def data_dir(self) -> Path | None:
         """The source tree of a build run in place (its `docs/input-keys` hold the general key catalog)."""

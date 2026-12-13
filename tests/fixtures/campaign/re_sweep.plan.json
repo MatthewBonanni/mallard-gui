@@ -1,0 +1,63 @@
+{
+ "schema": "mallard-campaign-plan",
+ "version": 1,
+ "campaign": "@ROOT@/re_sweep.toml",
+ "directory": "@ROOT@/re_sweep",
+ "points": [
+  {
+   "name": "Re-60",
+   "directory": "@ROOT@/re_sweep/Re-60",
+   "values": {
+    "Re": 60
+   },
+   "settings": {
+    "physics.mu": 0.0033333333333333335,
+    "run.t_stop": 200.0
+   }
+  },
+  {
+   "name": "Re-80",
+   "directory": "@ROOT@/re_sweep/Re-80",
+   "values": {
+    "Re": 80
+   },
+   "settings": {
+    "physics.mu": 0.0025,
+    "run.t_stop": 200.0
+   }
+  },
+  {
+   "name": "Re-100",
+   "directory": "@ROOT@/re_sweep/Re-100",
+   "values": {
+    "Re": 100
+   },
+   "settings": {
+    "physics.mu": 0.002,
+    "run.t_stop": 200.0
+   }
+  },
+  {
+   "name": "Re-130",
+   "directory": "@ROOT@/re_sweep/Re-130",
+   "values": {
+    "Re": 130
+   },
+   "settings": {
+    "physics.mu": 0.0015384615384615385,
+    "run.t_stop": 200.0
+   }
+  },
+  {
+   "name": "Re-160",
+   "directory": "@ROOT@/re_sweep/Re-160",
+   "values": {
+    "Re": 160
+   },
+   "settings": {
+    "physics.mu": 0.00125,
+    "run.t_stop": 200.0
+   }
+  }
+ ]
+}
