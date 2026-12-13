@@ -2057,6 +2057,7 @@ class App:
             self.inspector.expression_error()
             message("r.error", "perr", v_if="r.error && !(r.path in expr_err)")
             html.Div("{{ r.missing }}", classes="pmissing", v_if="r.missing && !r.error")
+            self.inspector.table_note("r.table")
 
     def _check_status(self) -> None:
         with html.Button(

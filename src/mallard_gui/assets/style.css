@@ -1046,6 +1046,15 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .pgroup .prow.odim .plabel, .pgroup .prow.odim .pval { opacity: .45; }
 .pgroup .prow.missing .plabel { color: var(--m-danger); opacity: 1; }
 .pgroup .prow.missing { background: color-mix(in srgb, var(--m-danger) 7%, transparent); box-shadow: inset 2px 0 0 var(--m-danger); }
+/* A flamelet table as Mallard read it: its model and axes, and what needs another kind */
+.table-note { grid-column: 1 / -1; padding: 2px var(--m-pad) 6px var(--m-space-5); font-size: var(--m-small);
+  line-height: 16px; color: var(--m-text-muted); }
+.pgroup-body > .table-note, .gas-model .table-note { padding: 4px 0 2px; }
+.gas-model .table-note { margin-left: 18px; }
+.pgroup-body > .table-note { padding: var(--m-space-3) var(--m-pad); }
+.table-note .tn-summary { font-family: var(--m-font-mono); overflow-wrap: anywhere; }
+.table-note.refused .tn-summary { color: var(--m-danger); }
+.table-note .tn-warn { color: var(--m-warning); overflow-wrap: anywhere; }
 .pgroup .prow .pmissing { grid-column: 1 / -1; padding: 0 var(--m-pad) 4px var(--m-space-5); font-size: var(--m-small);
   color: var(--m-danger); }
 .pgroup .prow.draft .plabel { padding-left: var(--m-space-3); }

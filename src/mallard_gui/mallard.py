@@ -234,6 +234,21 @@ def parse_models(entry: Any) -> dict[str, ModelDoc]:
     }
 
 
+# What each flamelet model of `mallard table check` tabulates (docs/design/table_format.md)
+FLAMELET_MODELS = {"fpi": "premixed flames", "fpv": "non-premixed flamelets"}
+
+
+def table_summary(data: dict[str, Any]) -> str:
+    """A table check in a line: "FPI table: premixed flames · axes Z, C", or why a run refuses the table."""
+    table = data.get("table")
+    if not data.get("valid") or not isinstance(table, dict):
+        return f"refused: {data.get('error') or 'not a table a run reads'}"
+    model = str(table.get("model") or "")
+    axes = ", ".join(str(a.get("name")) for a in table.get("axes") or [] if isinstance(a, dict))
+    what = FLAMELET_MODELS.get(model, "")
+    return f"{model.upper()} table{': ' + what if what else ''} · axes {axes}"
+
+
 COSTS = ("cheap", "moderate", "expensive")
 
 
@@ -746,6 +761,20 @@ class Mallard:
         except json.JSONDecodeError:
             return None
         if not isinstance(data, dict) or data.get("schema") != "mallard-gas-models" or data.get("version") != 1:
+            return None
+        return data
+
+    def table_check(self, table: Path) -> dict[str, Any] | None:
+        """`mallard table check TABLE --format json` (`mallard-table-check` v1): a flamelet table as a run reads it,
+        or the reason a run refuses it; None from builds without the command."""
+        if not self.has_command("table", "check"):
+            return None
+        out = self.run(["table", "check", str(table), "--format", "json"], cwd=table.parent, kokkos=False)
+        try:
+            data = json.loads(out.stdout)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(data, dict) or data.get("schema") != "mallard-table-check" or data.get("version") != 1:
             return None
         return data
 

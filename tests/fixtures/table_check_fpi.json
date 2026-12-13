@@ -1,0 +1,77 @@
+{
+ "schema": "mallard-table-check",
+ "version": 1,
+ "file": "fpi.h5",
+ "valid": true,
+ "error": null,
+ "warnings": [],
+ "table": {
+  "format_version": 1,
+  "model": "fpi",
+  "thermodynamics": "saghafian2015",
+  "transport": "unity-lewis",
+  "pressure": 101325,
+  "flame": "free",
+  "flammability": [
+   0.05,
+   0.8
+  ],
+  "precision": "float64",
+  "species": {},
+  "axes": [
+   {
+    "name": "Z",
+    "nodes": 5,
+    "min": 0,
+    "max": 1,
+    "units": "1",
+    "quantity": "Z",
+    "transform": "identity",
+    "of": null
+   },
+   {
+    "name": "SZ",
+    "nodes": 3,
+    "min": 0,
+    "max": 1,
+    "units": "1",
+    "quantity": "ZVAR",
+    "transform": "normalized-variance",
+    "of": "Z"
+   },
+   {
+    "name": "LAMBDA",
+    "nodes": 4,
+    "min": 0,
+    "max": 1,
+    "units": "1",
+    "quantity": "C",
+    "transform": "bounds",
+    "of": null
+   }
+  ],
+  "fields": [
+   {
+    "name": "A_GAMMA",
+    "units": "K-1",
+    "axes": [
+     "Z",
+     "SZ",
+     "LAMBDA"
+    ],
+    "precision": "float64"
+   },
+   {
+    "name": "CP",
+    "units": "J kg-1 K-1",
+    "axes": [
+     "Z",
+     "SZ",
+     "LAMBDA"
+    ],
+    "precision": "float64"
+   }
+  ],
+  "provenance": {}
+ }
+}
