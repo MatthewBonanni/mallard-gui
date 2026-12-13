@@ -1303,7 +1303,10 @@ class ControlReply:
 def ctl_control(run: Exec, mallard: Sequence[str]) -> dict[str, Any] | None:
     """The `control` of `mallard version --format json` when this Mallard's `ctl` finds its own way to a run and
     answers as JSON (it lists `routes`); None for older builds, which have control files only."""
-    code, out, _ = run([*mallard, "version", "--format", "json"])
+    try:
+        code, out, _ = run([*mallard, "version", "--format", "json"])
+    except (OSError, subprocess.SubprocessError):
+        return None
     data = json_reply(out.decode("utf-8", "replace")) if code == 0 else None
     control = data.get("control") if data else None
     return dict(control) if isinstance(control, dict) and "routes" in control else None

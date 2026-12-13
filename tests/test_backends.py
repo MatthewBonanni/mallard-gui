@@ -284,6 +284,7 @@ def test_ctl_is_known_from_the_capabilities_mallard_reports() -> None:
     without_routes = {"control": {"version": 1, "commands": ["stop"]}}
     assert ctl_control(lambda argv: (0, json.dumps(without_routes).encode(), b""), ["mallard"]) is None
     assert ctl_control(lambda argv: (2, b"", b"unknown option --format"), ["mallard"]) is None
+    assert ctl_control(local_exec, ["/nonexistent/mallard"]) is None
 
 
 def ctl_ssh(fake: FakeSsh, reply: dict[str, object]) -> Callable[[Sequence[str], bytes | None], Result]:
