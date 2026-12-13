@@ -93,6 +93,7 @@ THEMES = {
 # deliberately quieter, but still drawn.
 LINE_CONTRAST = 3.0
 MESH_CONTRAST = 1.6
+FACE_AMBIENT = 0.45  # the light a face reflects whichever way it faces
 
 
 def luminance(color: Sequence[float]) -> float:
@@ -478,9 +479,18 @@ class CaseScene:
             for a in b.actors:
                 a.SetVisibility(shown)
             p = b.actor.GetProperty()
-            b.drawn = themed(b.color, self.theme, MESH_CONTRAST if b.kind == "mesh" else LINE_CONTRAST)
+            # Faces keep the palette's color on either theme: darkened to a line's contrast on the light one, they
+            # read as dark slabs. Their outlines (the extra actors) are what must stand out against the background.
+            face = b.kind != "mesh" and b.dimension >= 2
+            line = themed(b.color, self.theme, MESH_CONTRAST if b.kind == "mesh" else LINE_CONTRAST)
+            b.drawn = b.color if face else line
             color = accent if selected else b.drawn
             p.SetColor(*color)
+            # A face turned from the browser's light is still its color, shaded (fields color their own faces)
+            lit = face and not b.actor.GetMapper().GetScalarVisibility()
+            p.SetAmbient(FACE_AMBIENT if lit else 0.0)
+            p.SetDiffuse(1.0 - FACE_AMBIENT if lit else 1.0)
+            edge = accent if selected else line
             base = 0.22 if b.kind == "region" and b.dimension == self.dim else 1.0
             p.SetOpacity(min(base, self.xray_opacity) if translucent else base)
             b.actor.SetPickable(b.kind != "mesh" and not translucent)
@@ -488,11 +498,11 @@ class CaseScene:
                 p.SetEdgeVisibility(1 if self.mesh_edges else 0)
                 p.SetEdgeColor(*_toned(color))  # over the surface: darker reads as structure on either theme
                 for e in b.extra:  # feature edges: against the background at the silhouette too
-                    e.GetProperty().SetColor(*themed(_toned(color, 0.45), self.theme))
+                    e.GetProperty().SetColor(*themed(_toned(edge, 0.45), self.theme))
                     e.GetProperty().SetOpacity(p.GetOpacity())
             elif b.kind == "region":
                 for e in b.extra:
-                    e.GetProperty().SetColor(*color)
+                    e.GetProperty().SetColor(*edge)
             elif b.kind == "zone":
                 p.SetLineWidth(3.0 if selected else 2.0)
 
