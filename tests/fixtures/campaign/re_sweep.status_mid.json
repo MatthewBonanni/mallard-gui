@@ -6,6 +6,11 @@
   {
    "name": "Re-60",
    "directory": "@ROOT@/re_sweep/Re-60",
+   "values": {
+    "Re": 60
+   },
+   "t_stop": 200.0,
+   "continue_from": null,
    "status": "running",
    "attempts": 1,
    "step": 10000,
@@ -18,6 +23,11 @@
   {
    "name": "Re-80",
    "directory": "@ROOT@/re_sweep/Re-80",
+   "values": {
+    "Re": 80
+   },
+   "t_stop": 200.0,
+   "continue_from": null,
    "status": "running",
    "attempts": 1,
    "step": 10000,
@@ -30,6 +40,11 @@
   {
    "name": "Re-100",
    "directory": "@ROOT@/re_sweep/Re-100",
+   "values": {
+    "Re": 100
+   },
+   "t_stop": 200.0,
+   "continue_from": null,
    "status": "pending",
    "attempts": 0,
    "step": null,
@@ -42,6 +57,11 @@
   {
    "name": "Re-130",
    "directory": "@ROOT@/re_sweep/Re-130",
+   "values": {
+    "Re": 130
+   },
+   "t_stop": 200.0,
+   "continue_from": null,
    "status": "pending",
    "attempts": 0,
    "step": null,
@@ -54,6 +74,11 @@
   {
    "name": "Re-160",
    "directory": "@ROOT@/re_sweep/Re-160",
+   "values": {
+    "Re": 160
+   },
+   "t_stop": 200.0,
+   "continue_from": null,
    "status": "pending",
    "attempts": 0,
    "step": null,

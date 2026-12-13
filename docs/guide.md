@@ -236,14 +236,15 @@ input, the axes it varies, and the quantities of interest (QoIs) it reads from e
   `count`, linear or log); its kind is a parameter, `mesh` (relative cell sizes) or `time` (relative time
   steps), and its solver keys are set by key and expression. The design is a product of the axes, a Latin
   hypercube or a Sobol sequence; the run block picks local, Slurm, PBS or Kubernetes and greys out keys the
-  launcher ignores. Every edit is checked by Mallard on a scratch copy before it is saved; the error is shown at
-  its key and on its section. Undo and Redo cover the file; the file's tab shows its TOML.
-- **Plan** writes every point's directory and input and lists the points with their axis values; **Run** (or
-  **Resume**) runs the points not done, **only** a name pattern, **at a time** at most that many, and **Retry
-  failed** reruns failed points. The Points tab follows each point's status, progress, attempts and outcome;
-  selecting one shows its axis values, the solver keys it sets, and the tail of its `mallard.out`, with Stop,
-  Retry and Open folder. **Stop** stops the driver and every running local point. The Driver log tab shows what
-  `mallard campaign run` printed.
+  launcher ignores; keys, defaults and choices come from Mallard's own catalog. Every edit is checked by Mallard
+  on a scratch copy before it is saved; the error is shown at its key and on its section. Undo and Redo cover the
+  file; the file's tab shows its TOML.
+- The Points tab lists every point with its axis values as soon as the file checks; **Plan** writes every
+  point's directory and input; **Run** (or **Resume**) runs the points not done, **only** a name pattern, **at a
+  time** at most that many, and **Retry failed** reruns failed points. The Points tab follows each point's
+  status, progress, attempts and outcome; selecting one shows its axis values, the solver keys it sets, and the
+  tail of its `mallard.out`, with Stop, Retry and Open folder. **Stop** stops the driver and every running local
+  point. The Driver log tab shows what `mallard campaign run` reported.
 - **Results** tables every point's QoIs (with confidence intervals where Mallard gives them) and plots a QoI
   over an axis, one line per value of another; CSV and Image export it.
 - **Convergence** (with a `mesh` or `time` axis) shows, for each group of points, each QoI's finest value,

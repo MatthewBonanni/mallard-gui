@@ -13,7 +13,9 @@
    "settings": {
     "physics.mu": 0.0033333333333333335,
     "run.t_stop": 200.0
-   }
+   },
+   "t_stop": 200.0,
+   "continue_from": null
   },
   {
    "name": "Re-80",
@@ -24,7 +26,9 @@
    "settings": {
     "physics.mu": 0.0025,
     "run.t_stop": 200.0
-   }
+   },
+   "t_stop": 200.0,
+   "continue_from": null
   },
   {
    "name": "Re-100",
@@ -35,7 +39,9 @@
    "settings": {
     "physics.mu": 0.002,
     "run.t_stop": 200.0
-   }
+   },
+   "t_stop": 200.0,
+   "continue_from": null
   },
   {
    "name": "Re-130",
@@ -46,7 +52,9 @@
    "settings": {
     "physics.mu": 0.0015384615384615385,
     "run.t_stop": 200.0
-   }
+   },
+   "t_stop": 200.0,
+   "continue_from": null
   },
   {
    "name": "Re-160",
@@ -57,7 +65,10 @@
    "settings": {
     "physics.mu": 0.00125,
     "run.t_stop": 200.0
-   }
+   },
+   "t_stop": 200.0,
+   "continue_from": null
   }
- ]
+ ],
+ "dry_run": false
 }

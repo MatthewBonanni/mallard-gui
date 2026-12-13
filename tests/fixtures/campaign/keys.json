@@ -1,0 +1,527 @@
+{
+ "schema": "mallard-campaign-keys",
+ "version": 1,
+ "keys": {
+  "base": {
+   "type": "string",
+   "section": "",
+   "description": "The input file every point starts from",
+   "docs": "docs/guide/campaigns.md#the-campaign-file",
+   "one_of": [
+    "base",
+    "template"
+   ]
+  },
+  "template": {
+   "type": "string",
+   "section": "",
+   "description": "Instead of `base`: a [`mallard new`](docs/guide/cli.md#mallard-new) template, made once into `DIRECTORY/_base`",
+   "docs": "docs/guide/campaigns.md#the-campaign-file",
+   "one_of": [
+    "base",
+    "template"
+   ]
+  },
+  "quick": {
+   "type": "bool",
+   "section": "",
+   "description": "With `template`: its quick version",
+   "docs": "docs/guide/campaigns.md#the-campaign-file",
+   "default": "false",
+   "applies": {
+    "template": true
+   },
+   "when": "template is set"
+  },
+  "prepare": {
+   "type": "string",
+   "section": "",
+   "description": "A shell command run once in the base case's directory before planning (e.g. making the mesh); it leaves a `.prepared` file there, and runs again once that file is deleted",
+   "docs": "docs/guide/campaigns.md#the-campaign-file"
+  },
+  "directory": {
+   "type": "string",
+   "section": "",
+   "description": "Where the point directories go",
+   "docs": "docs/guide/campaigns.md#the-campaign-file",
+   "default": "\"points\""
+  },
+  "links": {
+   "type": "array",
+   "section": "",
+   "description": "Files (or shell patterns) of the base case's directory each point links to; without it, the relative paths [`mallard files`](docs/guide/cli.md#mallard-files) lists for the base input (its mesh, tables, profiles)",
+   "docs": "docs/guide/campaigns.md#the-campaign-file",
+   "unset": "the files `mallard files` lists"
+  },
+  "axis": {
+   "type": "array",
+   "section": "",
+   "description": "An axis of the parameter space: its values or range, and the solver keys it sets",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "form": "array"
+  },
+  "axis.name": {
+   "type": "string",
+   "section": "axis",
+   "description": "The axis (letters, digits and `_`, and `.` and `[]` for a solver key); also the solver key it sets when there is no `set` (`\"physics.mu\"`)",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "required": true
+  },
+  "axis.values": {
+   "type": "array",
+   "section": "axis",
+   "description": "The values: numbers, strings or booleans",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "one_of": [
+    "axis.values",
+    "axis.range"
+   ]
+  },
+  "axis.range": {
+   "type": "array",
+   "section": "axis",
+   "description": "Instead of `values`: `[low, high]`, with `n` points in a product design, or sampled by a sampled design",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "one_of": [
+    "axis.values",
+    "axis.range"
+   ]
+  },
+  "axis.n": {
+   "type": "integer",
+   "section": "axis",
+   "description": "Points of a `range` in a product design, evenly spaced from `low` to `high` (by the logarithm with `\"log\"`); a sampled design takes no `n` here",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "applies": {
+    "axis.range": true,
+    "design.type": [
+     "product"
+    ]
+   },
+   "when": "axis.range is set and design.type = \"product\""
+  },
+  "axis.spacing": {
+   "type": "string",
+   "section": "axis",
+   "description": "`\"log\"`: a range spaced (and sampled, and measured for continuation) by its logarithm",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "default": "\"linear\"",
+   "values": [
+    "linear",
+    "log"
+   ],
+   "applies": {
+    "axis.range": true
+   },
+   "when": "axis.range is set"
+  },
+  "axis.set": {
+   "type": "table",
+   "section": "axis",
+   "description": "Solver keys and their values for this axis (`{}`: none, for an axis only other expressions read)",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "unset": "the key `name`",
+   "form": "named",
+   "entries": "number|string|bool|array",
+   "expression": {
+    "of": [
+     "axes"
+    ]
+   }
+  },
+  "axis.kind": {
+   "type": "string",
+   "section": "axis",
+   "description": "`\"mesh\"` or `\"time\"`: a [refinement axis](docs/guide/campaigns.md#refinement-studies)",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "default": "\"parameter\"",
+   "values": [
+    "parameter",
+    "mesh",
+    "time"
+   ]
+  },
+  "axis.command": {
+   "type": "string",
+   "section": "axis",
+   "description": "A shell command run in each point's directory when it is written, e.g. to make its mesh, with `{...}` replaced as in `set`; it runs again only when its text changes",
+   "docs": "docs/guide/campaigns.md#axes-axis",
+   "expression": {
+    "of": [
+     "axes"
+    ]
+   }
+  },
+  "design": {
+   "type": "table",
+   "section": "",
+   "description": "How the axes are combined: every combination, or a sampled design",
+   "docs": "docs/guide/campaigns.md#designs-design",
+   "form": "table"
+  },
+  "design.type": {
+   "type": "string",
+   "section": "design",
+   "description": "`\"product\"`: every combination of the axes' values. `\"latin-hypercube\"` or `\"sobol\"`: `n` samples of the `range` axes, times every combination of the `values` axes",
+   "docs": "docs/guide/campaigns.md#designs-design",
+   "default": "\"product\"",
+   "values": [
+    "product",
+    "latin-hypercube",
+    "sobol"
+   ]
+  },
+  "design.n": {
+   "type": "integer",
+   "section": "design",
+   "description": "Samples of a sampled design",
+   "docs": "docs/guide/campaigns.md#designs-design",
+   "applies": {
+    "design.type": [
+     "latin-hypercube",
+     "sobol"
+    ]
+   },
+   "when": "design.type = \"latin-hypercube\" or \"sobol\""
+  },
+  "design.seed": {
+   "type": "integer",
+   "section": "design",
+   "description": "The Latin hypercube's random seed (the same seed, the same design)",
+   "docs": "docs/guide/campaigns.md#designs-design",
+   "default": "1",
+   "applies": {
+    "design.type": [
+     "latin-hypercube"
+    ]
+   },
+   "when": "design.type = \"latin-hypercube\""
+  },
+  "run": {
+   "type": "table",
+   "section": "",
+   "description": "Where and how the points run",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "form": "table"
+  },
+  "run.launcher": {
+   "type": "string",
+   "section": "run",
+   "description": "`\"local\"`, `\"slurm\"`, `\"pbs\"` or `\"kubernetes\"`",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "\"local\"",
+   "values": [
+    "local",
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ],
+   "launchers": [
+    "local",
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "run.concurrency": {
+   "type": "integer",
+   "section": "run",
+   "description": "Points running (or jobs queued) at once",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "1",
+   "launchers": [
+    "local",
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "run.retries": {
+   "type": "integer",
+   "section": "run",
+   "description": "Runs again of a failed point, from its newest restart file when it wrote one",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "0",
+   "launchers": [
+    "local",
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "run.ranks": {
+   "type": "integer",
+   "section": "run",
+   "description": "MPI ranks per point, under `mpirun`",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "1",
+   "applies": {
+    "run.launcher": [
+     "local"
+    ]
+   },
+   "when": "run.launcher = \"local\"",
+   "launchers": [
+    "local"
+   ]
+  },
+  "run.mpirun": {
+   "type": "string",
+   "section": "run",
+   "description": "The MPI launcher command",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "\"mpirun\"",
+   "applies": {
+    "run.launcher": [
+     "local"
+    ]
+   },
+   "when": "run.launcher = \"local\"",
+   "launchers": [
+    "local"
+   ]
+  },
+  "run.threads": {
+   "type": "integer",
+   "section": "run",
+   "description": "`--kokkos-num-threads` of each point",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "unset": "Kokkos's default",
+   "applies": {
+    "run.launcher": [
+     "local"
+    ]
+   },
+   "when": "run.launcher = \"local\"",
+   "launchers": [
+    "local"
+   ]
+  },
+  "run.args": {
+   "type": "array",
+   "section": "run",
+   "description": "More arguments for `mallard`",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "[]",
+   "applies": {
+    "run.launcher": [
+     "local"
+    ]
+   },
+   "when": "run.launcher = \"local\"",
+   "launchers": [
+    "local"
+   ]
+  },
+  "run.script": {
+   "type": "string",
+   "section": "run",
+   "description": "The job script each point runs: a copy of one of the [job scripts](docs/guide/parallel.md#job-scripts) edited for the machine",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "applies": {
+    "run.launcher": [
+     "slurm",
+     "pbs",
+     "kubernetes"
+    ]
+   },
+   "when": "run.launcher = \"slurm\", \"pbs\" or \"kubernetes\"",
+   "launchers": [
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "run.submit_args": {
+   "type": "array",
+   "section": "run",
+   "description": "More arguments for `sbatch`, `qsub` or `kubectl`",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "[]",
+   "applies": {
+    "run.launcher": [
+     "slurm",
+     "pbs",
+     "kubernetes"
+    ]
+   },
+   "when": "run.launcher = \"slurm\", \"pbs\" or \"kubernetes\"",
+   "launchers": [
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "run.job_prefix": {
+   "type": "string",
+   "section": "run",
+   "description": "Job names are `PREFIX-POINT`",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default": "\"mallard\"",
+   "applies": {
+    "run.launcher": [
+     "slurm",
+     "pbs",
+     "kubernetes"
+    ]
+   },
+   "when": "run.launcher = \"slurm\", \"pbs\" or \"kubernetes\"",
+   "launchers": [
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "run.container_root": {
+   "type": "string",
+   "section": "run",
+   "description": "The campaign directory's path in the container",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "applies": {
+    "run.launcher": [
+     "kubernetes"
+    ]
+   },
+   "when": "run.launcher = \"kubernetes\"",
+   "launchers": [
+    "kubernetes"
+   ]
+  },
+  "run.poll": {
+   "type": "number",
+   "section": "run",
+   "description": "Seconds between checks of the running points",
+   "docs": "docs/guide/campaigns.md#running-run",
+   "default_by": {
+    "key": "run.launcher",
+    "defaults": {
+     "local": "0.2",
+     "slurm": "15.0",
+     "pbs": "15.0",
+     "kubernetes": "15.0"
+    }
+   },
+   "launchers": [
+    "local",
+    "slurm",
+    "pbs",
+    "kubernetes"
+   ]
+  },
+  "qoi": {
+   "type": "array",
+   "section": "",
+   "description": "A quantity of interest: one number per point, from a CSV file its run writes",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "form": "array"
+  },
+  "qoi.name": {
+   "type": "string",
+   "section": "qoi",
+   "description": "The QoI's column in the results table: letters, digits and `_`, not the name of an axis or of another QoI",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "required": true
+  },
+  "qoi.file": {
+   "type": "string",
+   "section": "qoi",
+   "description": "A CSV file a run writes, relative to its directory: forces, integrals, probes",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "required": true
+  },
+  "qoi.value": {
+   "type": "string",
+   "section": "qoi",
+   "description": "An expression of the file's columns and the axes, row by row (functions and `a if c else b` included), e.g. `\"(F_X_PRESSURE + F_X_VISCOUS) / 0.02\"`",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "required": true,
+   "expression": {
+    "of": [
+     "columns",
+     "axes"
+    ]
+   }
+  },
+  "qoi.reduce": {
+   "type": "string",
+   "section": "qoi",
+   "description": "`mean`, `last`, `min`, `max`, `rms`, `std`, `amplitude` (half the peak-to-peak), `frequency` (of the largest spectral peak)",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "default": "\"mean\"",
+   "values": [
+    "mean",
+    "last",
+    "min",
+    "max",
+    "rms",
+    "std",
+    "amplitude",
+    "frequency"
+   ]
+  },
+  "qoi.window": {
+   "type": "array",
+   "section": "qoi",
+   "description": "`[start, end]`: times, `\"stationary\"` as the start (the end of the initial transient), `\"end\"` as the end",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "unset": "the whole run"
+  },
+  "qoi.scale": {
+   "type": "number|string",
+   "section": "qoi",
+   "description": "Multiplies the result: a number or an expression of the axes (a frequency times D / U is a Strouhal number)",
+   "docs": "docs/guide/campaigns.md#quantities-of-interest-qoi",
+   "default": "1",
+   "expression": {
+    "of": [
+     "axes"
+    ]
+   }
+  },
+  "continuation": {
+   "type": "table",
+   "section": "",
+   "description": "Each point starts from the final state of its nearest point",
+   "docs": "docs/guide/campaigns.md#continuation",
+   "form": "table"
+  },
+  "continuation.from": {
+   "type": "string",
+   "section": "continuation",
+   "description": "`\"nearest\"`: continue each point from its nearest point; `\"none\"`: start every point from the base input, as without the table",
+   "docs": "docs/guide/campaigns.md#continuation",
+   "default": "\"nearest\"",
+   "values": [
+    "nearest",
+    "none"
+   ]
+  },
+  "continuation.weights": {
+   "type": "table",
+   "section": "continuation",
+   "description": "A table of axis names and weights, at least 0: how much each axis counts in the distance (0: not at all)",
+   "docs": "docs/guide/campaigns.md#continuation",
+   "unset": "1 for every axis",
+   "form": "named",
+   "entries": "number"
+  },
+  "continuation.degree": {
+   "type": "integer",
+   "section": "continuation",
+   "description": "The remap's `degree`: of each source cell's least-squares polynomial",
+   "docs": "docs/guide/campaigns.md#continuation",
+   "unset": "2 (the remap's)"
+  },
+  "continuation.limiter": {
+   "type": "string",
+   "section": "continuation",
+   "description": "The remap's `limiter`: `\"bounds\"` (no new extrema) or `\"none\"`",
+   "docs": "docs/guide/campaigns.md#continuation",
+   "unset": "`\"bounds\"` (the remap's)",
+   "values": [
+    "bounds",
+    "none"
+   ]
+  }
+ }
+}

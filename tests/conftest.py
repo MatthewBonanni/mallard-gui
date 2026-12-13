@@ -112,8 +112,13 @@ class FakeMallard:
         self.evals: list[tuple[str, str, list[str]]] = []  # expression evals: key, text, the grid's variables
         self.campaigns = FakeCampaigns()
 
-    def campaign(self, command: str, path: Path, args: Sequence[str] = ()) -> tuple[dict[str, Any] | None, str]:
+    def campaign(
+        self, command: str, path: Path, args: Sequence[str] = ()
+    ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
         return self.campaigns.campaign(command, path, args)
+
+    def campaign_keys(self) -> dict[str, Any] | None:
+        return self.campaigns.keys
 
     def campaign_driver(self, path: Path, args: Sequence[str] = ()) -> Driver:
         return self.campaigns.campaign_driver(path, args)
@@ -341,32 +346,44 @@ def fresh_status(data: dict[str, Any]) -> dict[str, Any]:
     return data | {"points": [p | empty | {"status": "pending", "attempts": 0} for p in data["points"]]}
 
 
+def campaign_error(command: str, path: Path, section: str | None, key: str | None, message: str) -> dict[str, Any]:
+    """`mallard-campaign-error` as `--format json` prints it."""
+    error = {"file": str(path), "section": section, "key": key, "line": None, "message": message}
+    return {"schema": "mallard-campaign-error", "version": 1, "command": command, "errors": [error]}
+
+
 class FakeCampaigns:
     """`mallard campaign` for FakeMallard, from the captured re_sweep (the cylinder at five Reynolds numbers) and
     mesh_study (a wave on three meshes at two amplitudes) campaigns. `stage` is how far re_sweep has run: `fresh`,
     `mid` (two running, three pending) or `done`; a driver started moves it to `mid`, then `done` when it exits.
-    `errors` maps text in the campaign file to the message Mallard would print for it."""
+    `errors` maps text in the campaign file to the (section, key, message) of the error Mallard would report for
+    it; `keys` is the catalog (None: a Mallard without `campaign keys`)."""
 
     def __init__(self) -> None:
         self.stage = "fresh"
-        self.errors: dict[str, str] = {"values = []": "axis[0].values: is empty"}
+        self.errors: dict[str, tuple[str, str, str]] = {"values = []": ("axis[0]", "values", "is empty")}
         self.calls: list[list[str]] = []
         self.driver: Driver | None = None
         self.driver_seconds = 0.6
         self.ctl: list[str] = []
+        self.keys: dict[str, Any] | None = json.loads((CAMPAIGNS / "keys.json").read_text(encoding="utf-8"))
 
-    def campaign(self, command: str, path: Path, args: Sequence[str] = ()) -> tuple[dict[str, Any] | None, str]:
+    def campaign(
+        self, command: str, path: Path, args: Sequence[str] = ()
+    ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
         self.calls.append([command, path.name, *args])
         text = path.read_text(encoding="utf-8")
-        for needle, message in self.errors.items():
+        for needle, (section, key, message) in self.errors.items():
             if needle in text:
-                return None, f"mallard campaign {command}: {path}: {message}"
+                return None, campaign_error(command, path, section, key, message)
         name = "mesh_study" if 'kind = "mesh"' in text else "re_sweep"
         root = path.parent
         if self.driver is not None:
             self.stage = "mid" if self.driver.running else "done"
         if command == "plan":
             data = campaign_fixture(f"{name}.plan.json", root)
+            if "--dry-run" in args:
+                return data | {"dry_run": True}, {}
             for p in data["points"]:
                 d = Path(p["directory"])
                 d.mkdir(parents=True, exist_ok=True)
@@ -378,39 +395,37 @@ class FakeCampaigns:
                     (Path(p["directory"]) / "mallard.out").write_text(
                         (CAMPAIGNS / "re_sweep.mallard.out").read_text(encoding="utf-8"), encoding="utf-8"
                     )
-            return data, ""
+            return data, {}
         if command == "status":
             if name == "mesh_study":
-                return campaign_fixture("mesh_study.status.json", root), ""
+                return campaign_fixture("mesh_study.status.json", root), {}
             done = campaign_fixture("re_sweep.status_done.json", root)
             if self.stage == "fresh":
-                return fresh_status(done), ""
-            return (campaign_fixture("re_sweep.status_mid.json", root) if self.stage == "mid" else done), ""
+                return fresh_status(done), {}
+            return (campaign_fixture("re_sweep.status_mid.json", root) if self.stage == "mid" else done), {}
         if command == "results":
-            return campaign_fixture(f"{name}.results.json", root), ""
+            return campaign_fixture(f"{name}.results.json", root), {}
         if command == "convergence":
             if name == "re_sweep":
-                return None, (
-                    "mallard campaign convergence: the campaign has 0 refinement axes "
-                    '(kind = "mesh" or "time"): add one'
-                )
-            return campaign_fixture("mesh_study.conv.json", root), ""
-        return None, f"mallard campaign: unknown command {command}"
+                message = 'the campaign has 0 refinement axes (kind = "mesh" or "time"): add one'
+                return None, campaign_error(command, path, "axis", None, message)
+            return campaign_fixture("mesh_study.conv.json", root), {}
+        return None, campaign_error(command, path, None, None, f"unknown command {command}")
 
     def campaign_driver(self, path: Path, args: Sequence[str] = ()) -> Driver:
-        """A driver printing the captured run's lines, then the final status."""
+        """A driver printing the captured run's events as `run --format jsonl` does, the last its final status."""
         self.calls.append(["run", path.name, *args])
-        lines = (CAMPAIGNS / "re_sweep.driver.txt").read_text(encoding="utf-8").splitlines()
-        final = json.dumps(campaign_fixture("re_sweep.status_done.json", path.parent))
+        text = (CAMPAIGNS / "re_sweep.events.jsonl").read_text(encoding="utf-8").replace("@ROOT@", str(path.parent))
+        done = {"type": "done", "exit_status": 0, **campaign_fixture("re_sweep.status_done.json", path.parent)}
+        lines = [*text.splitlines(), json.dumps(done)]
         script = (
-            "import sys, time\n"
+            "import time\n"
             f"for line in {lines!r}:\n"
-            f"    print(line, file=sys.stderr, flush=True); time.sleep({self.driver_seconds / max(len(lines), 1)})\n"
-            f"print({final!r})\n"
+            f"    print(line, flush=True); time.sleep({self.driver_seconds / max(len(lines), 1)})\n"
         )
         argv = [sys.executable, "-c", script]
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=path.parent)
-        self.driver = Driver(proc, ["mallard", "campaign", "run", path.name, "--format", "json", *args])
+        self.driver = Driver(proc, ["mallard", "campaign", "run", path.name, "--format", "jsonl", *args])
         self.stage = "mid"
         return self.driver
 

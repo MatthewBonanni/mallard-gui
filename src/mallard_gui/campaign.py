@@ -1,16 +1,16 @@
 """Campaigns: one case run at many points of a parameter space, declared in a campaign file and driven by
 `mallard campaign` (plan, run, status, results, convergence), whose JSON is all the GUI knows of a campaign.
 
-The file is edited as a document (tomlkit), so comments and layout survive. What its keys mean comes from
-Mallard's campaign guide: Mallard has no catalog of campaign keys to read them from.
-TODO(campaign key catalog): the form from `mallard campaign keys --format json` once Mallard has one.
+The file is edited as a document (tomlkit), so comments and layout survive. Its form is Mallard's catalog of
+campaign keys (`mallard campaign keys --format json`), errors come placed at their key (`mallard-campaign-error`),
+the points with their values before they run (`plan --dry-run`, `status`) and a run's progress as events
+(`run --format jsonl`). A Mallard without `mallard campaign keys` has none of these: the page says so.
 """
 
 from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import signal
 import subprocess
@@ -29,21 +29,15 @@ from .plots import Curve
 from .tomlio import write_atomic
 
 DOCS = "docs/guide/campaigns.md"
-POINT_FILE = "point.json"
-STATUS_FILE = "campaign.status.json"
-LOG_FILE = "mallard.out"
-LAUNCHERS = ("local", "slurm", "pbs", "kubernetes")
-DESIGNS = ("product", "latin-hypercube", "sobol")
-KINDS = ("parameter", "mesh", "time")
-REDUCTIONS = ("mean", "last", "min", "max", "rms", "std", "amplitude", "frequency")
-LOCAL_ONLY = ("ranks", "mpirun", "threads", "args")
-SCHEDULER_ONLY = ("script", "submit_args", "job_prefix", "container_root")
+KEYS_SCHEMA = "mallard-campaign-keys"
+SECTION_OF = {"": "general"}  # the catalog's section of the top level, as the tree names it
 
 
 @dataclass(frozen=True)
 class Key:
-    """A key of the campaign file: its form control (`text`, `number`, `integer`, `bool`, `select`, `array`,
-    `pairs` for a table of keys and values, `value` for a number or an expression), and its guide entry."""
+    """A key of the campaign file as the catalog has it: its form control (`text`, `number`, `integer`, `bool`,
+    `select`, `array`, `pairs` for a table of names and values, `value` for a number or an expression), what
+    leaving it out means, and when it applies."""
 
     key: str
     kind: str
@@ -51,80 +45,75 @@ class Key:
     default: str = ""
     choices: tuple[str, ...] = ()
     required: bool = False
-    anchor: str = ""
+    one_of: tuple[str, ...] = ()
+    applies: tuple[tuple[str, Any], ...] = ()
+    when: str = ""
 
 
-GENERAL = (
-    Key("base", "text", "The input file every point starts from, relative to the campaign file", required=True),
-    Key("template", "text", "Instead of base: a mallard new template, made once into DIRECTORY/_base"),
-    Key("quick", "bool", "With template: its quick version", "false"),
-    Key("prepare", "text", "A shell command run once in the base case's directory before planning (its mesh)"),
-    Key("directory", "text", "Where the point directories go", "points"),
-    Key(
-        "links",
-        "array",
-        "Files or shell patterns of the base directory each point links to",
-        "what mallard files lists",
-    ),
-)
-AXIS = (
-    Key("name", "text", "The axis; also the solver key it sets when it has no set", required=True),
-    Key("kind", "select", "parameter, or a refinement axis: mesh (relative cell sizes) or time", "parameter", KINDS),
-    Key("values", "array", "The values: numbers, strings or booleans", anchor="axes-axis"),
-    Key("range", "array", "Instead of values: [low, high], with n points in a product design, or sampled"),
-    Key("n", "integer", "Points of a range in a product design"),
-    Key("spacing", "select", "log: a range spaced, sampled and measured by its logarithm", "linear", ("linear", "log")),
-    Key("set", "pairs", "Solver keys and their values: numbers, lists, arithmetic of the axes (0.2 / Re) or text"),
-    Key("command", "text", "A shell command run in each point's directory when it is written (its mesh)"),
-)
-DESIGN = (
-    Key("type", "select", "Every combination of the axes, or n samples of the range axes", "product", DESIGNS),
-    Key("n", "integer", "Samples of a sampled design (a power of two for Sobol)"),
-    Key("seed", "integer", "The Latin hypercube's random seed", "1"),
-)
-RUN = (
-    Key("launcher", "select", "Where the points run", "local", LAUNCHERS),
-    Key("concurrency", "integer", "Points running (or jobs queued) at once", "1"),
-    Key("retries", "integer", "Runs again of a failed point, from its newest restart", "0"),
-    Key("ranks", "integer", "MPI ranks per point, under mpirun", "1"),
-    Key("mpirun", "text", "The MPI launcher command", "mpirun"),
-    Key("threads", "integer", "--kokkos-num-threads of each point", "every core"),
-    Key("args", "array", "More arguments for mallard", "[]"),
-    Key("script", "text", "The job script each point runs, a copy of one of Mallard's tools/jobs/"),
-    Key("submit_args", "array", "More arguments for sbatch, qsub or kubectl", "[]"),
-    Key("job_prefix", "text", "Job names are PREFIX-POINT", "mallard"),
-    Key("container_root", "text", "The campaign directory's path in the container"),
-    Key("poll", "number", "Seconds between checks of the running points", "0.2 local, 15 schedulers"),
-)
-QOI = (
-    Key("name", "text", "The QoI's column in the results table", required=True),
-    Key("file", "text", "A CSV file a run writes, relative to its directory: forces, integrals, probes", required=True),
-    Key("value", "text", "An expression of the file's columns and the axes", required=True),
-    Key("reduce", "select", "How the window's samples become one number", "mean", REDUCTIONS),
-    Key("window", "array", '[start, end]: times, "stationary" as the start, "end" as the end', "the whole run"),
-    Key("scale", "value", "Multiplies the result: a number or an expression of the axes", "1"),
-)
-CONTINUATION = (
-    Key("weights", "pairs", "How much each axis counts in the distance between points", "1 each"),
-    Key("degree", "integer", "The remap's degree", "the remap's"),
-    Key("limiter", "text", "The remap's limiter", "the remap's"),
-)
-SECTION_KEYS: dict[str, tuple[Key, ...]] = {
-    "general": GENERAL,
-    "axis": AXIS,
-    "design": DESIGN,
-    "run": RUN,
-    "qoi": QOI,
-    "continuation": CONTINUATION,
-}
-ANCHORS = {
-    "general": "the-campaign-file",
-    "axis": "axes-axis",
-    "design": "designs-design",
-    "run": "running-run",
-    "qoi": "quantities-of-interest-qoi",
-    "continuation": "continuation",
-}
+def _plain(markdown: str) -> str:
+    """A catalog description without its Markdown: link text kept, code marks dropped."""
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", markdown).replace("`", "")
+
+
+def _shown_default(entry: dict[str, Any]) -> str:
+    def bare(toml: str) -> str:
+        return toml[1:-1] if len(toml) > 1 and toml[0] == toml[-1] == '"' else toml
+
+    if "default" in entry:
+        return bare(entry["default"])
+    by = entry.get("default_by")
+    if by:
+        grouped: dict[str, list[str]] = {}
+        for value, d in by["defaults"].items():
+            grouped.setdefault(bare(d), []).append(value)
+        return ", ".join(f"{d} ({', '.join(v)})" for d, v in grouped.items())
+    return _plain(entry.get("unset", ""))
+
+
+def _kind(entry: dict[str, Any]) -> str:
+    if entry.get("form") == "named":
+        return "pairs"
+    if entry.get("values"):
+        return "select"
+    return {"string": "text", "number|string": "value"}.get(entry["type"], str(entry["type"]))
+
+
+@dataclass
+class Catalog:
+    """Mallard's catalog of campaign keys: each section's keys in order (`general` the top level), and each
+    section's place in the guide."""
+
+    sections: dict[str, tuple[Key, ...]]
+    anchors: dict[str, str]
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Catalog:
+        sections: dict[str, list[Key]] = {"general": []}
+        anchors: dict[str, str] = {}
+        for path, e in data["keys"].items():
+            section = SECTION_OF.get(e["section"], e["section"])
+            if e.get("form") in ("table", "array"):
+                sections.setdefault(SECTION_OF.get(path, path), [])
+                anchors[SECTION_OF.get(path, path)] = e.get("docs", "").partition("#")[2]
+                continue
+            anchors.setdefault(section, e.get("docs", "").partition("#")[2])
+            sections.setdefault(section, []).append(
+                Key(
+                    path.rpartition(".")[2],
+                    _kind(e),
+                    _plain(e.get("description", "")),
+                    _shown_default(e),
+                    tuple(e.get("values") or ()),
+                    bool(e.get("required")),
+                    tuple(e.get("one_of") or ()),
+                    tuple((e.get("applies") or {}).items()),
+                    e.get("when", ""),
+                )
+            )
+        return cls({k: tuple(v) for k, v in sections.items()}, anchors)
+
+    def key(self, section: str, key: str) -> Key | None:
+        return next((k for k in self.sections.get(section.split(":")[0], ()) if k.key == key), None)
 
 
 class CampaignFileError(ValueError):
@@ -183,8 +172,9 @@ class Section:
 class CampaignDoc:
     """A campaign file being edited: a tomlkit document, saved atomically, with undo."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, catalog: Catalog) -> None:
         self.path = path
+        self.catalog = catalog
         self.saved = path.read_text(encoding="utf-8") if path.exists() else ""
         self.doc = self._parse(self.saved)
         self._undo: list[str] = []
@@ -292,7 +282,7 @@ class CampaignDoc:
 
     def set(self, section: str, key: str, text: str) -> None:
         """A key's value as typed in its field; empty text removes the key."""
-        spec = next((k for k in SECTION_KEYS[section.split(":")[0]] if k.key == key), None)
+        spec = self.catalog.key(section, key)
         if spec is None:
             raise CampaignFileError(f"{key}: not a key of {section}")
         text = text.strip()
@@ -418,14 +408,12 @@ class CampaignDoc:
         """The keys of a section the form shows, each with its value as text, what leaving it out means, and
         whether it applies (the others Mallard refuses or ignores with these settings)."""
         name = section.split(":")[0]
-        if name not in SECTION_KEYS:
-            return []
         t = self.table(section)
         data = self.data
         out = []
-        for k in SECTION_KEYS[name]:
+        for k in self.catalog.sections.get(name, ()):
             raw = None if t is None or k.key not in t else _unwrap(t[k.key])
-            why = _why_not(name, k.key, raw, t, data)
+            why = _why_not(self.catalog, name, k, raw, t, data)
             if why == "hidden":
                 continue
             row: dict[str, Any] = {
@@ -475,32 +463,32 @@ def _parse(k: Key, text: str) -> Any:
     return parse_value(text)
 
 
-def _why_not(name: str, key: str, raw: Any, t: Any, data: dict[str, Any]) -> str:
-    """Why a key does not apply ("" if it does); "hidden" for the other side of a choice the form makes."""
-    if name == "general" and key == "quick" and "template" not in data and raw is None:
+def _current(catalog: Catalog, path: str, name: str, t: Any, data: dict[str, Any]) -> Any:
+    """The value of the key at `path` (`axis.range`, `run.launcher`) as the file sets it, else its default: in
+    this entry for a key of the same section, else in its own table."""
+    section, _, key = path.rpartition(".")
+    table = t if SECTION_OF.get(section, section) == name else data if not section else data.get(section)
+    if isinstance(table, list):
+        table = None
+    value = None if table is None or key not in table else _unwrap(table[key])
+    if value is None and (k := catalog.key(SECTION_OF.get(section, section), key)) is not None and k.default:
+        return k.default
+    return value
+
+
+def _why_not(catalog: Catalog, name: str, k: Key, raw: Any, t: Any, data: dict[str, Any]) -> str:
+    """Why a key does not apply ("" if it does), from the catalog's `one_of` and `applies`; "hidden" for a key
+    left out that only goes with another key that is not set, or whose alternative is set."""
+    own = k.key if name == "general" else f"{name}.{k.key}"
+    if raw is None and any(o != own and _current(catalog, o, name, t, data) is not None for o in k.one_of):
         return "hidden"
-    if name == "axis" and t is not None:
-        has_range = "range" in t
-        if key in ("range", "n", "spacing") and not has_range:
-            return "hidden"
-        if key == "values" and has_range:
-            return "hidden"
-        if key == "n" and data.get("design", {}).get("type", "product") != "product":
-            return "a sampled design samples the range: leave n out"
-    if name == "design":
-        kind = (t or {}).get("type", "product") if t is not None else "product"
-        if key == "n" and kind == "product":
-            return "a product has every combination"
-        if key == "seed" and kind != "latin-hypercube":
-            return "only the Latin hypercube is random"
-    if name == "run":
-        launcher = (t or {}).get("launcher", "local") if t is not None else "local"
-        if key in LOCAL_ONLY and launcher != "local":
-            return f"for the local launcher; the job script sets how a {launcher} job runs"
-        if key in SCHEDULER_ONLY and launcher == "local":
-            return "for the slurm, pbs and kubernetes launchers"
-        if key == "container_root" and launcher != "kubernetes":
-            return "for the kubernetes launcher"
+    for path, allowed in k.applies:
+        value = _current(catalog, path, name, t, data)
+        if allowed is True:
+            if value is None:
+                return "hidden" if raw is None else f"applies when {path} is set"
+        elif value not in allowed:
+            return f"applies when {k.when}" if k.when else f"applies when {path} is {' or '.join(allowed)}"
     return ""
 
 
@@ -526,115 +514,64 @@ def _short(v: Any) -> str:
 
 @dataclass
 class Problem:
-    """An error of the campaign file as Mallard reports it, placed at its section and key where it names them.
-
-    TODO(campaign errors as JSON): Mallard reports errors of a campaign file as text on stderr
-    (`mallard campaign COMMAND: FILE: axis[0].range: must be [low, high], two numbers`); their place is parsed
-    from it."""
+    """An error of the campaign file as Mallard reports it (`mallard-campaign-error`), at the node of the tree
+    (`axis:0`, `run`, `general`) and the key of its form it names."""
 
     text: str
     section: str = ""
     key: str = ""
+    line: int | None = None
 
 
-WHERE = re.compile(r"^(?P<table>[a-z_]+)(?:\[(?P<i>\d+)\])?(?:\.(?P<key>[A-Za-z_][\w-]*))?")
-TABLES = ("axis", "qoi", "design", "run", "continuation")
+TREE = {"": "general", "axis": "axes", "qoi": "qois"}
 
 
-def _place(where: str) -> tuple[str, str] | None:
-    """`axis[0].range` -> ("axis:0", "range"); `run.launcher` -> ("run", "launcher"); `base` -> ("general", "base")."""
-    m = WHERE.fullmatch(where)
-    if m is None:
-        return None
-    table, i, key = m.group("table"), m.group("i"), m.group("key") or ""
-    if table in ("axis", "qoi") and i is not None:
-        return f"{table}:{i}", key
-    if table in TABLES and i is None:
-        return table, key
-    if i is None and not key and table in (k.key for k in GENERAL):
-        return "general", table
-    return None
+def place(section: str | None, key: str | None) -> tuple[str, str]:
+    """Mallard's table and key as the tree's node and the form's key: `axis[0]`, `range` -> (`axis:0`, `range`);
+    an entry of `axis[0].set` -> (`axis:0`, `set`); `""`, `base` -> (`general`, `base`)."""
+    if section is None:
+        return "", ""
+    table, _, sub = section.partition(".")
+    m = re.fullmatch(r"(\w+)\[(\d+)\]", table)
+    node = f"{m.group(1)}:{m.group(2)}" if m else TREE.get(table, table)
+    return node, sub or key or ""
 
 
-def parse_problem(stderr: str, path: Path | None = None) -> Problem:
-    """Mallard's message without its command and file, with the section and key it names."""
-    lines = [ln for ln in stderr.strip().splitlines() if ln.strip()]
-    text = lines[-1].strip() if lines else "mallard campaign failed"
-    text = re.sub(r"^mallard campaign \w+: ", "", text)
-    if path is not None:
-        for p in {str(path), os.path.realpath(path), str(path.resolve())}:
-            text = text.replace(f"{p}: ", "")
-    head, sep, rest = text.partition(": ")
-    placed = _place(head) if sep else None
-    if placed:
-        return Problem(rest, *placed)
-    m = re.match(r"^(\S+) is required$", text)
-    if m and (placed := _place(m.group(1))):
-        return Problem("required", *placed)
-    m = re.match(r"^unknown keys? (\S+?)(?:,|$)", text)
-    if m:
-        where = m.group(1)
-        parent, _, key = where.rpartition(".")
-        placed = _place(parent) if parent else ("general", "")
-        return Problem(text, placed[0] if placed else "", key if placed else "")
-    m = re.match(r"^axis '([^']+)': ", text)
-    if m:
-        return Problem(text.partition(": ")[2], f"axis-name:{m.group(1)}")
-    m = re.match(r"^point \S+: key '([^']+)': ", text)
-    if m:
-        return Problem(text, f"set-key:{m.group(1)}", "set")
-    if text == "no [[axis]]" or text.startswith("two axes named"):
-        return Problem(text, "axes")
-    if text.startswith(("give base", "the base input", "links:")):
-        return Problem(text, "general", "links" if text.startswith("links") else "base")
-    if text.startswith("a ") and " design needs an axis with a range" in text:
-        return Problem(text, "design", "type")
-    return Problem(text)
+def problems(error: dict[str, Any]) -> list[Problem]:
+    """Each error of a `mallard-campaign-error` answer, placed."""
+    out = []
+    for e in error.get("errors") or []:
+        section, key = place(e.get("section"), e.get("key"))
+        sub = (e.get("section") or "").partition(".")[2]
+        text = f"{e.get('key')}: {e.get('message')}" if sub and e.get("key") else str(e.get("message") or "")
+        out.append(Problem(text, section, key, e.get("line")))
+    return out or [Problem("mallard campaign failed")]
 
 
-def section_of(problem: Problem, axes: Sequence[dict[str, Any]]) -> Problem:
-    """An error placed by an axis's name (`axis 'Re': ...`) or by a solver key of a `set` placed at the axis."""
-    kind, _, name = problem.section.partition(":")
-    if kind == "axis-name":
-        index = next((i for i, a in enumerate(axes) if a.get("name") == name), None)
-        key = "n" if "needs n" in problem.text else "range" if "range" in problem.text else ""
-        return Problem(problem.text, f"axis:{index}" if index is not None else "axes", key if index is not None else "")
-    if kind == "set-key":
-        index = next((i for i, a in enumerate(axes) if name in (a.get("set") or {})), None)
-        return Problem(
-            problem.text, f"axis:{index}" if index is not None else "axes", "set" if index is not None else ""
-        )
-    return problem
-
-
-def point_values(directory: Path) -> dict[str, Any]:
-    """The point's record written by `plan` (`point.json`): its values, settings and continuation source."""
-    try:
-        data = json.loads((directory / POINT_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def t_stop(directory: Path) -> float | None:
-    try:
-        data = tomllib.loads((directory / "input.toml").read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return None
-    v = (data.get("run") or {}).get("t_stop")
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
-
-
-def point_rows(status: dict[str, Any] | None, plan: dict[str, Any] | None, axes: Sequence[str]) -> list[dict[str, Any]]:
-    """The points table: status's rows (every point of the campaign as it stands), each with its axis values from
-    the plan or its `point.json`, and how far its run is."""
+def point_rows(
+    status: dict[str, Any] | None,
+    plan: dict[str, Any] | None,
+    axes: Sequence[str],
+    live: dict[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """The points table: the plan's points (`plan --dry-run` of the campaign as it stands), each with its state
+    from status (pending if status has none), else status's rows alone; with its axis values, solver keys and the
+    t_stop it runs to, and a running point's newest progress from the driver's events."""
     planned = {p["name"]: p for p in (plan or {}).get("points", [])}
+    states = {r["name"]: r for r in (status or {}).get("points", [])}
+    source = [
+        states.get(name) or {"name": name, "directory": p["directory"], "status": "pending"}
+        for name, p in planned.items()
+    ] or list(states.values())
     rows = []
-    for r in (status or {}).get("points", []):
-        directory = Path(r["directory"])
-        p = planned.get(r["name"]) or point_values(directory)
-        values = p.get("values") or {}
-        t, stop = r.get("t"), t_stop(directory) if r.get("t") is not None else None
+    for r in source:
+        p = planned.get(r["name"], {})
+        values = r.get("values") or p.get("values") or {}
+        stop = r.get("t_stop") if "t_stop" in r else p.get("t_stop")
+        step, t, wall = r.get("step"), r.get("t"), r.get("wall")
+        e = (live or {}).get(r["name"])
+        if e is not None and r["status"] == "running" and (step is None or (e.get("step") or 0) > step):
+            step, t, wall = e.get("step"), e.get("t"), e.get("wall")
         progress = 100.0 if r["status"] == "done" else min(100.0, 100.0 * t / stop) if t is not None and stop else 0.0
         rows.append(
             {
@@ -642,16 +579,16 @@ def point_rows(status: dict[str, Any] | None, plan: dict[str, Any] | None, axes:
                 "directory": r["directory"],
                 "status": r["status"],
                 "values": [_short(values[a]) if a in values else "" for a in axes],
-                "planned": bool(values),
                 "attempts": r.get("attempts") or 0,
-                "step": "" if r.get("step") is None else str(r["step"]),
+                "step": "" if step is None else str(step),
                 "t": "" if t is None else _short(float(t)),
-                "wall": "" if r.get("wall") is None else f"{float(r['wall']):.1f}",
+                "t_stop": "" if stop is None else _short(float(stop)),
+                "wall": "" if wall is None else f"{float(wall):.1f}",
                 "outcome": r.get("outcome") or "",
                 "reason": r.get("reason") or "",
                 "job": r.get("job") or "",
                 "progress": round(progress, 1),
-                "continued": ((p.get("continued") or {}).get("from") or ""),
+                "continued": r.get("continue_from") or p.get("continue_from") or "",
                 "settings": [
                     {"k": k, "v": _short(v) if isinstance(v, float) else display_value(v)}
                     for k, v in (p.get("settings") or {}).items()
@@ -802,35 +739,67 @@ def convergence_series(data: dict[str, Any], label: str, quantity: str) -> tuple
 # The driver
 
 
+def event_text(e: dict[str, Any]) -> str | None:
+    """The line Mallard's text mode prints for an event of `run --format jsonl` (none for progress)."""
+    kind, name = e.get("type"), e.get("point")
+    if kind == "started":
+        return f"started  {name} (attempt {e.get('attempt')}" + (f", from {e['restart']})" if e.get("restart") else ")")
+    if kind == "finished":
+        return f"finished {name}"
+    if kind == "failed":
+        if e.get("error"):
+            return f"failed   {name}: {e['error']}"
+        return f"failed   {name}: {e.get('outcome') or 'no end record'}" + (
+            f" ({e['reason']})" if e.get("reason") else ""
+        )
+    if kind == "skipped":
+        return f"skipped  {name}: {e.get('reason')}"
+    if kind == "waiting":
+        return f"waiting  {name}"
+    if kind == "error":
+        return "; ".join(p.text for p in problems(e))
+    return None
+
+
 class Driver:
-    """`mallard campaign run` working in the background: its progress lines (stderr) kept as they come, its final
-    status (stdout, JSON) once it exits. The points it started keep running if it stops: `run` again follows
-    them."""
+    """`mallard campaign run --format jsonl` working in the background: its events kept as they come (a point
+    started, its progress, finished or failed), the last its final status or its error. The points it started
+    keep running if it stops: `run` again follows them."""
 
     def __init__(self, proc: subprocess.Popen[str], argv: Sequence[str]) -> None:
         self.proc = proc
         self.argv = list(argv)
-        self.lines: list[str] = []
-        self.stdout = ""
+        self.events: list[dict[str, Any]] = []
+        self.progress: dict[str, dict[str, Any]] = {}
+        self.stderr: list[str] = []
         self._lock = threading.Lock()
         self._threads = [
-            threading.Thread(target=self._read_err, daemon=True),
             threading.Thread(target=self._read_out, daemon=True),
+            threading.Thread(target=self._read_err, daemon=True),
         ]
         for t in self._threads:
             t.start()
+
+    def _read_out(self) -> None:
+        assert self.proc.stdout is not None
+        for line in self.proc.stdout:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict):
+                continue
+            with self._lock:
+                if e.get("type") == "progress":
+                    self.progress[str(e.get("point"))] = e
+                else:
+                    self.events.append(e)
 
     def _read_err(self) -> None:
         assert self.proc.stderr is not None
         for line in self.proc.stderr:
             with self._lock:
-                self.lines.append(line.rstrip("\n"))
-
-    def _read_out(self) -> None:
-        assert self.proc.stdout is not None
-        text = self.proc.stdout.read()
-        with self._lock:
-            self.stdout = text
+                self.stderr.append(line.rstrip("\n"))
 
     @property
     def running(self) -> bool:
@@ -841,17 +810,30 @@ class Driver:
         return self.proc.poll()
 
     def log(self) -> list[str]:
+        """The driver's lines, as Mallard's text mode prints them, and anything it printed on stderr."""
         with self._lock:
-            return list(self.lines)
+            lines = [t for e in self.events if (t := event_text(e))]
+            return lines + list(self.stderr)
 
-    def result(self) -> dict[str, Any] | None:
+    def live(self) -> dict[str, dict[str, Any]]:
+        """The newest progress event of each point."""
+        with self._lock:
+            return dict(self.progress)
+
+    def _last(self, kind: str) -> dict[str, Any] | None:
         for t in self._threads:
             t.join(timeout=1)
-        try:
-            data = json.loads(self.stdout)
-        except ValueError:
-            return None
-        return data if isinstance(data, dict) else None
+        with self._lock:
+            return next((e for e in reversed(self.events) if e.get("type") == kind), None)
+
+    def result(self) -> dict[str, Any] | None:
+        """The final status (`mallard-campaign-status`'s members), once the driver is done."""
+        done = self._last("done")
+        return None if done is None else {k: v for k, v in done.items() if k not in ("type", "exit_status")}
+
+    def error(self) -> dict[str, Any] | None:
+        """The error that stopped the driver (`mallard-campaign-error`'s members), if one did."""
+        return self._last("error")
 
     def stop(self) -> None:
         """Stop the driver alone (its points run on)."""

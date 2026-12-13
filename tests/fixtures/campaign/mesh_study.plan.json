@@ -15,7 +15,9 @@
     "initialize.rho": "1.0 + 0.1 * sin(2 * pi * x) * sin(2 * pi * y)",
     "mesh.Nx": 8,
     "mesh.Ny": 8
-   }
+   },
+   "t_stop": 0.05,
+   "continue_from": null
   },
   {
    "name": "amplitude-0.1_h-0.5",
@@ -28,7 +30,9 @@
     "initialize.rho": "1.0 + 0.1 * sin(2 * pi * x) * sin(2 * pi * y)",
     "mesh.Nx": 16,
     "mesh.Ny": 16
-   }
+   },
+   "t_stop": 0.05,
+   "continue_from": null
   },
   {
    "name": "amplitude-0.1_h-0.25",
@@ -41,7 +45,9 @@
     "initialize.rho": "1.0 + 0.1 * sin(2 * pi * x) * sin(2 * pi * y)",
     "mesh.Nx": 32,
     "mesh.Ny": 32
-   }
+   },
+   "t_stop": 0.05,
+   "continue_from": null
   },
   {
    "name": "amplitude-0.2_h-1",
@@ -54,7 +60,9 @@
     "initialize.rho": "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)",
     "mesh.Nx": 8,
     "mesh.Ny": 8
-   }
+   },
+   "t_stop": 0.05,
+   "continue_from": null
   },
   {
    "name": "amplitude-0.2_h-0.5",
@@ -67,7 +75,9 @@
     "initialize.rho": "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)",
     "mesh.Nx": 16,
     "mesh.Ny": 16
-   }
+   },
+   "t_stop": 0.05,
+   "continue_from": null
   },
   {
    "name": "amplitude-0.2_h-0.25",
@@ -80,7 +90,10 @@
     "initialize.rho": "1.0 + 0.2 * sin(2 * pi * x) * sin(2 * pi * y)",
     "mesh.Nx": 32,
     "mesh.Ny": 32
-   }
+   },
+   "t_stop": 0.05,
+   "continue_from": null
   }
- ]
+ ],
+ "dry_run": false
 }
