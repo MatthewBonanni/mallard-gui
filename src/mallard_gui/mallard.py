@@ -85,6 +85,10 @@ class KeyInfo:
     alternatives: list[list[list[str]]] = field(default_factory=list)  # a table's: sets of branches of keys
     for_types: list[str] = field(default_factory=list)  # the types of its table that read it (Mallard #1487)
     required_for: list[str] = field(default_factory=list)  # the types it is required for; empty: as `required`
+    # What its values name ("regions", "zones", "species", "fields", ...; Mallard #1843): "" names nothing, None: the
+    # catalog predates it, and with it `for_types` and `read_with`
+    references: str | None = None
+    read_with: list[tuple[str, str]] = field(default_factory=list)  # entry keys (and values) one of which it needs
     docs: str = ""  # its section of the reference, a docs path with its anchor (Mallard #1622)
 
     @property
@@ -295,6 +299,7 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
         raise MallardError("key catalog: no 'keys' object")
     # TODO(#1256): the catalog has no schema name or version yet; accept what has 'keys'.
     states_unset = any(isinstance(e, dict) and "unset" in e for e in keys.values())
+    states_references = any(isinstance(e, dict) and "references" in e for e in keys.values())
     out = {}
     for path, entry in keys.items():
         out[path] = KeyInfo(
@@ -322,6 +327,12 @@ def parse_catalog(data: dict[str, Any]) -> dict[str, KeyInfo]:
             alternatives=parse_alternatives(entry.get("alternatives")),
             for_types=[str(t) for t in entry.get("for_types") or []],
             required_for=[str(t) for t in entry.get("required_for") or []],
+            references=str(entry.get("references") or "") if states_references else None,
+            read_with=[
+                (str(c["key"]), str(c.get("value") or ""))
+                for c in entry.get("with") or []
+                if isinstance(c, dict) and isinstance(c.get("key"), str)
+            ],
             docs=entry["docs"] if isinstance(entry.get("docs"), str) and entry["docs"].startswith("docs/") else "",
         )
     return out

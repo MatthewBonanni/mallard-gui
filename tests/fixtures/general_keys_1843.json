@@ -1,0 +1,892 @@
+{
+ "boundaries.average": {
+  "for_types": [
+   "outlet_pressure"
+  ]
+ },
+ "boundaries.data": {
+  "for_types": [
+   "inlet_mass_flow",
+   "inlet_state"
+  ]
+ },
+ "boundaries.data.at": {
+  "for_types": [
+   "table"
+  ]
+ },
+ "boundaries.data.coordinates": {
+  "for_types": [
+   "points"
+  ]
+ },
+ "boundaries.data.file": {
+  "for_types": [
+   "points",
+   "table"
+  ]
+ },
+ "boundaries.data.interpolation": {
+  "for_types": [
+   "table"
+  ]
+ },
+ "boundaries.data.name": {
+  "for_types": [
+   "points",
+   "table"
+  ]
+ },
+ "boundaries.data.neighbors": {
+  "for_types": [
+   "points"
+  ]
+ },
+ "boundaries.data.units": {
+  "for_types": [
+   "points"
+  ]
+ },
+ "boundaries.mass_flux": {
+  "for_types": [
+   "inlet_mass_flow"
+  ]
+ },
+ "boundaries.mdot": {
+  "for_types": [
+   "inlet_mass_flow"
+  ]
+ },
+ "boundaries.name": {
+  "for_types": [
+   "dirichlet",
+   "farfield",
+   "inlet_mass_flow",
+   "inlet_stagnation",
+   "inlet_state",
+   "outlet_extrapolation",
+   "outlet_pressure",
+   "symmetry",
+   "wall_adiabatic",
+   "wall_heat_flux",
+   "wall_isothermal"
+  ],
+  "references": "zones"
+ },
+ "boundaries.nscbc": {
+  "for_types": [
+   "inlet_state",
+   "outlet_pressure"
+  ]
+ },
+ "boundaries.p": {
+  "for_types": [
+   "dirichlet",
+   "farfield",
+   "inlet_state",
+   "outlet_pressure"
+  ]
+ },
+ "boundaries.profile": {
+  "for_types": [
+   "inlet_mass_flow"
+  ]
+ },
+ "boundaries.q": {
+  "for_types": [
+   "wall_heat_flux"
+  ]
+ },
+ "boundaries.rho": {
+  "for_types": [
+   "dirichlet"
+  ]
+ },
+ "boundaries.turbulence": {
+  "for_types": [
+   "inlet_state"
+  ]
+ },
+ "boundaries.u": {
+  "for_types": [
+   "dirichlet",
+   "farfield",
+   "inlet_state",
+   "wall_isothermal"
+  ]
+ },
+ "boundaries.wall_model": {
+  "for_types": [
+   "wall_isothermal"
+  ]
+ },
+ "boundaries.where": {
+  "for_types": [
+   "dirichlet",
+   "inlet_mass_flow",
+   "symmetry",
+   "wall_adiabatic"
+  ]
+ },
+ "check.regions": {
+  "references": "regions"
+ },
+ "forces.zone": {
+  "references": "zones"
+ },
+ "initialize.balance": {
+  "for_types": [
+   "analytical"
+  ]
+ },
+ "initialize.data": {
+  "for_types": [
+   "analytical"
+  ]
+ },
+ "initialize.data.at": {
+  "for_types": [
+   "table"
+  ]
+ },
+ "initialize.data.file": {
+  "for_types": [
+   "table"
+  ]
+ },
+ "initialize.data.interpolation": {
+  "for_types": [
+   "table"
+  ]
+ },
+ "initialize.data.name": {
+  "for_types": [
+   "table"
+  ]
+ },
+ "initialize.degree": {
+  "for_types": [
+   "remap"
+  ]
+ },
+ "initialize.file": {
+  "for_types": [
+   "remap",
+   "restart"
+  ]
+ },
+ "initialize.limiter": {
+  "for_types": [
+   "remap"
+  ]
+ },
+ "initialize.mesh": {
+  "for_types": [
+   "remap"
+  ]
+ },
+ "initialize.n_subdivisions": {
+  "for_types": [
+   "analytical",
+   "constant"
+  ]
+ },
+ "initialize.p": {
+  "for_types": [
+   "analytical",
+   "constant"
+  ]
+ },
+ "initialize.regions": {
+  "for_types": [
+   "analytical",
+   "constant"
+  ]
+ },
+ "initialize.regions.region": {
+  "references": "regions"
+ },
+ "initialize.regions.region.center": {
+  "for_types": [
+   "disk",
+   "rectangle",
+   "sphere"
+  ]
+ },
+ "initialize.regions.region.edge": {
+  "for_types": [
+   "disk"
+  ]
+ },
+ "initialize.regions.region.flip": {
+  "for_types": [
+   "disk",
+   "half_space",
+   "rectangle",
+   "sphere"
+  ]
+ },
+ "initialize.regions.region.normal": {
+  "for_types": [
+   "half_space"
+  ]
+ },
+ "initialize.regions.region.pivot": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "initialize.regions.region.point": {
+  "for_types": [
+   "half_space"
+  ]
+ },
+ "initialize.regions.region.radius": {
+  "for_types": [
+   "disk",
+   "sphere"
+  ]
+ },
+ "initialize.regions.region.rotate": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "initialize.regions.region.size": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "initialize.rho": {
+  "for_types": [
+   "analytical"
+  ]
+ },
+ "initialize.turbulence": {
+  "for_types": [
+   "constant"
+  ]
+ },
+ "initialize.u": {
+  "for_types": [
+   "analytical",
+   "constant"
+  ]
+ },
+ "les.combustion.sensor_species": {
+  "references": "species"
+ },
+ "mesh.angle": {
+  "for_types": [
+   "annulus"
+  ]
+ },
+ "mesh.cell_order": {
+  "for_types": [
+   "annulus",
+   "cartesian",
+   "cartesian_mixed",
+   "cartesian_tri",
+   "file",
+   "wedge"
+  ]
+ },
+ "mesh.curved": {
+  "for_types": [
+   "annulus"
+  ],
+  "references": "regions"
+ },
+ "mesh.curved_geometry": {
+  "for_types": [
+   "annulus",
+   "cartesian",
+   "cartesian_mixed",
+   "cartesian_tri",
+   "file",
+   "wedge"
+  ]
+ },
+ "mesh.filename": {
+  "for_types": [
+   "file"
+  ]
+ },
+ "mesh.r_inner": {
+  "for_types": [
+   "annulus"
+  ]
+ },
+ "mesh.r_outer": {
+  "for_types": [
+   "annulus"
+  ]
+ },
+ "mesh.stretching": {
+  "for_types": [
+   "cartesian"
+  ]
+ },
+ "mesh.transform": {
+  "for_types": [
+   "file"
+  ]
+ },
+ "numerics.face_reconstruction.bound_preserving": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.cache_file": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.cache_single_precision": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.characteristic": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.curved_mirrors": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.curved_wall_degree": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.limiter": {
+  "for_types": [
+   "MUSCL"
+  ]
+ },
+ "numerics.face_reconstruction.max_condition": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.order": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.single_precision_tables": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.small_stencil_size": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.stencil_factor": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.troubled_capacity": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.troubled_threshold": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "numerics.face_reconstruction.troubled_upper": {
+  "for_types": [
+   "TENO"
+  ]
+ },
+ "output.mixture.fuel_species": {
+  "references": "species"
+ },
+ "output.mixture.oxidizer_species": {
+  "references": "species"
+ },
+ "periodic.zones": {
+  "references": "zones"
+ },
+ "physics.axisymmetric": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.gamma": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.gas": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.mechanism": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.mu": {
+  "for_types": [
+   "navier_stokes"
+  ]
+ },
+ "physics.p_ref": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.phase": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.rho_ref": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.soret": {
+  "for_types": [
+   "navier_stokes"
+  ]
+ },
+ "physics.transport": {
+  "for_types": [
+   "navier_stokes"
+  ]
+ },
+ "physics.units": {
+  "for_types": [
+   "euler",
+   "navier_stokes"
+  ]
+ },
+ "physics.viscosity_exponent": {
+  "for_types": [
+   "navier_stokes"
+  ]
+ },
+ "physics.viscosity_model": {
+  "for_types": [
+   "navier_stokes"
+  ]
+ },
+ "probes.average": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.boundary": {
+  "for_types": [
+   ""
+  ],
+  "references": "zones"
+ },
+ "probes.copies": {
+  "for_types": [
+   ""
+  ],
+  "with": [
+   {
+    "key": "region"
+   }
+  ]
+ },
+ "probes.end": {
+  "for_types": [
+   "",
+   "line",
+   "plane"
+  ]
+ },
+ "probes.fields": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ],
+  "references": "fields"
+ },
+ "probes.file": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.format": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.interval": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.moment_center": {
+  "for_types": [
+   ""
+  ],
+  "with": [
+   {
+    "key": "reductions",
+    "value": "moment"
+   }
+  ]
+ },
+ "probes.n_points": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "line",
+   "plane",
+   "polyline"
+  ]
+ },
+ "probes.name": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.pivot": {
+  "for_types": [
+   "line"
+  ],
+  "with": [
+   {
+    "key": "rotate"
+   },
+   {
+    "key": "scale"
+   }
+  ]
+ },
+ "probes.point": {
+  "for_types": [
+   "",
+   "cut_plane",
+   "point"
+  ]
+ },
+ "probes.reductions": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.reductions_file": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.region": {
+  "for_types": [
+   ""
+  ],
+  "references": "regions"
+ },
+ "probes.region.center": {
+  "for_types": [
+   "circle",
+   "rectangle",
+   "sphere"
+  ]
+ },
+ "probes.region.field": {
+  "for_types": [
+   "isosurface"
+  ]
+ },
+ "probes.region.flip": {
+  "for_types": [
+   "circle",
+   "difference",
+   "isosurface",
+   "rectangle",
+   "sphere"
+  ]
+ },
+ "probes.region.radius": {
+  "for_types": [
+   "circle",
+   "sphere"
+  ]
+ },
+ "probes.region.regions": {
+  "for_types": [
+   "difference"
+  ],
+  "references": "regions"
+ },
+ "probes.region.regions.center": {
+  "for_types": [
+   "disk"
+  ]
+ },
+ "probes.region.regions.flip": {
+  "for_types": [
+   "disk"
+  ]
+ },
+ "probes.region.regions.radius": {
+  "for_types": [
+   "disk"
+  ]
+ },
+ "probes.region.value": {
+  "for_types": [
+   "isosurface"
+  ]
+ },
+ "probes.rotate": {
+  "for_types": [
+   "line"
+  ]
+ },
+ "probes.samples": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.sampling": {
+  "for_types": [
+   "",
+   "arc",
+   "circle",
+   "curve",
+   "cut_plane",
+   "line",
+   "plane",
+   "point",
+   "points",
+   "polyline"
+  ]
+ },
+ "probes.start": {
+  "for_types": [
+   "",
+   "line",
+   "plane"
+  ]
+ },
+ "probes.time_interval": {
+  "for_types": [
+   "line",
+   "plane"
+  ]
+ },
+ "regions.<name>.center": {
+  "for_types": [
+   "annulus",
+   "box",
+   "disk",
+   "rectangle"
+  ]
+ },
+ "regions.<name>.condition": {
+  "for_types": [
+   "where"
+  ]
+ },
+ "regions.<name>.edge": {
+  "for_types": [
+   "annulus"
+  ]
+ },
+ "regions.<name>.flip": {
+  "for_types": [
+   "annulus",
+   "box",
+   "disk",
+   "rectangle",
+   "where"
+  ]
+ },
+ "regions.<name>.inner_radius": {
+  "for_types": [
+   "annulus"
+  ]
+ },
+ "regions.<name>.radius": {
+  "for_types": [
+   "annulus",
+   "disk"
+  ]
+ },
+ "regions.<name>.repeat": {
+  "for_types": [
+   "disk"
+  ]
+ },
+ "regions.<name>.size": {
+  "for_types": [
+   "box",
+   "rectangle"
+  ]
+ },
+ "sources.region": {
+  "references": "regions"
+ },
+ "sources.region.center": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "sources.region.condition": {
+  "for_types": [
+   "where"
+  ]
+ },
+ "sources.region.edge": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "sources.region.flip": {
+  "for_types": [
+   "rectangle",
+   "where"
+  ]
+ },
+ "sources.region.rotate": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "sources.region.size": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "sources.region.translate": {
+  "for_types": [
+   "rectangle"
+  ]
+ },
+ "statistics.conditional.fields": {
+  "references": "fields"
+ },
+ "statistics.conditional.on": {
+  "references": "fields"
+ },
+ "statistics.fields": {
+  "references": "fields"
+ },
+ "statistics.phase.fields": {
+  "references": "fields"
+ },
+ "statistics.phase.variable": {
+  "references": "fields"
+ },
+ "statistics.products": {
+  "references": "field_products"
+ },
+ "statistics.spectra.fields": {
+  "references": "fields"
+ },
+ "statistics.spectra.products": {
+  "references": "field_products"
+ },
+ "write_data.fields": {
+  "references": "fields"
+ },
+ "write_data.region": {
+  "references": "regions"
+ }
+}

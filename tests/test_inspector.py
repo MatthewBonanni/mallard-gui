@@ -765,11 +765,11 @@ def test_an_error_elsewhere_keeps_each_boundarys_own_keys(cylinder_project: Path
     assert boundary_labels(s, "farfield") == before
 
 
-def test_a_failing_input_shows_a_boundary_the_keys_of_its_type_from_the_catalogs_for_types(
+def test_a_failing_input_hides_no_boundary_key_on_the_catalogs_for_types_alone(
     cylinder_project: Path,
 ) -> None:
-    """Mallard #1487's `for_types`: a farfield reads no `q` (heat-flux walls) and has no `wall_model` (walls),
-    whatever the rest of the input says; `required_for` makes `q` required only on heat-flux walls."""
+    """`for_types` lists the types Mallard's inputs had a key read under, not every type that reads it: a key
+    it leaves a farfield out of stays offered. `required_for` makes `q` required only on heat-flux walls."""
     walls = ["wall_adiabatic", "wall_heat_flux", "wall_isothermal"]
     extra = {
         "boundaries.q": {"for_types": ["wall_heat_flux"], "required_for": ["wall_heat_flux"]},
@@ -782,8 +782,7 @@ def test_a_failing_input_shows_a_boundary_the_keys_of_its_type_from_the_catalogs
     s = session(cylinder_project, fake)
     page = groups(s, "zone:farfield")
     labels = {r["label"] for g in page.values() for r in g["rows"] if r["label"]}
-    assert "u" in labels and not labels & {"q", "mdot"}
-    assert not any(g["id"].endswith(".wall_model") for g in page.values())
+    assert {"u", "q"} <= labels
     assert not s.required('boundaries[name = "farfield"].q')
 
 
