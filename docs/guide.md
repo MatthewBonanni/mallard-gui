@@ -355,14 +355,16 @@ The Analysis page reads a run's own files, so zooms and exports reach every samp
 
 - **Histories**: any of the run's signals on one plot, with units and a running mean.
 - **Signal**: one probe, force or integral column over a window (from/to t, "after transient" by MSER-5, all,
-  or dragged), analyzed by `mallard post signal` where the run is, so the numbers are the solver's own: mean,
-  RMS and variance with batch-means intervals after the transient, autocorrelation time, convergence of the
-  mean, and the Welch spectrum (window, segment, overlap, detrend) with its peak, amplitude and Strouhal number.
-  It needs Mallard 0.12.0 or later; an older Mallard gets a note instead. The run log's numbers (dt, CFL,
-  monitors) are plotted under Histories only.
-- **Forces**: Cd, Cl (Cs in 3D) against reference density, velocity, length, area and angle (defaults from
-  `[output].reference`; values take units, such as `40 cm/s`), with their means, intervals, fluctuations and
-  the lift's Strouhal number from `mallard post signal --reference`.
+  or dragged), analyzed by `mallard post signal` where the run is, so the numbers are the solver's own: the
+  running mean with its 95 % interval, mean, RMS and variance with batch-means intervals after the transient,
+  autocorrelation time, convergence of the mean, and the Welch spectrum (Hann, Hamming, Blackman or rectangular
+  window, segment, overlap, detrend) with its peak, amplitude and Strouhal number. It needs Mallard 0.12.0 or
+  later; the running mean and the Hamming and Blackman windows need 0.13.0, and an older Mallard says so where
+  they would be. The run log's numbers (dt, CFL, monitors) are plotted under Histories only.
+- **Forces**: Cd, Cl (Cs in 3D) and Cd's pressure and viscous parts (Mallard 0.13.0) against reference
+  density, velocity, length, area and angle (defaults from `[output].reference`; values take units, such as
+  `40 cm/s`), with their means, intervals, fluctuations and the lift's Strouhal number from
+  `mallard post signal --reference`.
 - **Lines and walls**: `mallard post extract` of a line or a wall (Cp, Cf, y+ against arc length) from a
   restart or whole-mesh snapshot, where the run is; axes take any unit, or x/L.
 

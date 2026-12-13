@@ -42,7 +42,20 @@ from ..health import CRITICAL, INFO
 from ..plots import Curve
 from ..postjobs import PostJob
 from ..runlog import RunState
-from ..signal_analysis import DETRENDS, WINDOWS, Analysis, Analyzer, Request, SignalError, Statistics, reference_table
+from ..signal_analysis import (
+    DETRENDS,
+    NEXT_MALLARD,
+    RUNNING,
+    WINDOWS,
+    Analysis,
+    Analyzer,
+    Features,
+    Request,
+    SignalError,
+    Statistics,
+    needs_next,
+    reference_table,
+)
 from ..signalsource import RunFiles, Signal, catalog, curve, export_csv, history, running_mean, samples
 from ..units import UnitError, entry, entry_convert, entry_text
 from .empty import empty_state
@@ -58,6 +71,7 @@ MAX_POINTS = 2000
 LIVE_EVERY = 3.0  # seconds between recomputing the window analyses of a running run
 SMOOTH_SAMPLES = 200_000  # a running mean averages the samples themselves up to this many, else bin means
 COEFFICIENTS = ("Cd", "Cl", "Cs")
+PARTS = (("Cd_pressure", "CD_PRESSURE"), ("Cd_viscous", "CD_VISCOUS"))
 RUN_LOG_NOTE = (
     "the run log's numbers are in no file mallard post signal reads: its spectrum and statistics are of a probe, "
     "force or integral column"
@@ -100,6 +114,7 @@ class AnalysisPage:
         self._gen: dict[str, int] = {}
         self._results: dict[tuple[Request, int], Analysis | SignalError] = {}
         self._shown = ""  # the signal whose analysis the Signal tab shows
+        self._features = Features()  # what the run's Mallard's post signal takes, once asked
         self._specs: dict[str, PlotSpec] = {}
         s = self.state
         s.a_run = ""
@@ -118,6 +133,7 @@ class AnalysisPage:
         s.a_overlap = "50"
         s.a_detrend = "constant"
         s.a_windows = list(WINDOWS)
+        s.a_win_note = ""
         s.a_detrends = list(DETRENDS)
         s.a_stats = []
         s.a_spec = []
@@ -411,7 +427,7 @@ class AnalysisPage:
         if self._st is None:
             return
         if which == "forces":
-            requests = self._force_requests(None, None, None)
+            requests = [r for _, r in self._force_requests(None, None, None)]
         else:
             sig = self._sigs.get(self.state.a_sig)
             request = self._signal_request(sig, None, None) if sig is not None else None
@@ -499,6 +515,8 @@ class AnalysisPage:
         gen = self._gen[key] = self._gen.get(key, 0) + 1
 
         def work() -> list[Analysis | SignalError]:
+            if analyzer is not None and analyzer.supported:
+                self._features = analyzer.features
             out: list[Analysis | SignalError] = []
             for request, stamp in requests:
                 got = self._results.get((request, stamp)) if stamp >= 0 else None
@@ -564,6 +582,7 @@ class AnalysisPage:
                 segment=_num(s.a_seglen),
                 overlap=min(0.9, max(0.0, (_num(s.a_overlap) or 50.0) / 100.0)),
                 detrend=s.a_detrend if s.a_detrend in DETRENDS else "constant",
+                running=RUNNING,
             )
         except ValueError as e:
             self._show_signal(sig, t, y, span, SignalError(str(e)))
@@ -572,6 +591,16 @@ class AnalysisPage:
             self._show_signal(sig, t, y, span, SignalError(RUN_LOG_NOTE))
             return
         self._analyze("signal", [(request, len(t))], lambda got: self._show_signal(sig, t, y, span, got[0]))
+
+    def _window_choices(self) -> None:
+        """The windows this Mallard's post signal takes, and a note on the others."""
+        s = self.state
+        windows = [w for w in WINDOWS if w in self._features.windows]
+        missing = [w for w in WINDOWS if w not in windows]
+        s.a_windows = windows
+        s.a_win_note = (
+            needs_next(" and ".join(w.capitalize() for w in missing) + " windows", plural=True) if missing else ""
+        )
 
     def _draw_signal(
         self, sig: Signal, t: list[float], y: list[float], span: list[float | None], a: Analysis | None
@@ -583,14 +612,22 @@ class AnalysisPage:
         series = [_series(sig.label, x, yy, faint=True)]
         curves = [Curve(sig.label, x, yy)]
         marks: list[dict[str, Any]] = []
-        if a is not None:
+        if a is not None and a.running is not None:
+            r = a.running
+            pts = [(tc, m, c) for tc, m, c in zip(r.t, r.mean, r.ci, strict=True) if c is not None]
+            band = {"x": [p[0] for p in pts], "lo": [p[1] - p[2] for p in pts], "hi": [p[1] + p[2] for p in pts]}
+            series.append(_series("running mean", r.t, r.mean, band=band))
+            curves.append(Curve("running mean", r.t, r.mean))
+        elif a is not None:
             st = a.statistics
             start = st.t_stationary if st.t_stationary is not None else a.t_first
             mx, my = [start, a.t_last], [st.mean, st.mean]
             half = st.mean_ci
-            band = {"x": mx, "lo": [st.mean - half] * 2, "hi": [st.mean + half] * 2} if half is not None else None
-            series.append(_series("mean", mx, my, **({"band": band} if band else {})))
+            flat = {"x": mx, "lo": [st.mean - half] * 2, "hi": [st.mean + half] * 2} if half is not None else None
+            series.append(_series("mean", mx, my, **({"band": flat} if flat else {})))
             curves.append(Curve("mean", mx, my))
+        if a is not None:
+            st = a.statistics
             if st.t_stationary is not None and st.transient_samples:
                 marks.append({"x": st.t_stationary, "label": "transient ends (MSER-5)"})
         s.a_chart_sig = {
@@ -614,6 +651,7 @@ class AnalysisPage:
         if isinstance(a, SignalError):
             s.a_sig_error = str(a)
             s.a_stats = s.a_spec = []
+            self._window_choices()
             self._draw_signal(sig, t, y, span, None)
             s.a_chart_psd = {"series": [], "empty": "no spectrum: see the note on the right"}
             s.a_chart_acf = {"series": [], "empty": "no autocorrelation: see the note on the right"}
@@ -622,6 +660,12 @@ class AnalysisPage:
         t_unit = self._t_unit()
         self._draw_signal(sig, t, y, span, a)
         s.a_stats = _stats_rows(a, _extremes(t, y, a), sig.unit, t_unit)
+        if a.running is None:
+            s.a_stats = [
+                *s.a_stats,
+                {"k": "running mean", "v": f"needs Mallard ≥ {NEXT_MALLARD}", "u": "", "cls": "muted"},
+            ]
+        self._window_choices()
         acf = a.autocorrelation
         lag, lag_name = (acf.t_lag, _axis("lag", t_unit)) if acf.t_lag is not None else (acf.lag, "lag (samples)")
         s.a_chart_acf = {
@@ -697,8 +741,14 @@ class AnalysisPage:
         ref = self._st_reference()
         return t, coefficients(t, forces, ref, int(s.a_dim))
 
-    def _force_requests(self, t0: float | None, t1: float | None, tolerance: float | None) -> list[Request]:
-        """Cd and Cl (and in 3D the side force, Cl along z) of the [[forces]] file by `post signal --reference`."""
+    def _parts(self) -> bool:
+        return all(column in self._features.coefficients for _, column in PARTS)
+
+    def _force_requests(
+        self, t0: float | None, t1: float | None, tolerance: float | None, parts: bool = False
+    ) -> list[tuple[str, Request]]:
+        """Cd and Cl (and in 3D the side force, Cl along z), and with `parts` Cd's pressure and viscous parts, of
+        the [[forces]] file by `post signal --reference`."""
         s, st = self.state, self._st
         if st is None or self._files is None or s.a_force not in st.csv:
             return []
@@ -708,11 +758,15 @@ class AnalysisPage:
         dim = int(s.a_dim)
         path = self._files.path(s.a_force)
         args = (ref.rho, ref.velocity, ref.surface(dim), ref.alpha, dim)
-        out = [
-            Request(path, c, t0=t0, t1=t1, tolerance=tolerance, reference=reference_table(*args)) for c in ("CD", "CL")
-        ]
+
+        def request(column: str, lift: str = "") -> Request:
+            return Request(path, column, t0=t0, t1=t1, tolerance=tolerance, reference=reference_table(*args, lift))
+
+        out = [("Cd", request("CD")), ("Cl", request("CL"))]
         if dim == 3:
-            out.append(Request(path, "CL", t0=t0, t1=t1, tolerance=tolerance, reference=reference_table(*args, "side")))
+            out.append(("Cs", request("CL", "side")))
+        if parts:
+            out += [(name, request(column)) for name, column in PARTS]
         return out
 
     def _forces(self) -> None:
@@ -744,7 +798,7 @@ class AnalysisPage:
         dim = int(s.a_dim)
         surface = "L" if dim == 2 else "S"
         head = f"q∞ = {number(ref.q)}, C = F / (q∞ {surface})" + (" per unit depth" if dim == 2 else "")
-        requests = self._force_requests(t0, t1, (_num(s.a_tol) or 1.0) / 100.0)
+        requests = self._force_requests(t0, t1, (_num(s.a_tol) or 1.0) / 100.0, parts=True)
         if not requests:
             s.a_coef = []
             s.a_coef_note = f"{head} · statistics: {FORCES_NOTE}"
@@ -752,12 +806,14 @@ class AnalysisPage:
 
         def apply(got: list[Analysis | SignalError]) -> None:
             rows, note = [], [head]
-            for name, a in zip(COEFFICIENTS, got, strict=False):
+            for (name, _), a in zip(requests, got, strict=True):
+                if isinstance(a, SignalError) and name in dict(PARTS) and not self._parts():
+                    continue  # this Mallard predates the parts: said once below
                 if isinstance(a, SignalError):
                     note.append(f"{name}: {a}")
                     continue
                 st = a.statistics
-                lo, hi = _extremes(t, coef[name], a)
+                lo, hi = _extremes(t, coef[name], a) if name in coef else (math.nan, math.nan)
                 rows.append(
                     {
                         "k": name,
@@ -775,10 +831,12 @@ class AnalysisPage:
                 if name == "Cl" and sp is not None and sp.peak_f:
                     stv = sp.peak_f * ref.length / ref.velocity if ref.velocity else None
                     note.append(f"lift peaks at f {number(sp.peak_f)}" + (f", St {number(stv)}" if stv else ""))
+            if not self._parts():
+                note.append(needs_next("Cd's pressure and viscous parts", plural=True))
             s.a_coef = rows
             s.a_coef_note = " · ".join(note)
 
-        self._analyze("forces", [(r, len(t)) for r in requests], apply)
+        self._analyze("forces", [(r, len(t)) for _, r in requests], apply)
 
     # Lines and walls
 
@@ -1094,7 +1152,7 @@ class AnalysisPage:
         with html.Div(v_if="a_tab === 'signal'", classes="a-pane a-grid"):
             with html.Div(classes="a-cell wide"):
                 with html.Div(classes="plot-head"):
-                    html.Span("Signal, and its mean with the 95 % interval after the transient")
+                    html.Span("Signal, and its running mean with the 95 % interval after the transient")
                     self._export_buttons("analysis-signal", "a_chart_sig")
                 self._chart("a_chart_sig", "calc(100% - 32px)", "analysis-signal")
             with html.Div(classes="a-cell"):
@@ -1141,6 +1199,7 @@ class AnalysisPage:
                 html.Span("SPECTRUM")
                 html.Span("Welch, by Mallard", classes="note")
             self._select("window", "a_window", "a_windows")
+            html.Div("{{ a_win_note }}", classes="muted a-note", v_if="a_win_note")
             self._text("segment", "a_seglen", "Segment length in time units (blank: the whole window)", "whole")
             self._text("overlap %", "a_overlap", "Overlap of the segments", "50")
             self._select("detrend", "a_detrend", "a_detrends", "What each segment has removed before its FFT")

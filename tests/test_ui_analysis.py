@@ -327,6 +327,60 @@ def test_force_coefficients_follow_reference_units(page: Page, project: Path) ->
     )
 
 
+def later_features(real: str) -> bool:
+    """Whether this Mallard's post signal has the Hamming and Blackman windows, the parts and the running mean."""
+    caps = json.loads(subprocess.run([real, "version", "--format", "json"], capture_output=True, check=True).stdout)
+    return bool(caps["interfaces"]["signal"].get("running"))
+
+
+def test_windows_running_mean_and_parts_by_this_mallard(page: Page, project: Path) -> None:
+    """A Mallard whose post signal has them: the Blackman window's peak, the running mean and Cd's pressure part are
+    its numbers. One without them: a note on each missing control, and those controls not offered."""
+    real = needs_post_signal()
+    pg = page
+    run = project / "runs" / "sig-1"
+    tab(pg, "Signal")
+    pg.locator(".a-sig", has_text="U_Y").first.click()
+    pg.wait_for_selector("#a_chart_psd polyline", timeout=20_000)
+    windows = pg.evaluate("trame.state.get('a_windows')")
+    if not later_features(real):
+        assert windows == ["hann", "rectangular"]
+        sync_api.expect(
+            pg.locator(".a-note", has_text="Hamming and Blackman windows need Mallard ≥ 0.13.0")
+        ).to_be_visible()
+        assert rows(pg)["running mean"] == "needs Mallard ≥ 0.13.0"
+        tab(pg, "Forces")
+        sync_api.expect(
+            pg.locator(".a-note", has_text="pressure and viscous parts need Mallard ≥ 0.13.0")
+        ).to_be_visible(timeout=20_000)
+        return
+    assert windows == ["hann", "hamming", "blackman", "rectangular"]
+    sync_api.expect(pg.locator(".a-note", has_text="windows need Mallard")).to_have_count(0)
+    pg.get_by_role("button", name="all", exact=True).first.click()
+    pg.wait_for_function("trame.state.get('a_t0') === '' || trame.state.get('a_t0') === null")
+    pg.select_option("select[aria-label='window']", "blackman")
+    pg.wait_for_function("trame.state.get('a_spec').length && trame.state.get('a_window') === 'blackman'")
+    raw = direct(real, run, "solut/probe_wake_point.csv", "--column", "U_Y", "--tolerance", "0.01", "--window",
+                 "blackman", "--running", "120")  # fmt: skip
+    pg.wait_for_function(
+        f"[...document.querySelectorAll('.panel.right .prow')].some(r => r.innerText.includes("
+        f"'{number(raw['spectrum']['peak']['f'])} '))"
+    )
+    assert rows(pg)["amplitude"].startswith(number(raw["spectrum"]["peak"]["amplitude"]))
+    chart = pg.evaluate("trame.state.get('a_chart_sig')")
+    running = next(c for c in chart["series"] if c["label"] == "running mean")
+    assert running["y"] == raw["running"]["mean"] and running["x"] == raw["running"]["t"]
+    assert running["band"]["hi"][-1] == raw["running"]["mean"][-1] + raw["running"]["ci"][-1]
+    pg.select_option("select[aria-label='window']", "hann")
+    tab(pg, "Forces")
+    pg.wait_for_selector(".a-table tr:has-text('Cd_pressure')", timeout=20_000)
+    ref = "{rho = 1.2, u = [0.2, 0.0], length = 1.0}"
+    for name, column in (("Cd_pressure", "CD_PRESSURE"), ("Cd_viscous", "CD_VISCOUS")):
+        raw = direct(real, run, "solut/forces_cylinder.csv", "--column", column, "--reference", ref)
+        cells = pg.locator(".a-table tr", has_text=name).first.locator("td")
+        assert cells.nth(1).inner_text() == number(raw["statistics"]["mean"])
+
+
 def test_wall_and_line_extracted_by_mallard(page: Page, project: Path) -> None:
     pg = page
     tab(pg, "Lines and walls")

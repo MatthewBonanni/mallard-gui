@@ -14,7 +14,7 @@ import math
 import re
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .mallard import Exec
@@ -23,8 +23,41 @@ SCHEMA = "mallard-signal"
 VERSION = 1
 MIN_MALLARD = "0.12.0"
 NEEDS = f"Signal analysis needs Mallard ≥ {MIN_MALLARD} (mallard post signal)"
-WINDOWS = ("hann", "rectangular")
+NEXT_MALLARD = "0.13.0"  # post signal's Hamming and Blackman windows, coefficient parts and running mean
+WINDOWS = ("hann", "hamming", "blackman", "rectangular")
 DETRENDS = ("constant", "linear", "none")
+COEFFICIENTS = ("CD", "CL")
+RUNNING = 120  # checkpoints of the running mean
+
+
+def needs_next(what: str, plural: bool = False) -> str:
+    return f"{what} need{'' if plural else 's'} Mallard ≥ {NEXT_MALLARD}"
+
+
+@dataclass(frozen=True)
+class Features:
+    """What this Mallard's `post signal` takes, from its capabilities: the first release's set unless it lists
+    more."""
+
+    windows: tuple[str, ...] = ("hann", "rectangular")
+    coefficients: tuple[str, ...] = COEFFICIENTS
+    running: bool = False
+
+    @classmethod
+    def of(cls, capabilities: Mapping[str, Any] | None) -> Features:
+        interfaces = (capabilities or {}).get("interfaces")
+        signal = interfaces.get("signal") if isinstance(interfaces, Mapping) else None
+        if not isinstance(signal, Mapping):
+            return cls()
+        windows = signal.get("windows")
+        coefficients = signal.get("coefficients")
+        return cls(
+            windows=tuple(str(w) for w in windows) if isinstance(windows, list) else cls.windows,
+            coefficients=tuple(str(c) for c in coefficients) if isinstance(coefficients, list) else COEFFICIENTS,
+            running=signal.get("running") is True,
+        )
+
+
 DEFAULT_OVERLAP = 0.5
 
 
@@ -55,6 +88,7 @@ class Request:
     overlap: float = DEFAULT_OVERLAP
     detrend: str = "constant"
     reference: str | None = None  # an inline TOML table, for CD and CL of a [[forces]] file
+    running: int | None = None  # checkpoints of the running mean
 
     def args(self) -> list[str]:
         args = ["post", "signal", self.path, "--column", self.column]
@@ -68,6 +102,8 @@ class Request:
             args += ["--tolerance", repr(float(self.tolerance))]
         if self.reference is not None:
             args += ["--reference", self.reference]
+        if self.running is not None:
+            args += ["--running", str(self.running)]
         if self.window != "hann":
             args += ["--window", self.window]
         if self.segment is not None:
@@ -151,6 +187,16 @@ class Autocorrelation:
 
 
 @dataclass
+class Running:
+    """The mean of the analyzed samples up to each checkpoint, with its interval (None: too few batches)."""
+
+    t: list[float]
+    samples: list[int]
+    mean: list[float]
+    ci: list[float | None]
+
+
+@dataclass
 class Analysis:
     column: str
     units: str
@@ -164,6 +210,7 @@ class Analysis:
     autocorrelation: Autocorrelation
     spectrum: Spectrum | None
     notes: list[str] = field(default_factory=list)
+    running: Running | None = None
 
 
 def _opt(value: Any) -> float | None:
@@ -223,7 +270,19 @@ def parse(data: Mapping[str, Any]) -> Analysis:
             f_units=str(units.get("f", "")),
             psd_units=str(units.get("psd", "")),
         )
+    r = data.get("running")
+    running = (
+        Running(
+            t=[float(v) for v in r["t"]],
+            samples=[int(v) for v in r["samples"]],
+            mean=[float(v) for v in r["mean"]],
+            ci=[_opt(v) for v in r["ci"]],
+        )
+        if isinstance(r, Mapping)
+        else None
+    )
     return Analysis(
+        running=running,
         column=str(data["column"]),
         units=str(data.get("units", "")),
         t_units=str(data.get("t_units", "")),
@@ -255,24 +314,41 @@ class Analyzer:
     def __init__(self, run: Exec, mallard: Sequence[str]) -> None:
         self.run = run
         self.mallard = list(mallard)
-        self._supported: bool | None = None
+        self._caps: Mapping[str, Any] | None = None
+        self._asked = False
         self._lock = threading.Lock()
 
-    @property
-    def supported(self) -> bool:
+    def _capabilities(self) -> Mapping[str, Any] | None:
         with self._lock:
-            if self._supported is None:
+            if not self._asked:
                 try:
                     code, out, _ = self.run([*self.mallard, "version", "--format", "json"])
                     data = json.loads(out) if code == 0 else None
                 except (OSError, ValueError):
                     data = None
-                self._supported = supports(data if isinstance(data, Mapping) else None)
-            return self._supported
+                self._caps = data if isinstance(data, Mapping) else None
+                self._asked = True
+            return self._caps
+
+    @property
+    def supported(self) -> bool:
+        return supports(self._capabilities())
+
+    @property
+    def features(self) -> Features:
+        return Features.of(self._capabilities())
 
     def analyze(self, request: Request) -> Analysis:
+        """The analysis, with what this Mallard lacks left out (the running mean) or refused in words."""
         if not self.supported:
             raise SignalError(NEEDS)
+        features = self.features
+        if request.window not in features.windows:
+            raise SignalError(needs_next(f"The {request.window} window"))
+        if request.reference is not None and request.column not in features.coefficients:
+            raise SignalError(needs_next(f"{request.column}, a pressure or viscous part,"))
+        if request.running is not None and not features.running:
+            request = replace(request, running=None)
         try:
             code, out, err = self.run([*self.mallard, *request.args()])
         except OSError as e:

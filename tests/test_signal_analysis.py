@@ -15,7 +15,10 @@ import pytest
 from mallard_gui.mallard import Mallard, local_exec
 from mallard_gui.signal_analysis import (
     MIN_MALLARD,
+    NEXT_MALLARD,
+    RUNNING,
     Analyzer,
+    Features,
     Request,
     SignalError,
     parse,
@@ -52,6 +55,44 @@ class Recorder:
         if list(argv[1:3]) == ["version", "--format"]:
             return (0, json.dumps(self.caps).encode(), b"") if self.caps is not None else (2, b"", b"unknown command")
         return self.reply
+
+
+NEXT = {
+    **CAPS,
+    "interfaces": {
+        "signal": {
+            "schema": "mallard-signal",
+            "version": 1,
+            "windows": ["hann", "hamming", "blackman", "rectangular"],
+            "coefficients": ["CD", "CL", "CD_PRESSURE", "CD_VISCOUS", "CL_PRESSURE", "CL_VISCOUS"],
+            "running": True,
+        }
+    },
+}
+
+
+def test_features_are_the_first_releases_unless_the_capabilities_list_more() -> None:
+    first = Features.of(CAPS)
+    assert first.windows == ("hann", "rectangular") and first.coefficients == ("CD", "CL") and not first.running
+    later = Features.of(NEXT)
+    assert "blackman" in later.windows and "CD_VISCOUS" in later.coefficients and later.running
+
+
+def test_a_first_release_mallard_is_asked_only_what_it_takes() -> None:
+    """Its windows, coefficients and no running mean: the rest is refused in words naming the Mallard that has
+    it, and never computed here."""
+    run = Recorder(CAPS, (0, json.dumps(fixture("wake_point_U_Y.json")).encode(), b""))
+    analyzer = Analyzer(run, ["mallard"])
+    with pytest.raises(SignalError, match=f"hamming window needs Mallard ≥ {NEXT_MALLARD}"):
+        analyzer.analyze(Request("p.csv", "U_Y", window="hamming"))
+    with pytest.raises(SignalError, match=f"needs Mallard ≥ {NEXT_MALLARD}"):
+        analyzer.analyze(Request("f.csv", "CD_PRESSURE", reference="{rho = 1.0, u = [1.0, 0.0], length = 1.0}"))
+    assert analyzer.analyze(Request("p.csv", "U_Y", running=RUNNING)).running is None
+    assert "--running" not in run.calls[-1]
+    newer = Recorder(NEXT, (0, json.dumps(fixture("wake_point_U_Y.json")).encode(), b""))
+    Analyzer(newer, ["mallard"]).analyze(Request("p.csv", "U_Y", window="blackman", running=RUNNING))
+    assert newer.calls[-1][newer.calls[-1].index("--running") + 1] == str(RUNNING)
+    assert newer.calls[-1][newer.calls[-1].index("--window") + 1] == "blackman"
 
 
 def test_spectrum_options_at_their_defaults_are_left_out() -> None:
@@ -153,6 +194,15 @@ def test_the_guis_analysis_is_mallards_own(real_mallard: Mallard, tmp_path: Path
         Request(forces, "CD", reference=reference_table(1.0, 0.2, 1.0, 0.0, 2)),
         Request(forces, "CL", t0=10.0, reference=reference_table(1.0, 0.2, 1.0, 0.0, 2)),
     ]
+    features = analyzer.features
+    if features.running:
+        reference = reference_table(1.0, 0.2, 1.0, 0.0, 2)
+        requests += [
+            Request(probe, "U_Y", window="hamming", segment=20.0, running=RUNNING, tolerance=0.01),
+            Request(probe, "U_Y", t0=5.0, window="blackman", running=7),
+            Request(forces, "CD_PRESSURE", reference=reference, running=RUNNING),
+            Request(forces, "CD_VISCOUS", t0=10.0, reference=reference),
+        ]
     for request in requests:
         direct = subprocess.run(
             [str(real_mallard.executable), *request.args()], capture_output=True, check=True, text=True
@@ -168,6 +218,11 @@ def test_the_guis_analysis_is_mallards_own(real_mallard: Mallard, tmp_path: Path
         )  # fmt: skip
         assert (got.statistics.tau, got.statistics.converged) == (s["tau"], s["converged"])
         assert got.autocorrelation.rho == raw["autocorrelation"]["rho"]
+        if request.running is not None:
+            assert got.running is not None
+            assert (got.running.t, got.running.mean, got.running.ci) == (
+                raw["running"]["t"], raw["running"]["mean"], raw["running"]["ci"]
+            )  # fmt: skip
         if raw["spectrum"] is None:
             assert got.spectrum is None
         else:
