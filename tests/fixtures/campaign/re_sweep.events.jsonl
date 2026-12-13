@@ -1,0 +1,16 @@
+{"type": "start", "schema": "mallard-campaign-events", "version": 1, "campaign": "@ROOT@/re_sweep.toml", "points": ["Re-60", "Re-80", "Re-100", "Re-130", "Re-160"], "concurrency": 2}
+{"type": "started", "point": "Re-60", "attempt": 1, "restart": null}
+{"type": "progress", "point": "Re-60", "step": 10000, "t": 142.8647563531248, "t_stop": 200.0, "wall": 23.616182959, "dt": 0.0143}
+{"type": "started", "point": "Re-80", "attempt": 1, "restart": null}
+{"type": "progress", "point": "Re-80", "step": 10000, "t": 166.67032632689947, "t_stop": 200.0, "wall": 24.431536042, "dt": 0.0143}
+{"type": "finished", "point": "Re-80", "outcome": "finished", "step": 12000, "t": 200, "wall": 29.336458375, "attempt": 1}
+{"type": "started", "point": "Re-100", "attempt": 1, "restart": null}
+{"type": "progress", "point": "Re-100", "step": null, "t": null, "t_stop": 200.0, "wall": null, "dt": 0.0143}
+{"type": "finished", "point": "Re-60", "outcome": "finished", "step": 14000, "t": 200, "wall": 33.36077875, "attempt": 1}
+{"type": "started", "point": "Re-130", "attempt": 1, "restart": null}
+{"type": "progress", "point": "Re-130", "step": null, "t": null, "t_stop": 200.0, "wall": null, "dt": 0.0143}
+{"type": "finished", "point": "Re-100", "outcome": "finished", "step": 12000, "t": 200, "wall": 28.6883405, "attempt": 1}
+{"type": "started", "point": "Re-160", "attempt": 1, "restart": null}
+{"type": "progress", "point": "Re-160", "step": null, "t": null, "t_stop": 200.0, "wall": null, "dt": 0.0143}
+{"type": "finished", "point": "Re-130", "outcome": "finished", "step": 12000, "t": 200, "wall": 28.508803583, "attempt": 1}
+{"type": "finished", "point": "Re-160", "outcome": "finished", "step": 11607, "t": 200, "wall": 29.956212458, "attempt": 1}

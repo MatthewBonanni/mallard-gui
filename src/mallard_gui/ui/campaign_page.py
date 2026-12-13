@@ -15,10 +15,10 @@ from trame.widgets import html
 
 from .. import switch
 from ..campaign import (
-    ANCHORS,
     DOCS,
     CampaignDoc,
     CampaignFileError,
+    Catalog,
     Driver,
     convergence_rows,
     convergence_series,
@@ -26,12 +26,11 @@ from ..campaign import (
     find_campaigns,
     log_spaced,
     new_campaign_text,
-    parse_problem,
     point_rows,
+    problems,
     results_series,
     results_table,
     run_args,
-    section_of,
 )
 from ..export import PlotSpec
 from ..mallard import Mallard, MallardError, Superseded, site_url
@@ -72,6 +71,7 @@ class CampaignPage:
         self.app = app
         self.state = app.state
         self.doc: CampaignDoc | None = None
+        self.catalog: Catalog | None = None
         self.driver: Driver | None = None
         self._status: dict[str, Any] | None = None
         self._plan: dict[str, Any] | None = None
@@ -83,6 +83,7 @@ class CampaignPage:
         self._driver_seen = False
         s = self.state
         s.cp_files = []
+        s.cp_unsupported = ""
         s.cp_file = ""
         s.cp_new = False
         s.cp_new_name = "campaign.toml"
@@ -155,6 +156,16 @@ class CampaignPage:
     # Files
 
     def open(self) -> None:
+        if self.catalog is None:
+            keys = self.mallard.campaign_keys()
+            if keys is None:
+                self.state.cp_unsupported = (
+                    "This Mallard has no campaign key catalog (mallard campaign keys), and with it none of the "
+                    "campaign JSON this page reads: update Mallard to use campaigns here."
+                )
+                return
+            self.catalog = Catalog.from_json(keys)
+            self.state.cp_unsupported = ""
         files = find_campaigns(self.root)
         self.state.cp_files = [{"name": p.name} for p in files]
         self.state.cp_keys = sorted(set(self.app.session.catalog) | set(self.app.session.general))
@@ -170,8 +181,10 @@ class CampaignPage:
         if self.driver is not None and self.driver.running:
             self.state.cp_error = "the campaign running now keeps the page: stop it first"
             return
+        if self.catalog is None:
+            return
         try:
-            self.doc = CampaignDoc(self.root / name)
+            self.doc = CampaignDoc(self.root / name, self.catalog)
         except CampaignFileError as e:
             self.state.cp_error = f"{name}: {e}"
             return
@@ -244,7 +257,8 @@ class CampaignPage:
                 else ""
             )
         s.cp_rows = rows
-        s.cp_docs = site_url(f"{DOCS}#{ANCHORS.get(s.cp_sel.split(':')[0], '')}") if s.cp_sel != "axes" else ""
+        anchor = doc.catalog.anchors.get(s.cp_sel.split(":")[0], "")
+        s.cp_docs = site_url(f"{DOCS}#{anchor}") if anchor else ""
 
     def select(self, section: str) -> None:
         self.state.cp_sel = section
@@ -355,7 +369,8 @@ class CampaignPage:
         self._check()
         return True
 
-    # Checking: `status` of the campaign as edited, from a scratch copy beside it (paths stay relative to it)
+    # Checking: `plan --dry-run` of the campaign as edited, from a scratch copy beside it (paths stay relative
+    # to it): its errors placed at their keys, or its points with their values, solver keys and t_stop
 
     def _check(self) -> None:
         if self.doc is None:
@@ -378,11 +393,13 @@ class CampaignPage:
         try:
             if edited:
                 scratch.write_text(doc.text, encoding="utf-8")
-            data, err = await asyncio.to_thread(self.mallard.campaign, "status", scratch if edited else path)
+            data, err = await asyncio.to_thread(
+                self.mallard.campaign, "plan", scratch if edited else path, ["--dry-run"]
+            )
         except Superseded:
             return
         except (MallardError, OSError) as e:
-            data, err = None, str(e)
+            data, err = None, {"errors": [{"message": str(e), "section": None, "key": None}]}
         finally:
             _reset_group(token)
             scratch.unlink(missing_ok=True)
@@ -392,11 +409,12 @@ class CampaignPage:
             s = self.state
             s.cp_checking = False
             if data is None:
-                problem = section_of(parse_problem(err, scratch if edited else path), doc.axes())
+                problem = problems(err)[0]
                 label = next((x.label for x in doc.sections() if x.id == problem.section), "")
                 where = " · ".join(filter(None, (label, problem.key)))
+                line = f" (line {problem.line})" if problem.line else ""
                 s.cp_problem = {
-                    "text": f"{where}: {problem.text}" if where else problem.text,
+                    "text": f"{where}: {problem.text}{line}" if where else problem.text + line,
                     "field": problem.text,
                     "section": problem.section,
                     "key": problem.key,
@@ -405,12 +423,14 @@ class CampaignPage:
             else:
                 s.cp_problem = {}
                 s.cp_valid = True
-                self._status = data
+                self._plan = data
             s.cp_saved_ok = s.cp_valid and not doc.edited
             self._sync()
             self._show_points()
             if s.cp_valid and s.cp_tab in ("results", "convergence"):
                 self.open_tab(s.cp_tab)
+        if s.cp_valid and not edited:
+            await self._status_now()
 
     def _refresh_status(self) -> None:
         if self.doc is not None and not self.doc.edited:
@@ -432,7 +452,8 @@ class CampaignPage:
 
     def _show_points(self) -> None:
         s = self.state
-        rows = point_rows(self._status, self._plan, s.cp_axes)
+        live = self.driver.live() if self.driver is not None and self.driver.running else None
+        rows = point_rows(self._status, self._plan, s.cp_axes, live)
         s.cp_points = rows
         c = counts(rows)
         s.cp_counts, s.cp_total = c, len(rows)
@@ -461,13 +482,13 @@ class CampaignPage:
         try:
             data, err = await asyncio.to_thread(self.mallard.campaign, "plan", doc.path, ["--force"] if force else [])
         except MallardError as e:
-            data, err = None, str(e)
+            data, err = None, {"errors": [{"message": str(e)}]}
         with self.state:
             s = self.state
             s.cp_busy = ""
             if data is None:
-                problem = parse_problem(err, doc.path)
-                s.cp_error, s.cp_force = problem.text, "--force" in problem.text
+                text = problems(err)[0].text
+                s.cp_error, s.cp_force = text, "--force" in text
             else:
                 self._plan, s.cp_force = data, False
                 where = Path(str(data.get("directory", "")))
@@ -597,17 +618,21 @@ class CampaignPage:
             return
         s = self.state
         s.cp_driver_log = "\n".join(d.log()[-400:])
-        if not d.running and s.cp_driver:
+        if d.running:
+            self._show_points()
+        elif s.cp_driver:
             s.cp_driver = False
-            result = d.result()
+            result, error = d.result(), d.error()
             code = d.returncode
             if result is not None:
-                self._status = result | {"points": result.get("points", [])}
-                self._show_points()
+                self._status = result
+            self._show_points()
             c = s.cp_counts
             title = "Campaign finished" if code == 0 else "Campaign stopped"
             text = f"{c.get('done', 0)} done, {c.get('failed', 0)} failed of {s.cp_total} points"
-            if code != 0 and result is None:
+            if error is not None:
+                text = problems(error)[0].text
+            elif result is None:
                 text = (d.log() or [f"mallard campaign run exited with {code}"])[-1]
             self.app.health.toast(title, text, "info" if code == 0 else "warning")
             self.app.health.notify(title, text, s.cp_file)
@@ -628,12 +653,12 @@ class CampaignPage:
         try:
             data, err = await asyncio.to_thread(self.mallard.campaign, "results", doc.path)
         except MallardError as e:
-            data, err = None, str(e)
+            data, err = None, {"errors": [{"message": str(e)}]}
         with self.state:
             s = self.state
             s.cp_busy = ""
             if data is None:
-                s.cp_res_error = parse_problem(err, doc.path).text
+                s.cp_res_error = problems(err)[0].text
                 return
             s.cp_res_error = ""
             self._results = data
@@ -700,11 +725,11 @@ class CampaignPage:
         try:
             data, err = await asyncio.to_thread(self.mallard.campaign, "convergence", doc.path, args)
         except MallardError as e:
-            data, err = None, str(e)
+            data, err = None, {"errors": [{"message": str(e)}]}
         with self.state:
             s.cp_busy = ""
             if data is None:
-                s.cp_conv_error, s.cp_conv = parse_problem(err, doc.path).text, []
+                s.cp_conv_error, s.cp_conv = problems(err)[0].text, []
                 s.cp_conv_plot = ""
                 return
             self._convergence = data
@@ -778,6 +803,7 @@ class CampaignPage:
                     title="New campaign of this case",
                     aria_label="New campaign",
                     click="cp_new = !cp_new",
+                    disabled=("!!cp_unsupported",),
                     style="margin-left: auto",
                 )
             with html.Div(classes="scroll", style=list_style("campaigns-list", "28%")):
@@ -843,9 +869,10 @@ class CampaignPage:
                 "No campaign open",
                 "A campaign runs this case at many points of a parameter space: axes, a design, the runs and the "
                 "quantities to keep, in one file that mallard campaign plans, runs and reduces.",
-                "!cp_file",
+                "!cp_file && !cp_unsupported",
                 ("New campaign", "plus", "cp_new = true"),
             )
+            empty_state("campaigns", "Campaigns need a newer Mallard", "{{ cp_unsupported }}", "cp_unsupported")
             with html.Div(classes="run-head", v_if="cp_file"):
                 html.Span(v_html="icons.campaigns", classes="ticon")
                 html.Span("{{ cp_file }}", classes="name")
@@ -1013,7 +1040,7 @@ class CampaignPage:
                             "{{ p.values[i] }}",
                             v_for="(a, i) in cp_axes",
                             key="a",
-                            classes=("['num mono', {muted: !p.planned}]",),
+                            classes="num mono",
                         )
                         with html.Td():
                             html.Span(
@@ -1030,11 +1057,6 @@ class CampaignPage:
                         html.Td("{{ p.t }}", classes="num mono")
                         html.Td("{{ p.wall }}", classes="num mono")
                         html.Td("{{ p.outcome }}", classes="mono muted")
-            html.Div(
-                "Axis values show once the points are planned: Plan writes each point's directory without running it.",
-                classes="notice",
-                v_if="cp_points.length && !cp_points.some(p => p.planned)",
-            )
 
     def _results_tab(self) -> None:
         with html.Div(v_if="cp_file && cp_tab === 'results'", classes="cp-tabbody"):

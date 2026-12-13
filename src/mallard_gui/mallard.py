@@ -524,6 +524,8 @@ class Mallard:
         self._services: dict[str, MallardService] = {}
         self.case_input: Path | None = None  # the case requests without one start their session with
         self._capabilities: Capabilities | None = None
+        self._campaign_keys: dict[str, Any] | None = None
+        self._campaign_keys_read = False
         self._running: dict[str, set[subprocess.Popen[str]]] = {}
         self._superseded: set[subprocess.Popen[str]] = set()
         self._lock = threading.Lock()
@@ -581,17 +583,39 @@ class Mallard:
             env["MALLARD_PYTHON"] = sys.executable  # `mallard campaign` needs a Python with numpy: the GUI's has it
         return env
 
-    def campaign(self, command: str, path: Path, args: Sequence[str] = ()) -> tuple[dict[str, Any] | None, str]:
-        """`mallard campaign COMMAND FILE --format json`: its JSON, or None and what it printed on stderr."""
+    def campaign(
+        self, command: str, path: Path, args: Sequence[str] = ()
+    ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+        """`mallard campaign COMMAND FILE --format json`: its JSON, or None and its error
+        (`mallard-campaign-error`: each with its file, table, key, line and message; a failure that is not one,
+        such as no Python, as one error at no key)."""
         out = self.run(["campaign", command, path.name, "--format", "json", *args], path.parent, False, timeout=900)
         data = json_reply(out.stdout)
-        if data is None or not str(data.get("schema", "")).startswith("mallard-campaign"):
-            return None, out.stderr.strip() or out.stdout.strip() or f"mallard campaign {command} failed"
-        return data, out.stderr
+        schema = str((data or {}).get("schema", ""))
+        if data is not None and schema == "mallard-campaign-error":
+            return None, data
+        if data is None or not schema.startswith("mallard-campaign"):
+            text = out.stderr.strip() or out.stdout.strip() or f"mallard campaign {command} failed"
+            return None, {"errors": [{"message": text.splitlines()[-1], "section": None, "key": None}]}
+        return data, {}
+
+    def campaign_keys(self) -> dict[str, Any] | None:
+        """`mallard campaign keys --format json`, cached: the catalog of campaign keys; None for a Mallard
+        without it, which has none of the campaign JSON the Campaigns page reads."""
+        if not self._campaign_keys_read:
+            self._campaign_keys_read = True
+            try:
+                out = self.run(["campaign", "keys", "--format", "json"], Path.cwd(), False, timeout=120)
+                data = json_reply(out.stdout)
+            except MallardError:
+                data = None
+            ok = data is not None and data.get("schema") == "mallard-campaign-keys"
+            self._campaign_keys = data if ok else None
+        return self._campaign_keys
 
     def campaign_driver(self, path: Path, args: Sequence[str] = ()) -> Driver:
-        """`mallard campaign run FILE` in the background (`campaign.Driver`)."""
-        argv = [str(self.executable), "campaign", "run", path.name, "--format", "json", *args]
+        """`mallard campaign run FILE --format jsonl` in the background (`campaign.Driver`)."""
+        argv = [str(self.executable), "campaign", "run", path.name, "--format", "jsonl", *args]
         proc = subprocess.Popen(
             argv,
             cwd=path.parent,
