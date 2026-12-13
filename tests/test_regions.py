@@ -8,6 +8,7 @@ import pytest
 from mallard_gui.input_doc import InputDocument
 from mallard_gui.mallard import KeyInfo, parse_catalog
 from mallard_gui.setup import regions as rg
+from mallard_gui.setup.geometry import preview
 
 from .conftest import FIXTURES, fixture_json
 
@@ -145,3 +146,18 @@ def test_a_catalog_that_does_not_say_what_keys_hold_keeps_the_templates() -> Non
     for kind in ("rectangle", "disk", "line"):
         table = rg.REGIONS if kind != "line" else rg.PROBES
         assert rg.starting_table(kind, 2, BOUNDS, catalog, table) == rg.template(kind, 2, BOUNDS)
+
+
+def test_every_type_add_offers_is_drawn_from_its_starting_table() -> None:
+    """What Add starts is drawn at once, but for the types whose start leaves a key to the user (a file, an
+    expression, the regions of a boolean) and those the solution defines (where, isosurface), which the check's
+    view draws."""
+    catalog = stated_catalog()
+    for dim, bounds in ((2, BOUNDS), (3, CUBE)):
+        for table, kinds in ((rg.REGIONS, rg.offered_types(catalog, rg.REGIONS, dim)), (rg.PROBES, None)):
+            for kind in kinds or rg.offered_types(catalog, rg.PROBES, dim):
+                start = rg.starting_table(kind, dim, bounds, catalog, table)
+                p = preview(start, dim, {}, bounds, None, lambda text, variables, grid: None)
+                waiting = {"stl", "obj", "implicit", "where", "isosurface", "curve", "surface"}
+                waiting |= {"union", "intersection", "difference", "boundary", "interior"}
+                assert bool(p.poly.GetNumberOfPoints()) == (kind not in waiting), (dim, kind, p.note)

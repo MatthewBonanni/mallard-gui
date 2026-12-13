@@ -12,19 +12,30 @@ variants of tables will name them.
 
 from __future__ import annotations
 
+import itertools
+import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+from vtkmodules.util.numpy_support import numpy_to_vtk
 from vtkmodules.vtkCommonComputationalGeometry import vtkParametricTorus
-from vtkmodules.vtkCommonCore import vtkPoints
-from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
+from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkImageData, vtkPlane, vtkPlaneCollection, vtkPolyData
 from vtkmodules.vtkCommonTransforms import vtkTransform
-from vtkmodules.vtkFiltersCore import vtkAppendPolyData
-from vtkmodules.vtkFiltersGeneral import vtkTransformFilter
+from vtkmodules.vtkFiltersCore import (
+    vtkAppendPolyData,
+    vtkCleanPolyData,
+    vtkContourFilter,
+    vtkCutter,
+    vtkImplicitPolyDataDistance,
+    vtkStripper,
+)
+from vtkmodules.vtkFiltersGeneral import vtkClipClosedSurface, vtkContourTriangulator, vtkTransformFilter
 from vtkmodules.vtkFiltersSources import vtkCubeSource, vtkParametricFunctionSource, vtkSphereSource
 
 Vec = tuple[float, float, float]
@@ -32,7 +43,14 @@ Vec = tuple[float, float, float]
 LENGTH_UNITS = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "km": 1e3, "in": 0.0254, "ft": 0.3048}
 _QUANTITY = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([A-Za-z]+)?\s*$")
 SEGMENTS = 96  # of a full circle
-PROBE_TYPES = ("point", "points", "line", "polyline", "circle", "arc", "curve", "cut_plane", "surface")
+PROBE_TYPES = ("point", "points", "line", "polyline", "circle", "arc", "curve", "cut_plane", "plane", "surface")
+# Solids that 2D runs take the section of by the plane z = 0
+SECTIONED = ("cylinder", "cone", "frustum", "torus", "stl", "obj")
+GRID = {2: 96, 3: 40}  # nodes per axis an implicit region's f is evaluated on
+
+# Evaluates an expression on a grid as Mallard does (`mallard expression eval`): its variables, each
+# (name, start, stop, n) with the first varying slowest; the values, or None where it cannot
+Evaluate = Callable[[str, Sequence[str], Sequence[tuple[str, float, float, int]]], list[float] | None]
 BOOLEANS = ("union", "intersection", "difference")
 TRANSFORM_KEYS = ("scale", "rotate", "pivot", "translate", "repeat")
 MAX_DEPTH = 16
@@ -188,8 +206,11 @@ def _open_curve(points: list[Vec]) -> vtkPolyData:
     return _polydata(points, lines=[list(range(len(points)))])
 
 
-def _revolved(base: Vec, axis: Vec, profile: Sequence[tuple[float, float]], caps: bool) -> vtkPolyData:
-    """A surface of revolution about `axis` through `base`: rings of radius r at distance s along the axis."""
+def _revolved(
+    base: Vec, axis: Vec, profile: Sequence[tuple[float, float]], caps: bool, closed: bool = False
+) -> vtkPolyData:
+    """A surface of revolution about `axis` through `base`: rings of radius r at distance s along the axis; with
+    `closed`, the profile's last ring joins its first (a hollow solid's walls and end rings)."""
     a = unit(axis)
     e1, e2 = plane_axes(a)
     pts: list[Vec] = []
@@ -197,10 +218,12 @@ def _revolved(base: Vec, axis: Vec, profile: Sequence[tuple[float, float]], caps
         pts += _ring(_add(base, _mul(a, s)), e1, e2, r, r)
     n = SEGMENTS
     polys: list[list[int]] = []
-    for i in range(len(profile) - 1):
+    m = len(profile)
+    for i in range(m if closed else m - 1):
+        j = (i + 1) % m
         for k in range(n):
             k2 = (k + 1) % n
-            polys.append([i * n + k, i * n + k2, (i + 1) * n + k2, (i + 1) * n + k])
+            polys.append([i * n + k, i * n + k2, j * n + k2, j * n + k])
     if caps:
         polys.append(list(range(n))[::-1])
         last = (len(profile) - 1) * n
@@ -296,12 +319,15 @@ def preview(
     named: Mapping[str, Any] | None = None,
     bounds: Sequence[float] | None = None,
     root: Path | None = None,
+    evaluate: Evaluate | None = None,
     _depth: int = 0,
 ) -> Preview:
     """The preview of a region or probe table (or a region's name), in a case of dimension `dim`.
 
     `named` is the input's `[regions]`; `bounds` (xmin, xmax, ymin, ...) sizes unbounded shapes (half-spaces,
-    cut planes, infinite cylinders); `root` is the case directory, for CAD files."""
+    cut planes, infinite cylinders); `root` is the case directory, for CAD files; `evaluate` evaluates the
+    expressions of implicit regions and of curve and surface probes as Mallard does (without it, they are left
+    to the check's view)."""
     named = named or {}
     bounds = tuple(bounds) if bounds else (-1.0, 1.0, -1.0, 1.0, -1.0 if dim == 3 else 0.0, 1.0 if dim == 3 else 0.0)
     empty = vtkPolyData()
@@ -309,12 +335,12 @@ def preview(
         return Preview(dim, empty, note="regions name each other too deeply")
     if isinstance(table, str):
         if table in named:
-            return preview(named[table], dim, named, bounds, root, _depth + 1)
+            return preview(named[table], dim, named, bounds, root, evaluate, _depth + 1)
         return Preview(dim, empty, mesh_region=table, note="a region of the mesh: drawn by its zone")
     if not isinstance(table, Mapping):
         return Preview(dim, empty, note="not a table")
     try:
-        p = _preview(table, dim, named, bounds, root, _depth)
+        p = _preview(table, dim, named, bounds, root, evaluate, _depth)
     except _Unsupported as e:
         return Preview(dim, empty, note=f"drawn by mallard check ({e})")
     t = transform_of(table, dim)
@@ -334,6 +360,7 @@ def _preview(
     named: Mapping[str, Any],
     bounds: Sequence[float],
     root: Path | None,
+    evaluate: Evaluate | None,
     depth: int,
 ) -> Preview:
     kind = str(table.get("type", ""))
@@ -346,20 +373,32 @@ def _preview(
         parts = list(table.get("regions") or [])
         if kind == "difference" and not parts:
             parts = [table.get("a"), table.get("b")]
-        previews = [preview(p, dim, named, bounds, root, depth + 1) for p in parts if p is not None]
+        previews = [preview(p, dim, named, bounds, root, evaluate, depth + 1) for p in parts if p is not None]
         drawn = [p for p in previews if p.poly.GetNumberOfPoints()]
         notes = [p.note for p in previews if p.note]
+        if drawn and len(drawn) == len(previews) and all(p.dimension == dim for p in previews):
+            key = json.dumps([table, named, list(bounds), dim], sort_keys=True, default=str)
+            if key not in _BOOLEANS:
+                if len(_BOOLEANS) > 64:
+                    _BOOLEANS.clear()
+                _BOOLEANS[key] = _boolean(kind, previews, dim)
+            done = _BOOLEANS[key]
+            return Preview(done.dimension, done.poly, note=done.note)
         return Preview(
             max((p.dimension for p in previews), default=dim),
             _append([p.poly for p in drawn]),
             note=f"{kind}: its parts drawn" + (f"; {notes[0]}" if notes else ""),
         )
     if kind in ("boundary", "interior"):
-        inner = preview(table.get("of"), dim, named, bounds, root, depth + 1)
+        inner = preview(table.get("of"), dim, named, bounds, root, evaluate, depth + 1)
         inner.dimension += -1 if kind == "boundary" else 1
         inner.handles = []
         return inner
 
+    if dim == 2 and kind in SECTIONED:
+        return _section(_preview(table, 3, named, bounds, root, evaluate, depth), filled)
+    if kind == "implicit":
+        return _implicit(table, dim, bounds, evaluate)
     if kind in ("sphere", "disk") and (dim == 2 or kind == "sphere"):
         c, r = _need(table, "center", "vector", dim), _need(table, "radius")
         handles = [Handle("center", "point", c), Handle("radius", "radius", _add(c, (r, 0.0, 0.0)), anchor=c)]
@@ -379,6 +418,7 @@ def _preview(
         if dim == 2:
             return Preview(2, _closed_curve(_ring(c, (1, 0, 0), (0, 1, 0), a[0], a[1]), filled), handles=handles)
         s = vtkSphereSource()
+        s.SetRadius(1.0)
         s.SetThetaResolution(48)
         s.SetPhiResolution(24)
         t = vtkTransform()
@@ -476,20 +516,20 @@ def _preview(
         ri = length(table.get("inner_radius")) or 0.0
         e1, _ = plane_axes(a)
         handles = [Handle("center", "point", c), Handle("radius", "radius", _add(c, _mul(e1, r)), anchor=c)]
-        if dim == 2:
-            raise _Unsupported("cylinder: a 3D region")
-        surf = [_revolved(c, a, [(-half, r), (half, r)], caps=filled)]
         if ri > 0:
-            surf.append(_revolved(c, a, [(-half, ri), (half, ri)], caps=False))
+            profile = [(-half, ri), (-half, r), (half, r), (half, ri)]
+            surf = _revolved(c, a, profile if filled else profile[1:3], caps=False, closed=filled)
+            if not filled:
+                surf = _append([surf, _revolved(c, a, [(-half, ri), (half, ri)], caps=False)])
+        else:
+            surf = _revolved(c, a, [(-half, r), (half, r)], caps=filled)
         return Preview(
             3 if filled else 2,
-            _append(surf),
+            surf,
             handles=handles,
             note="" if lval is not None else "infinite: drawn across the domain",
         )
     if kind in ("cone", "frustum"):
-        if dim == 2:
-            raise _Unsupported("cone: a 3D region")
         base, ln = _need(table, "base", "vector", dim), _need(table, "length")
         r0, r1 = _need(table, "base_radius"), length(table.get("top_radius")) or 0.0
         axis = vector(table.get("axis")) or (0.0, 0.0, 1.0)
@@ -499,8 +539,6 @@ def _preview(
             handles=[Handle("base", "point", base)],
         )
     if kind == "torus":
-        if dim == 2:
-            raise _Unsupported("torus: a 3D region")
         c, rmaj, rmin = _need(table, "center", "vector"), _need(table, "major_radius"), _need(table, "minor_radius")
         axis = unit(vector(table.get("axis")) or (0.0, 0.0, 1.0))
         tor = vtkParametricTorus()
@@ -519,17 +557,21 @@ def _preview(
         elif axis[2] < 0:
             t.RotateX(180)
         return Preview(3, _transformed(_source(src), t), handles=[Handle("center", "point", c)])
-    if kind in ("half_space", "cut_plane"):
+    if kind == "half_space":
+        pt = _need(table, "point", "vector", dim) if "point" in table else (0.0, 0.0, 0.0)
+        nrm = unit(_need(table, "normal", "vector", dim))
+        return Preview(dim, _half_space(pt, nrm, bounds, dim), handles=[Handle("point", "point", pt)])
+    if kind == "cut_plane":
         pt, nrm = _need(table, "point", "vector", dim), unit(_need(table, "normal", "vector", dim))
         lo, hi = bounds[0::2], bounds[1::2]
-        box = table.get("bounds") if kind == "cut_plane" else None
+        box = table.get("bounds")
         handles = [Handle("point", "point", pt)]
         if isinstance(box, list) and len(box) == 2:
             blo, bhi = vector(box[0], dim), vector(box[1], dim)
             if blo and bhi:
                 lo, hi = blo, bhi
                 handles = [Handle("point", "move", pt, anchor=pt)]
-        dimension = dim - 1 if kind == "cut_plane" else dim
+        dimension = dim - 1
         if dim == 2:
             d = (-nrm[1], nrm[0], 0.0)
             pts = _clip_line(pt, d, lo, hi)
@@ -587,9 +629,286 @@ def _preview(
             samples=samples,
             handles=[Handle("vertices", "vertex", v, index=i) for i, v in enumerate(vs)],
         )
-    if kind in ("curve", "surface", "implicit"):
-        raise _Unsupported(f"{kind}: expressions")
+    if kind == "plane":
+        return _plane(table, dim)
+    if kind in ("curve", "surface"):
+        return _parametric(table, kind, dim, evaluate)
     raise _Unsupported(f"type {kind!r}" if kind else "no type")
+
+
+def _loops(lines: vtkPolyData, filled: bool) -> vtkPolyData:
+    """Closed curves from line segments, joined; with `filled`, their inside triangulated too (holes left out)."""
+    clean = vtkCleanPolyData()
+    clean.SetInputData(lines)
+    clean.SetTolerance(1e-6)  # of the size: float32 sources (the torus) repeat points to that
+    strip = vtkStripper()
+    strip.SetInputConnection(clean.GetOutputPort())
+    strip.JoinContiguousSegmentsOn()
+    strip.Update()
+    joined = strip.GetOutput()
+    pts = [joined.GetPoint(i) for i in range(joined.GetNumberOfPoints())]
+    loops: list[list[int]] = []
+    cells = joined.GetLines()
+    cells.InitTraversal()
+    ids = vtkIdList()
+    while cells.GetNextCell(ids):
+        loop = [ids.GetId(k) for k in range(ids.GetNumberOfIds())]
+        if loop[0] != loop[-1]:
+            loop.append(loop[0])
+        loops.append(loop)
+    out = _polydata(pts, lines=loops)
+    if not filled or not loops:
+        return out
+    tri = vtkContourTriangulator()
+    tri.SetInputData(out)
+    tri.Update()
+    return _append([out, tri.GetOutput()])
+
+
+def _section(solid: Preview, filled: bool) -> Preview:
+    """The section of a solid by the plane z = 0: how 2D runs take a 3D region."""
+    b = solid.poly.GetBounds()
+    plane = vtkPlane()
+    # A hair off z = 0, so that drawings with rings in that plane (a torus about an axis in it) cut cleanly
+    plane.SetOrigin(0.0, 0.0, 1e-7 * (math.dist(b[0::2], b[1::2]) or 1.0))
+    plane.SetNormal(0.0, 0.0, 1.0)
+    cut = vtkCutter()
+    cut.SetCutFunction(plane)
+    cut.SetInputData(solid.poly)
+    cut.Update()
+    poly = _loops(cut.GetOutput(), filled)
+    handles = [h for h in solid.handles if abs(h.position[2]) < 1e-12]
+    return Preview(2 if filled else 1, poly, handles=handles, note=solid.note)
+
+
+def _clip_polygon(pts: list[Vec], p: Vec, n: Vec) -> list[Vec]:
+    """The part of a convex polygon where (x - p) . n < 0."""
+    out: list[Vec] = []
+    for a, b in zip(pts, pts[1:] + pts[:1], strict=False):
+        fa, fb = _dot(_sub(a, p), n), _dot(_sub(b, p), n)
+        if fa < 0:
+            out.append(a)
+        if (fa < 0) != (fb < 0):
+            out.append(_add(a, _mul(_sub(b, a), fa / (fa - fb))))
+    return out
+
+
+def _half_space(p: Vec, n: Vec, bounds: Sequence[float], dim: int) -> vtkPolyData:
+    """The domain's part on a half-space's inside, (x - point) . normal < 0."""
+    x0, x1, y0, y1, z0, z1 = bounds
+    if dim == 2:
+        corners = [(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)]
+        return _closed_curve(_clip_polygon(corners, p, n), True)
+    cube = vtkCubeSource()
+    cube.SetBounds(x0, x1, y0, y1, z0, z1)
+    plane = vtkPlane()
+    plane.SetOrigin(*p)
+    plane.SetNormal(*_mul(n, -1.0))
+    planes = vtkPlaneCollection()
+    planes.AddItem(plane)
+    clip = vtkClipClosedSurface()
+    clip.SetInputConnection(cube.GetOutputPort())
+    clip.SetClippingPlanes(planes)
+    clip.Update()
+    return _source_output(clip)
+
+
+def _source_output(f: Any) -> vtkPolyData:
+    out = vtkPolyData()
+    out.DeepCopy(f.GetOutput())
+    return out
+
+
+def _box_of(polys: Sequence[vtkPolyData]) -> tuple[list[float], list[float]]:
+    lo, hi = [math.inf] * 3, [-math.inf] * 3
+    for poly in polys:
+        b = poly.GetBounds()
+        for i in range(3):
+            lo[i], hi[i] = min(lo[i], b[2 * i]), max(hi[i], b[2 * i + 1])
+    return lo, hi
+
+
+def _grid(lo: Sequence[float], hi: Sequence[float], dim: int, n: int) -> tuple[list[float], list[float], list[int]]:
+    """A grid of about n nodes along its longest side over the box, a node beyond it on every side."""
+    h = max(hi[i] - lo[i] for i in range(dim)) / n or 1.0
+    dims = [math.ceil((hi[i] - lo[i]) / h) + 3 if i < dim else 1 for i in range(3)]
+    origin = [lo[i] - h if i < dim else 0.0 for i in range(3)]
+    return origin, [h, h, h], dims
+
+
+def _nodes(origin: Sequence[float], spacing: Sequence[float], dims: Sequence[int]) -> np.ndarray:
+    """The grid's nodes in VTK's order (x fastest), as rows (x, y, z)."""
+    axes = [origin[i] + spacing[i] * np.arange(dims[i]) for i in range(3)]
+    z, y, x = np.meshgrid(axes[2], axes[1], axes[0], indexing="ij")
+    return np.stack([x.ravel(), y.ravel(), z.ravel()], axis=1)
+
+
+def _signed(p: Preview, nodes: np.ndarray, dim: int) -> np.ndarray:
+    """The signed distance of nodes to a solid drawing's boundary, negative inside."""
+    if dim == 3:
+        dist = vtkImplicitPolyDataDistance()
+        dist.SetInput(p.poly)
+        return np.array([dist.EvaluateFunction(*q) for q in nodes])
+    segs = []
+    lines = p.poly.GetLines()
+    lines.InitTraversal()
+    ids = vtkIdList()
+    while lines.GetNextCell(ids):
+        loop = [p.poly.GetPoint(ids.GetId(k))[:2] for k in range(ids.GetNumberOfIds())]
+        segs += list(itertools.pairwise(loop))
+    a = np.array([s[0] for s in segs])
+    b = np.array([s[1] for s in segs])
+    q = nodes[:, None, :2]
+    d = b - a
+    s = np.clip(np.einsum("ijk,jk->ij", q - a, d) / np.maximum(np.einsum("jk,jk->j", d, d), 1e-300), 0.0, 1.0)
+    near = np.sqrt(((q - (a + s[..., None] * d)) ** 2).sum(axis=2)).min(axis=1)
+    y = nodes[:, 1:2]
+    crosses = (a[:, 1] > y) != (b[:, 1] > y)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        xs = a[:, 0] + (y - a[:, 1]) * d[:, 0] / d[:, 1]
+    inside = (crosses & (nodes[:, 0:1] < xs)).sum(axis=1) % 2 == 1
+    out: np.ndarray = np.where(inside, -near, near)
+    return out
+
+
+def _level_set(
+    values: np.ndarray, origin: Sequence[float], spacing: Sequence[float], dims: Sequence[int], dim: int
+) -> vtkPolyData:
+    """The set where values < 0, from values at the grid's nodes: its closed surface (3D) or its closed curves,
+    filled (2D)."""
+    image = vtkImageData()
+    image.SetOrigin(*origin)
+    image.SetSpacing(*spacing)
+    image.SetDimensions(*dims)
+    image.GetPointData().SetScalars(numpy_to_vtk(np.ascontiguousarray(values, dtype=float), deep=1))
+    contour = vtkContourFilter()
+    contour.SetInputData(image)
+    contour.SetValue(0, 0.0)
+    contour.Update()
+    return contour.GetOutput() if dim == 3 else _loops(contour.GetOutput(), True)
+
+
+_BOOLEANS: dict[str, Preview] = {}  # drawn booleans, by their tables: a grid each, redrawn on every edit
+
+
+def _boolean(kind: str, parts: Sequence[Preview], dim: int) -> Preview:
+    """A union, intersection or difference of solids: the level set of their signed distances combined."""
+    polys = [p.poly for p in parts]
+    lo, hi = _box_of(polys if kind == "union" else polys[:1])
+    if kind == "intersection":
+        for poly in polys[1:]:
+            b = poly.GetBounds()
+            lo = [max(lo[i], b[2 * i]) for i in range(3)]
+            hi = [min(hi[i], b[2 * i + 1]) for i in range(3)]
+    origin, spacing, dims = _grid(lo, hi, dim, GRID[dim])
+    nodes = _nodes(origin, spacing, dims)
+    values = [_signed(p, nodes, dim) for p in parts]
+    if kind == "union":
+        f = np.minimum.reduce(values)
+    elif kind == "intersection":
+        f = np.maximum.reduce(values)
+    else:
+        f = np.maximum.reduce([values[0], *(-v for v in values[1:])])
+    return Preview(dim, _level_set(f, origin, spacing, dims, dim), note=f"{kind}: drawn on a grid")
+
+
+def _expression_values(
+    evaluate: Evaluate | None, text: Any, variables: Sequence[str], grid: Sequence[tuple[str, float, float, int]]
+) -> np.ndarray:
+    if not isinstance(text, str):
+        raise _Unsupported("an expression: missing")
+    if evaluate is None:
+        raise _Unsupported("an expression, which Mallard evaluates")
+    values = evaluate(text, variables, grid)
+    if values is None:
+        raise _Unsupported(f"{text!r} does not evaluate")
+    return np.array([math.nan if v is None else v for v in values], dtype=float)
+
+
+def _implicit(table: Mapping[str, Any], dim: int, bounds: Sequence[float], evaluate: Evaluate | None) -> Preview:
+    """An implicit region, f < 0, over the domain: f as Mallard evaluates it on a grid, at t = 0."""
+    lo, hi = bounds[0::2], bounds[1::2]
+    origin, spacing, dims = _grid(lo, hi, dim, GRID[dim])
+    names = "xyz"[:dim]
+    grid = [(c, origin[i], origin[i] + spacing[i] * (dims[i] - 1), dims[i]) for i, c in enumerate(names)][::-1]
+    f = _expression_values(evaluate, table.get("f"), ["x", "y", "z", "t"], grid)
+    f = np.where(np.isfinite(f), f, 1.0)
+    return Preview(dim, _level_set(f, origin, spacing, dims, dim), note="f evaluated by Mallard on a grid")
+
+
+def _plane(table: Mapping[str, Any], dim: int) -> Preview:
+    """A plane probe: a uniform grid between corners start and end, which share the coordinate along its normal
+    axis, with n_points ([n_1, n_2] in 3D) points along the others, ends included."""
+    a, b = _need(table, "start", "vector", dim), _need(table, "end", "vector", dim)
+    along = [d for d in range(dim) if a[d] != b[d]]
+    if len(along) != dim - 1:
+        raise _Unsupported("start and end must share exactly one coordinate")
+    raw = table.get("n_points")
+    counts = [raw] if isinstance(raw, int) and dim == 2 else raw
+    if not (isinstance(counts, list) and len(counts) == dim - 1 and all(isinstance(c, int) and c >= 2 for c in counts)):
+        raise _Unsupported("n_points: " + ("a count" if dim == 2 else "[n_1, n_2]"))
+    normal = next(d for d in range(dim) if d not in along)
+    lo = [min(a[d], b[d]) for d in range(3)]
+    hi = [max(a[d], b[d]) for d in range(3)]
+
+    def node(u: float, v: float) -> Vec:
+        x = [0.0, 0.0, 0.0]
+        x[normal] = a[normal]
+        x[along[0]] = lo[along[0]] + (hi[along[0]] - lo[along[0]]) * u
+        if dim == 3:
+            x[along[1]] = lo[along[1]] + (hi[along[1]] - lo[along[1]]) * v
+        return x[0], x[1], x[2]
+
+    n0, n1 = counts[0], counts[1] if dim == 3 else 1
+    samples = [node(i / (n0 - 1), j / (n1 - 1) if n1 > 1 else 0.0) for i in range(n0) for j in range(n1)]
+    handles = [Handle("start", "point", a), Handle("end", "point", b)]
+    if dim == 2:
+        return Preview(1, _open_curve([node(0, 0), node(1, 0)]), samples=samples, handles=handles)
+    return Preview(
+        2, _closed_curve([node(0, 0), node(1, 0), node(1, 1), node(0, 1)], True), samples=samples, handles=handles
+    )
+
+
+DRAWN = 64  # parameter values a curve or surface probe is drawn at, along each parameter
+
+
+def _parametric(table: Mapping[str, Any], kind: str, dim: int, evaluate: Evaluate | None) -> Preview:
+    """A curve probe x(s) (3D: and z) over s_range, or a surface x(u, v) over u_range and v_range: Mallard evaluates
+    the expressions, at the probe's samples and densely enough to draw it."""
+    names = "xyz"[: dim if kind == "curve" else 3]
+    params = ["s"] if kind == "curve" else ["u", "v"]
+    ranges = []
+    for p in params:
+        r = table.get(f"{p}_range", [0.0, 1.0])
+        if not (isinstance(r, list) and len(r) == 2 and all(number(v) is not None for v in r)):
+            raise _Unsupported(f"{p}_range: expected [a, b]")
+        ranges.append((float(r[0]), float(r[1])))
+    raw = table.get("n_points")
+    counts = [raw] if kind == "curve" else raw
+    if not (
+        isinstance(counts, list) and len(counts) == len(params) and all(isinstance(c, int) and c >= 2 for c in counts)
+    ):
+        raise _Unsupported("n_points: " + ("a count" if kind == "curve" else "[n_u, n_v]"))
+
+    def at(ns: Sequence[int]) -> np.ndarray:
+        grid = [(p, r[0], r[1], n) for p, r, n in zip(params, ranges, ns, strict=True)]
+        xs = [_expression_values(evaluate, table.get(c), params, grid) for c in names]
+        while len(xs) < 3:
+            xs.append(np.zeros_like(xs[0]))
+        return np.stack(xs, axis=1)
+
+    samples = [(float(q[0]), float(q[1]), float(q[2])) for q in at(counts)]
+    dense = [max(DRAWN, c) for c in counts]
+    pts = [(float(q[0]), float(q[1]), float(q[2])) for q in at(dense)]
+    if kind == "curve":
+        return Preview(1, _open_curve(pts), samples=samples)
+    nu, nv = dense
+    quads = [
+        [i * nv + j, i * nv + j + 1, (i + 1) * nv + j + 1, (i + 1) * nv + j]
+        for i in range(nu - 1)
+        for j in range(nv - 1)
+    ]
+    return Preview(2, _polydata(pts, polys=quads), samples=samples)
 
 
 def _points(raw: Any, dim: int, least: int) -> list[Vec] | None:
@@ -669,3 +988,23 @@ def _round(x: float) -> float:
     if x == 0 or not math.isfinite(x):
         return 0.0
     return float(f"{x:.6g}")
+
+
+def evaluator(eval_expression: Callable[..., dict[str, Any]]) -> Evaluate:
+    """An `Evaluate` by Mallard's `expression eval` (`Mallard.eval_expression`), remembering each grid's values: a
+    preview is redrawn on every edit, its expressions rarely change."""
+    cache: dict[tuple[str, tuple[str, ...], tuple[tuple[str, float, float, int], ...]], list[float] | None] = {}
+
+    def evaluate(
+        text: str, variables: Sequence[str], grid: Sequence[tuple[str, float, float, int]]
+    ) -> list[float] | None:
+        key = (text, tuple(variables), tuple(grid))
+        if key not in cache:
+            try:
+                reply = eval_expression("", text, grid, variables)
+            except Exception:  # noqa: BLE001 - a preview without its expression is left to the check
+                reply = {}
+            cache[key] = reply.get("values")
+        return cache[key]
+
+    return evaluate

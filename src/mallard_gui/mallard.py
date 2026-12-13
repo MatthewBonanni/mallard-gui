@@ -821,11 +821,15 @@ class Mallard:
             self._expressions = data if data is not None and data.get("schema") == EXPRESSIONS_SCHEMA else {}
         return self._expressions or None
 
-    def eval_expression(self, key: str, text: str, grid: Sequence[tuple[str, float, float, int]]) -> dict[str, Any]:
-        """`mallard expression eval`: `text` as key `key` reads it, by the solver's own evaluator, at every point of
-        the grid (per variable: start, stop, number of points; the first slowest); variables not on it are 0. In
-        the reply, `values` is None and `error` says why when the text does not compile."""
-        args = ["expression", "eval", "--key", key, "--expr", text, "--format", "json"]
+    def eval_expression(
+        self, key: str, text: str, grid: Sequence[tuple[str, float, float, int]], variables: Sequence[str] = ()
+    ) -> dict[str, Any]:
+        """`mallard expression eval`: `text` as key `key` reads it (or, given `variables`, as an expression of
+        those), by the solver's own evaluator, at every point of the grid (per variable: start, stop, number of
+        points; the first slowest); variables not on it are 0. In the reply, `values` is None and `error` says why
+        when the text does not compile."""
+        args = ["expression", "eval", "--expr", text, "--format", "json"]
+        args += ["--variables", ",".join(variables)] if variables else ["--key", key]
         for name, start, stop, n in grid:
             args += ["--grid", f"{name}={start!r}:{stop!r}:{n}" if n > 1 else f"{name}={start!r}"]
         out = self.run(args, cwd=Path.cwd())
