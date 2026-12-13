@@ -527,6 +527,7 @@ def parse_version(text: str) -> str:
 USAGE_ERROR = 2  # exit status of an unknown command or option: what a `mallard` older than a command answers
 INSTALL_VERIFY_SCHEMA = "mallard-install-verify"
 EXPRESSIONS_SCHEMA = "mallard-expressions"
+TEMPLATES_SCHEMA = "mallard-templates"
 EXPRESSION_EVAL_SCHEMA = "mallard-expression-eval"
 
 
@@ -565,6 +566,7 @@ class Mallard:
         self._version: str | None = None
         self._help: dict[str, str] = {}
         self._expressions: dict[str, Any] | None = None
+        self._templates: dict[str, Any] | None = None
         self._commands: dict[str, bool] = {}
         self._services: dict[str, MallardService] = {}
         self.case_input: Path | None = None  # the case requests without one start their session with
@@ -820,6 +822,27 @@ class Mallard:
             data = json_reply(out.stdout) if out.returncode == 0 else None
             self._expressions = data if data is not None and data.get("schema") == EXPRESSIONS_SCHEMA else {}
         return self._expressions or None
+
+    def templates(self) -> dict[str, Any] | None:
+        """`mallard list templates --format json` (`mallard-templates` v1), cached: the case templates of
+        `mallard new` and their groups; None from builds without it."""
+        if self._templates is None:
+            out = self.run(["list", "templates", "--format", "json"], cwd=Path.cwd(), kokkos=False)
+            data = json_reply(out.stdout) if out.returncode == 0 else None
+            ok = data is not None and data.get("schema") == TEMPLATES_SCHEMA and data.get("version") == 1
+            self._templates = data if ok and data is not None else {}
+        return self._templates or None
+
+    def new_case(self, template: str, directory: Path, quick: bool = False) -> Path:
+        """`mallard new TEMPLATE DIRECTORY [--quick]`: the template's case written to `directory` (new, or empty);
+        its input's path."""
+        directory = directory.resolve()
+        out = self.run(
+            ["new", template, directory.name, *(["--quick"] if quick else [])], cwd=directory.parent, kokkos=False
+        )
+        if out.returncode != 0:
+            raise MallardError(_last_error(out) or f"mallard new exited {out.returncode}")
+        return directory / "input.toml"
 
     def eval_expression(
         self, key: str, text: str, grid: Sequence[tuple[str, float, float, int]], variables: Sequence[str] = ()

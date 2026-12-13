@@ -27,6 +27,8 @@ and layout kept.
 - Undo and Redo (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step through edits; Revert to Saved is one of them.
 - Save As (Shift+Cmd/Ctrl+S) writes another input; outside the project it offers to copy the project's files
   (not its runs) beside it. Open (Cmd/Ctrl+O), Open Recent and New Project (Cmd/Ctrl+N) switch projects.
+- New Project starts from one of Mallard's ready-to-run cases, which `mallard new` writes (a quick, coarse
+  version on request), or from a blank input. A Mallard that does not list its templates makes a blank one.
 - Import Mesh (Shift+Cmd/Ctrl+I) sets `mesh.filename`. In the desktop app, dropping a mesh file on the window
   does the same, and dropping a project directory or input opens it.
 - Leaving unsaved edits asks Save, Don't Save or Cancel. Run asks Save and Run or Cancel: a run always starts
