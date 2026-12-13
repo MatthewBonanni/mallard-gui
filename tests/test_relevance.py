@@ -21,7 +21,7 @@ def test_a_point_probe_shows_its_keys_and_not_those_of_other_geometries(cylinder
     """It once listed boundary, boundary_type, end, start, copies, moment_center, n_points and pivot too."""
     shown = probe(cylinder_project, {"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]})
     assert {"name", "type", "point", "fields", "interval"} <= set(shown)
-    hidden = {"boundary", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
+    hidden = {"boundary", "boundary_type", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
     hidden |= {"angles", "center", "radius"}
     assert not hidden & set(shown), hidden & set(shown)
 
@@ -123,7 +123,7 @@ def stated_probe(project: Path, entry: dict[str, object]) -> dict[str, dict[str,
 def test_a_point_probe_shows_the_keys_mallard_says_it_reads(cylinder_project: Path) -> None:
     shown = stated_probe(cylinder_project, {"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]})
     assert {"name", "type", "point", "fields", "interval"} <= set(shown)
-    hidden = {"boundary", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
+    hidden = {"boundary", "boundary_type", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
     assert not hidden & set(shown), hidden & set(shown)
 
 
@@ -136,14 +136,23 @@ def test_keys_read_with_another_key_show_once_it_is_set(cylinder_project: Path) 
     assert "moment_center" not in region
 
 
-def test_a_stated_catalog_replaces_the_name_and_description_fallbacks(cylinder_project: Path) -> None:
-    """Where Mallard says nothing restricts a key, nothing the GUI guessed does: APPLIES_FALLBACK hid copies
-    from every probe without a region, and the name `fields` made any such key a field list."""
-    unrestricted = StatedCatalog({"probes.copies": {"for_types": [], "with": []}, "probes.fields": {"references": ""}})
-    s = session(cylinder_project, unrestricted)
-    new = s.add_entry("probes", values={"name": "p", "type": "point", "point": [2.0, 0.0]})
+def test_for_types_shows_a_key_where_mallard_read_it_and_never_hides_one(cylinder_project: Path) -> None:
+    """`for_types` lists the types Mallard's inputs had a key read under: known to apply, not complete. A type
+    it lists overrides the GUI's guesses; a type it leaves out hides nothing on that alone."""
+    point = {"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]}
+    assert "n_points" not in stated_probe(cylinder_project, point)  # APPLIES_FALLBACK: a point has one sample
+    s = session(cylinder_project, StatedCatalog({"probes.n_points": {"for_types": ["point"]}}))
+    new = s.add_entry("probes", values=point)
     s.case_catalog = None
-    assert "copies" in rows(s, f"el:{new}", new)
+    assert "n_points" in rows(s, f"el:{new}", new)
+    circle = {"name": "c", "type": "circle", "center": [2.0, 0.0], "radius": 0.5, "n_points": 8, "rotate": 30.0}
+    assert "pivot" in stated_probe(cylinder_project, circle)  # for_types lists only line
+
+
+def test_a_stated_catalog_replaces_the_name_fallbacks(cylinder_project: Path) -> None:
+    """The name `fields` made any such key a field list; Mallard's `references` says which are."""
+    s = session(cylinder_project, StatedCatalog({"probes.fields": {"references": ""}}))
+    new = s.add_entry("probes", values={"name": "p", "type": "point", "point": [2.0, 0.0]})
     assert s.field_catalog(f"{new}.fields") is None
     stated = StatedCatalog().list_keys()[0]
     assert stated is not None and stated["probes.fields"].references == "fields"

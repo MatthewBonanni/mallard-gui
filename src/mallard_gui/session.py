@@ -297,9 +297,9 @@ REQUIRED_NOTES = {
     "probes.fields": "Choose at least one field to sample",
 }
 REQUIRED_NOTE = "Required: the case can't run until this is set"
-# FALLBACK for catalogs before Mallard #1843 (no `references`, `for_types` or `with`): descriptions that say which
-# values of the table's `type` read a key, "(`line`, or without `type`) ...", or that it is an alternative to
-# another key, "Instead of `type`: ...", "Instead of, or with, `boundary`: ...".
+# Descriptions that say which values of the table's `type` read a key (Mallard's `for_types` only says where a key
+# is known to apply, so these still decide where it does not), "(`line`, or without `type`) ...", or that it is an
+# alternative to another key, "Instead of `type`: ...", "Instead of, or with, `boundary`: ...".
 FOR_VALUES = re.compile(r"^\((?P<list>(?:`[^`]+`|,|\s|or|and|without)+)\)")
 INSTEAD_OF = re.compile(r"^Instead of(?:, or with,)? (?:`(?P<key>[^`]+)`|a (?P<word>type)\b)")
 WHEN_TYPE = re.compile(r'^type = (?P<list>"[^"]+"(?:(?:, | or )"[^"]+")*)$')
@@ -315,7 +315,8 @@ ESSENTIAL_FALLBACK: dict[str, frozenset[str]] = {
     "statistics.conditional": frozenset({"fields", "variable", "bins", "range"}),
 }
 MORE_AT_LEAST = 3  # options behind "More options" only when they are this many; fewer stay in the list
-# FALLBACK for catalogs before Mallard #1843, which say nothing of when these apply: read only with some values
+# FALLBACK for catalogs without `with` (before Mallard #1843), and for n_points and the circle keys, which their
+# `for_types` cannot rule out: read only with some values
 # of the table, as `src/solver/probes.cpp` reads them. Each is (key, predicate on the entry, why not).
 APPLIES_FALLBACK: dict[str, tuple[Callable[[dict[str, Any]], bool], str]] = {
     "probes.n_points": (
@@ -560,8 +561,9 @@ class Session:
 
     def reads(self, path: str) -> frozenset[str] | None:
         """The keys a typed table reads, as Mallard reports them for this input: per kind where the input mixes
-        kinds (kept while the input fails), else the case catalog's; failing that, by the `for_types` of the
-        general catalog's keys. None when not known. A table the input leaves out has no type yet: its type alone."""
+        kinds (kept while the input fails), else the case catalog's. None when not known (the general catalog's
+        `for_types` says where a key is known to apply, not where it is not). A table the input leaves out has no
+        type yet: its type alone."""
         cp = self.catalog_key(path)
         table = self.doc.get(path)
         if table is None and cp in self.typed_paths():
@@ -573,17 +575,7 @@ class Session:
             found = self.entry_reads.get((cp, typed.signature(table)))
         elif self.case_catalog and not self.catalog_stale:
             found = frozenset(k.rpartition(".")[2] for k in self.catalog if k.rpartition(".")[0] == cp) or None
-        return found if found is not None else self._type_reads(cp, table)
-
-    def _type_reads(self, cp: str, table: dict[str, Any]) -> frozenset[str] | None:
-        """The keys of a table its type reads, from the general catalog's `for_types` (Mallard #1487); None when it
-        gives none for this type: a type its inputs do not exercise is unknown, not unread."""
-        kind = table.get("type")
-        keys = self._index().get(cp, [])
-        stated = {k: i.for_types for k in keys if (i := self.general.get(f"{cp}.{k}")) and i.for_types}
-        if not isinstance(kind, str) or not any(kind in types for types in stated.values()):
-            return None
-        return frozenset(k for k in keys if kind in stated.get(k, [kind]))
+        return found
 
     def refresh_species(self) -> None:
         """The mechanism's species, for composition editors and species names; a mechanism that does not load
@@ -1958,12 +1950,8 @@ class Session:
         info = self.general.get(key) or self.catalog.get(key)
         if info is None:
             return False
-        if info.for_types and self._exercised(key.rpartition(".")[0]) - set(info.for_types):
-            return True
         if WHEN_TYPE.match(info.when or ""):
             return True
-        if self.states_applicability():
-            return False
         m = FOR_VALUES.match(info.description)
         kind = self.general.get(key.rpartition(".")[0] + ".type") or self.catalog.get(key.rpartition(".")[0] + ".type")
         values = set(kind.values) if kind else set()
@@ -1995,10 +1983,10 @@ class Session:
 
     def irrelevant(self, path: str) -> str:
         """Why a key does not apply with the values its table has chosen, or "" when it does: the one test every
-        page's keys pass (`_table_groups`). From the catalog: the types that read it (`for_types`, `when`), the
-        keys of the entry it needs (`with`), what the case's catalog and gas model do not read. A catalog before
-        Mallard #1843 says less: then its description's "(`a`, `b`) ..." and "Instead of `type`", and
-        APPLIES_FALLBACK."""
+        page's keys pass (`_table_groups`). From the catalog: the keys of the entry it needs (`with`), the types
+        that read it (`when`, or its description's "(`a`, `b`) ..." and "Instead of `type`"), what the case's
+        catalog and gas model do not read, and APPLIES_FALLBACK for a catalog without `with`. A type in its
+        `for_types` is known to read it, whatever the description says."""
         segments = parse_path(path)
         if len(segments) < 2:
             return ""
@@ -2008,19 +1996,9 @@ class Session:
         info = self.general.get(key) or self.catalog.get(key)
         kind = table.get("type")
         stated = self.states_applicability()
+        # `for_types` is where a key is known to apply: it shows a key the guesses below would hide, never hides one
+        known = info is not None and (kind if isinstance(kind, str) else "") in info.for_types
         if info is not None:
-            types = list(info.for_types)
-            if stated and (kind or "") not in self._exercised(key.rpartition(".")[0]):
-                types = []  # a type no input of Mallard's catalog exercises: unknown, not unread
-            if not types and (m := WHEN_TYPE.match(info.when or "")):
-                types = re.findall(r'"([^"]+)"', m.group("list"))
-            if not stated and not types and (m := FOR_VALUES.match(info.description)):
-                listed = re.findall(r"`([^`]+)`", m.group("list"))
-                values = set(self._type_values(format_path(segments[:-1])))
-                if values and set(listed) & values:
-                    types = [t for t in listed if t != "type"] + ([""] if "without `type`" in m.group("list") else [])
-            if types and (kind or "") not in types:
-                return f"not read by a {kind} entry" if kind else f"read with type {', '.join(t for t in types if t)}"
             if info.read_with and not any(meets(table, k, v) for k, v in info.read_with):
                 return "read with " + " or ".join(f"{k} = {v}" if v else k for k, v in info.read_with)
             if m := WHEN_READS.match(info.when or ""):
@@ -2028,22 +2006,27 @@ class Session:
                 read = r"\b(?:" + "|".join(map(re.escape, names)) + r")\b"
                 if not any(re.search(read, v) for v in strings(table)):
                     return f"read when an expression of the entry reads {' or '.join(names)}"
-            if not stated and (m := INSTEAD_OF.match(info.description)):
+        if info is not None and not known:
+            types: list[str] = []
+            if m := WHEN_TYPE.match(info.when or ""):
+                types = re.findall(r'"([^"]+)"', m.group("list"))
+            if not types and (m := FOR_VALUES.match(info.description)):
+                listed = re.findall(r"`([^`]+)`", m.group("list"))
+                values = set(self._type_values(format_path(segments[:-1])))
+                if values and set(listed) & values:
+                    types = [t for t in listed if t != "type"] + ([""] if "without `type`" in m.group("list") else [])
+            if types and (kind or "") not in types:
+                return f"not read by a {kind} entry" if kind else f"read with type {', '.join(t for t in types if t)}"
+            if m := INSTEAD_OF.match(info.description):
                 other = m.group("key") or m.group("word")
                 if other == "type" and kind:
                     return f"an alternative to type, which is {kind}"
                 if other != "type" and other not in table and self.irrelevant(format_path([*segments[:-1], other])):
                     return f"an alternative to {other}, which does not apply"
-        fallback = None if stated else APPLIES_FALLBACK.get(key)
+        fallback = None if known or (stated and info is not None and info.read_with) else APPLIES_FALLBACK.get(key)
         if fallback and not fallback[0](table):
             return fallback[1]
         return self.unread_reason(path)
-
-    def _exercised(self, table: str) -> set[str]:
-        """The values of a table's type that read any of its keys in Mallard's catalog ("" for an entry without
-        one); a type none of its inputs exercises reads keys unknown."""
-        cp = self.catalog_key(table)
-        return {t for k in self._index().get(cp, []) if (i := self.general.get(f"{cp}.{k}")) for t in i.for_types}
 
     def _type_values(self, table: str) -> list[str]:
         cp = self.catalog_key(table)
