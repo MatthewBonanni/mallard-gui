@@ -17,7 +17,7 @@ from typing import Any
 
 from .csvseries import CsvSeries
 from .postjobs import _name
-from .units import CHOICES, Unit, UnitError, parse_unit
+from .units import CHOICES, Unit, UnitError, named, parse_unit
 
 # Snapshots `post extract` reads: restart files and snapshots of the whole mesh in mesh order.
 EXTRACTABLE = ("restart", "vtkhdf", "hdf5", "xdmf", "xmf", "h5")
@@ -181,4 +181,5 @@ def read_profile(text: str, path: str = "probe.csv", step: float | None = None) 
         x = [math.dist(first, [r[k] for k in coords]) for r in rows]
         x_unit = c.units.get("x", "m")
     columns = {n: [r[n] for r in rows] for n in c.variables}
-    return Profile(x_name, x, x_unit, columns, {n: c.units.get(n, "1") for n in columns}, chosen, times[chosen], steps)
+    units = {n: named(c.units.get(n, "1")) for n in columns}
+    return Profile(x_name, x, x_unit, columns, units, chosen, times[chosen], steps)

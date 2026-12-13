@@ -12,6 +12,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from .units import named
+
 COMPONENTS = ("_X", "_Y", "_Z")
 SURFACE = "surface probes"
 FACES = "a region of faces (a boundary zone, a surface)"
@@ -156,6 +158,7 @@ def pretty_units(units: str) -> str:
     """Mallard's unit text with its exponents raised (`kg m-3` as kg m⁻³); "" for a dimensionless field."""
     if units == "1":
         return ""
+    units = named(units)
     return re.sub(r"(?<=[A-Za-z])(-?\d+)\b", lambda m: m.group(1).translate(SUPERSCRIPT), units)
 
 

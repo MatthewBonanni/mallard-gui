@@ -6,11 +6,12 @@ digit separators but `_`)."""
 from __future__ import annotations
 
 import datetime
+import math
 from typing import Any
 
 from ..grouping import grouped
 
-__all__ = ["bytes_text", "duration", "grouped", "local_time", "number"]
+__all__ = ["bytes_text", "compact", "duration", "grouped", "local_time", "number"]
 
 
 def number(v: Any) -> str:
@@ -23,6 +24,17 @@ def number(v: Any) -> str:
     if abs(v) >= 1e5 or abs(v) < 1e-3:
         return f"{v:.3e}"
     return f"{v:.4g}"
+
+
+def compact(v: Any) -> str:
+    """A number short enough for a tile: 4 significant digits, past 1e4 or below 1e-2 as `9.999e4`."""
+    if not isinstance(v, float) or not math.isfinite(v):
+        return number(v)
+    text = f"{v:.4g}"
+    if v == 0 or (abs(v) >= 1e-2 and "e" not in text and abs(float(text)) < 1e4):
+        return text
+    mantissa, exponent = f"{v:.3e}".split("e")
+    return f"{mantissa.rstrip('0').rstrip('.')}e{int(exponent)}"
 
 
 def duration(seconds: Any) -> str:

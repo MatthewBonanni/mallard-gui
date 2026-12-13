@@ -15,6 +15,7 @@ from typing import Any
 
 from .analysis.report import periodic_pairs
 from .ui.fmt import bytes_text, duration, number
+from .units import named
 
 # Where each part of the check report goes besides the report tab's sections (a new part of the report is listed
 # here or summarized, or the coverage test fails)
@@ -300,7 +301,7 @@ def summarize(data: Mapping[str, Any], nondimensional: bool = False, throughput_
     for key, r in (data.get("resolution") or {}).items():
         if not isinstance(r, Mapping) or r.get("value") is None:
             continue
-        units = "" if nondimensional and r.get("units") not in ("wall units",) else str(r.get("units") or "")
+        units = "" if nondimensional and r.get("units") not in ("wall units",) else named(str(r.get("units") or ""))
         rows.append(
             Row(
                 str(r.get("quantity") or key),
@@ -319,7 +320,7 @@ def summarize(data: Mapping[str, Any], nondimensional: bool = False, throughput_
             continue
         st = "warn" if q.get("above_limit") else "ok"
         worst = (q.get("worst") or [{}])[0]
-        units = "" if q.get("units") == "dimensionless" else str(q.get("units") or "")
+        units = "" if q.get("units") == "dimensionless" else named(str(q.get("units") or ""))
         rows.append(
             Row(
                 str(q.get("name")),

@@ -50,8 +50,8 @@ from .export_panel import ExportPanel
 from .expression_builder import ExpressionBuilder
 from .file_watch import FileWatch
 from .fmt import bytes_text as _bytes
+from .fmt import compact, grouped, local_time
 from .fmt import duration as _duration
-from .fmt import grouped, local_time
 from .fmt import number as _fmt
 from .health_panel import HealthPanel
 from .icons import ICONS
@@ -1263,7 +1263,7 @@ class App:
         ]
         monitors = last.get("monitors") or {}
         tiles += [(k, v, st.unit("monitors", k) or "") for k, v in monitors.items() if isinstance(v, (int, float))]
-        s.stats = [{"k": k, "v": _fmt(v) if v is not None else "–", "u": u} for k, v, u in tiles][:12]
+        s.stats = [{"k": k, "v": compact(v) if v is not None else "–", "u": u} for k, v, u in tiles][:12]
         self.monitor.show(name, st, live)
         s.run_events = [
             {

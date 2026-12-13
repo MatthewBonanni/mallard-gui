@@ -226,7 +226,21 @@ def _tokens(text: str) -> list[str]:
     for a, b in _SUPERSCRIPTS.items():
         text = text.replace(a, b)
     text = text.replace("**", "^")
+    text = re.sub(r"(?<=[A-Za-zµμ°])(-?\d+)", r"^\1", text)  # Mallard's run logs write powers bare: "kg m-3"
     return re.findall(r"\(|\)|/|\*|\^-?\d+|[A-Za-zµμ°]+|\d+", text)
+
+
+# Derived SI units shown by their names, not their base units ("kg m-1 s-2" is Pa)
+NAMED = {(-1, 1, -2, 0, 0, 0): "Pa", (1, 1, -2, 0, 0, 0): "N", (2, 1, -2, 0, 0, 0): "J", (2, 1, -3, 0, 0, 0): "W"}
+
+
+def named(text: str) -> str:
+    """A unit as the GUI shows it: a derived SI unit by its name, any other as written."""
+    try:
+        u = parse_unit(text)
+    except UnitError:
+        return text
+    return NAMED.get(u.dim, text) if u.factor == 1 and u.offset == 0 else text
 
 
 def parse_unit(text: str) -> Unit:

@@ -29,7 +29,7 @@ from ..setup.geometry import Handle, Preview, Vec
 from ..setup.inflow import Faces, faces_of, legend
 from ..sizing import Point, charts, headline, point_of, rank_counts
 from ..throughput import TIME_CAP, WARMUP_INTERVALS, Cancelled, Summary, rate
-from ..units import UnitError
+from ..units import UnitError, named
 from ..view.live_cells import LiveCells
 from ..view.overlay import SetupOverlay, speed_gradient
 from ..view.scene import label_of
@@ -692,7 +692,7 @@ class SetupTools:
             "section": section or "run",
             "leaf": leaf,
             "value": confirmed.get(key, _text(current_value(data, key))),
-            "units": "" if self.session.nondimensional else units,
+            "units": "" if self.session.nondimensional else named(units),
             "help": str(info.get("help") or ""),
             "placeholder": "steps" if info.get("type") == "count" else ("e.g. 2h" if units else ""),
         }

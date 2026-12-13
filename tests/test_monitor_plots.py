@@ -82,3 +82,15 @@ def test_a_zoom_reads_its_window_once_while_the_run_goes_on(run: Path, reads: li
     x = m.state[KEYS[0]]["series"][0]["x"]
     assert x[0] == 0 and x[-1] > 0.01 * N  # the whole run again
     assert m.state[KEYS[0]]["live"] and m.state[KEYS[0]]["range"] == "monitor_range"
+
+
+def test_curves_of_different_units_name_theirs_and_the_axis_claims_none() -> None:
+    from mallard_gui.csvseries import CsvSeries
+    from mallard_gui.ui.monitor_plots import profile_spec
+
+    c = CsvSeries("./solut/probe_wall.csv")
+    for line in ("step,t,s,p,Mach", "# units: 1,s,m,kg m-1 s-2,1", "1,0.1,0,10,0.5", "1,0.1,1,11,0.6"):
+        c.add_line(line)
+    spec = profile_spec(c)
+    assert [cv.label for cv in spec.curves] == ["p (Pa)", "Mach (nd)"]
+    assert spec.ylabel == "value"

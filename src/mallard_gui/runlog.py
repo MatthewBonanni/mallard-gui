@@ -16,6 +16,7 @@ from typing import Any
 
 from .csvseries import TRUNCATED, CsvFollower, CsvSeries, csv_files
 from .history import History
+from .units import named
 
 SCHEMAS = ("mallard-run-log", "mallard-run")
 MIN_VERSION, MAX_VERSION = 2, 3
@@ -73,7 +74,7 @@ class RunState:
         if isinstance(units, dict):
             u = units.get(name)
             if isinstance(u, str) and u != "1":
-                return u
+                return named(u)
         return ""
 
     def add(self, record: dict[str, Any], offset: int = -1) -> None:
