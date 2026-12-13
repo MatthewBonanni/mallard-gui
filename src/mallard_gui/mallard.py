@@ -1281,3 +1281,80 @@ def file_info(run: Exec, mallard: Sequence[str], path: str) -> dict[str, Any]:
 def local_exec(argv: Sequence[str]) -> tuple[int, bytes, bytes]:
     proc = subprocess.run(list(argv), capture_output=True, timeout=300, check=False)
     return proc.returncode, proc.stdout, proc.stderr
+
+
+# `mallard ctl`: a request to a run wherever it runs, answered as JSON (schema mallard-run-control).
+CTL_TIMEOUT = 60.0
+
+
+@dataclass
+class ControlReply:
+    """Mallard's answer to a control request. `status`: the result's (done, accepted, refused, sent), `error` when
+    no answer came (no route, the run ended, the timeout passed), or `written` for a control file."""
+
+    ok: bool
+    status: str
+    text: str
+    route: str = ""
+    restart: str = ""
+    hint: list[str] = field(default_factory=list)  # the command to run where a route's program is
+    applied: dict[str, str] = field(default_factory=dict)  # set: the settings the run applied, by key
+
+
+def ctl_control(run: Exec, mallard: Sequence[str]) -> dict[str, Any] | None:
+    """The `control` of `mallard version --format json` when this Mallard's `ctl` finds its own way to a run and
+    answers as JSON (it lists `routes`); None for older builds, which have control files only."""
+    try:
+        code, out, _ = run([*mallard, "version", "--format", "json"])
+    except (OSError, subprocess.SubprocessError):
+        return None
+    data = json_reply(out.decode("utf-8", "replace")) if code == 0 else None
+    control = data.get("control") if data else None
+    return dict(control) if isinstance(control, dict) and "routes" in control else None
+
+
+def ctl_args(
+    run_dir: str,
+    action: str,
+    settings: Mapping[str, str] | None = None,
+    timeout: float = CTL_TIMEOUT,
+    wait: str = "done",
+) -> list[str]:
+    assignments = [f"{k}={v}" for k, v in (settings or {}).items()]
+    return ["ctl", run_dir, action, *assignments, "--wait", wait, "--timeout", f"{timeout:g}", "--format", "json"]
+
+
+def ctl_reply(code: int, out: bytes, err: bytes) -> ControlReply:
+    """What `mallard ctl --format json` answered: the run's last reply, or the error Mallard gave."""
+    data = json_reply(out.decode("utf-8", "replace"))
+    if data is None:
+        text = (err or out).decode("utf-8", "replace").strip()
+        return ControlReply(False, "error", text or f"mallard ctl: exit {code}")
+    error = data.get("error")
+    if isinstance(error, dict):
+        extra = error.get("data")
+        route_hint = extra.get("route_hint") if isinstance(extra, dict) else None
+        hint = route_hint.get("argv") or [] if isinstance(route_hint, dict) else []
+        return ControlReply(False, "error", str(error.get("message", "")), hint=[str(a) for a in hint])
+    status = str(data.get("status", ""))
+    replies = [r for r in data.get("replies") or [] if isinstance(r, dict)]
+    last: dict[str, Any] = replies[-1] if replies else {}
+    result = last.get("result")
+    restart = result.get("restart") if isinstance(result, dict) else None
+    path = str(restart.get("path", "")) if isinstance(restart, dict) else ""
+    settings = result.get("settings") if isinstance(result, dict) else None
+    applied = {
+        str(x["key"]): str(x.get("value", ""))
+        for x in settings or []
+        if isinstance(x, dict) and x.get("applied") and x.get("key")
+    }
+    if status == "sent":
+        text = f"sent by {data.get('route')}; the run log is not visible here to confirm it"
+    elif last.get("message"):
+        text = str(last["message"]).strip().replace("\n", "; ")
+    elif status == "accepted":
+        text = f"accepted at step {last.get('step')}"
+    else:
+        text = status
+    ok = status != "refused" and code == 0
+    return ControlReply(ok, status, text, str(data.get("route", "")), path, applied=applied)

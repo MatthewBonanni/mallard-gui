@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,12 @@ class StubBackend(Backend):
 
     def cancel(self, job: Job) -> None:
         pass
+
+    def exec(self, argv: Sequence[str]) -> tuple[int, bytes, bytes]:
+        return 2, b"", b""
+
+    def mallard_command(self) -> list[str]:
+        return ["mallard"]
 
 
 @pytest.fixture

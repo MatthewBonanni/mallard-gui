@@ -38,6 +38,7 @@ from .live import CONTROL_FILE_INTERVAL
 from .mallard import (
     EXPRESSIONS_GUIDE,
     CheckReport,
+    ControlReply,
     Diagnostic,
     KeyInfo,
     Mallard,
@@ -801,10 +802,13 @@ class Session:
                     why += refused
         return {"can_continue": not why, "continue_why": why, "continue_refused": refused}
 
-    def run_controls(self) -> dict[str, bool]:
-        """The controls of a running run this build's runs answer (`initialize`'s control files)."""
+    def run_controls(self, name: str) -> dict[str, Any]:
+        """The controls run `name` answers: every request through `mallard ctl` where its Mallard has it, else the
+        control files of this build's runs (`initialize`'s)."""
+        if self.run_backend(name).ctl is not None:
+            return {"stop": True, "checkpoint": True, "via": "mallard ctl"}
         caps = self.mallard.capabilities()
-        return {"stop": caps.control_file("STOP"), "checkpoint": caps.control_file("CHECKPOINT")}
+        return {"stop": caps.control_file("STOP"), "checkpoint": caps.control_file("CHECKPOINT"), "via": "file"}
 
     def preload_throughput(self) -> Throughput:
         """The throughput the cost uses before any is measured or given: this project's earlier runs', else the
@@ -2871,7 +2875,8 @@ class Session:
             restart = converted or self.verified_restart(record, self._restart_entry(record, restart_path))
         name = self.project.new_run_name(self.input_path.stem)
         run_dir = self.project.root / "runs" / name
-        settings = [f"control_file_interval={CONTROL_FILE_INTERVAL}"] if self.mallard.capabilities().set_file else []
+        polls = self.backend.ctl is None and self.mallard.capabilities().set_file
+        settings = [f"control_file_interval={CONTROL_FILE_INTERVAL}"] if polls else []
         spec = RunSpec(
             name=name,
             input_file=self.input_path,
@@ -3229,13 +3234,17 @@ class Session:
             viewer.close()
         self.viewers.clear()
 
-    def stop_run(self, name: str) -> None:
-        run = self.active[name]
-        (run.backend or self.backend).stop(run.job)
+    def run_backend(self, name: str) -> Backend:
+        run = self.active.get(name)
+        return (run.backend if run else None) or self.backend
 
-    def checkpoint_run(self, name: str) -> None:
-        run = self.active[name]
-        (run.backend or self.backend).checkpoint(run.job)
+    def stop_run(self, name: str, wait: str = "done") -> ControlReply:
+        """A restart and the final output, then the run ends: Mallard's answer once it has (`wait="done"`) or
+        once it has the request (`"accepted"`)."""
+        return self.run_backend(name).stop(self.active[name].job, wait)
+
+    def checkpoint_run(self, name: str) -> ControlReply:
+        return self.run_backend(name).checkpoint(self.active[name].job)
 
 
 def expression_of(variables: list[str]) -> str:

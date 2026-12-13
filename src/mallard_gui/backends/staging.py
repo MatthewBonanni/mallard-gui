@@ -10,17 +10,17 @@ from ..input_doc import InputDocument, format_path
 CONTROL_INTERVAL = 10
 
 
-def run_input(input_file: Path, absolute_paths: bool) -> str:
+def run_input(input_file: Path, absolute_paths: bool, control_files: bool = False) -> str:
     """The text of the run directory's `input.toml`.
 
-    TODO(#1316, PR #1334): `--set run.control_file_interval=N` would leave the input untouched; until then the
-    run's copy turns control files on, so STOP and CHECKPOINT work, when the input leaves them off.
+    `control_files`: for a Mallard whose `ctl` does not reach its runs, the run's copy turns control files on, so
+    STOP and CHECKPOINT work, when the input leaves them off.
     TODO(#1256): with file roles in the catalog, only file keys would be rewritten; until then any
     relative string naming an existing file or directory beside the input is made absolute, so it
     still resolves from the run directory (outputs, which do not exist yet, stay relative).
     """
     doc = InputDocument(input_file, input_file.read_text(encoding="utf-8"))
-    if not doc.get("run.control_file_interval"):
+    if control_files and not doc.get("run.control_file_interval"):
         doc.set("run.control_file_interval", CONTROL_INTERVAL)
     if absolute_paths:
         base = input_file.parent.resolve()

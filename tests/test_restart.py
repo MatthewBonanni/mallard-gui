@@ -15,6 +15,7 @@ from .conftest import FakeMallard
 # Each part writes a restart and stops, as a STOP request would; a continuation waits a second first, so
 # the GUI sees the earlier part's end record before the new start record.
 FAKE_RUN = r"""#!/bin/sh
+[ "$1" = version ] && exit 2  # a Mallard without `ctl` routes
 restart=""
 while [ $# -gt 0 ]; do [ "$1" = --restart ] && restart=$2; shift; done
 n=$(cat mallard.jsonl 2>/dev/null | grep -c '"type":"start"')

@@ -1,7 +1,8 @@
-"""Changing a running run's settings: the keys this build's `mallard ctl set` takes, spelled for the run's own
-input (`write_data.<prefix or index>.interval` -> `write_data.flow.interval`), sent over the run's control
-socket from its node or as a SET file from anywhere its directory is visible. The run log is the reply:
-`set` events for applied settings, `W-SET-REFUSED` warnings for refused ones.
+"""Changing a running run's settings: the keys the run's `mallard ctl set` takes, spelled for the run's own
+input (`write_data.<prefix or index>.interval` -> `write_data.flow.interval`), sent by `mallard ctl` where the
+run's Mallard reaches it from anywhere (its reply says what was applied). Older builds: over the run's control
+socket from its node, or as a SET file from anywhere its directory is visible, the run log the reply (`set`
+events for applied settings, `W-SET-REFUSED` warnings for refused ones).
 
 Every call to Mallard goes through `Mallard`; this module only decides which channel and what to send.
 """
@@ -10,10 +11,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .backends.base import Backend, Job
 from .mallard import Capabilities, Mallard, write_set_file
 
 SOCKET = "mallard.sock"
@@ -78,6 +80,7 @@ class Reply:
     ok: bool
     channel: str  # "mallard ctl" | "SET file" | ""
     text: str  # Mallard's reply as written, or what is missing
+    applied: dict[str, str] = field(default_factory=dict)  # what the run confirmed it applied, by key
 
 
 class LiveControl:
@@ -85,25 +88,50 @@ class LiveControl:
         self.mallard = mallard
         self.capabilities = capabilities
 
-    def channel(self, run_dir: Path) -> str:
-        """The socket when this machine runs rank 0 (it is there), else a SET file when the build polls one."""
+    def channel(self, backend: Backend, run_dir: Path | None) -> str:
+        """`mallard ctl` where the run's Mallard reaches its runs from anywhere; for older builds, the socket when
+        this machine runs rank 0 (it is there), else a SET file when the build polls one. `run_dir`: the run's
+        directory on this machine, None for a remote run."""
+        if backend.ctl is not None:
+            return "mallard ctl"
+        if run_dir is None:
+            return ""
         caps = self.capabilities
         if (run_dir / SOCKET).exists() and (caps.source != "initialize" or "set" in caps.commands):
             return "mallard ctl"
         return "SET file" if self.capabilities.set_file else ""
 
-    def apply(self, run_dir: Path, settings: Mapping[str, str], allowed: Sequence[str]) -> Reply:
+    def apply(
+        self, backend: Backend, job: Job, run_dir: Path | None, settings: Mapping[str, str], allowed: Sequence[str]
+    ) -> Reply:
         refused = [k for k in settings if k not in allowed]
         if refused:
             return Reply(False, "", f"not settable while running: {', '.join(refused)}")
-        channel = self.channel(run_dir)
-        if channel == "mallard ctl":
+        channel = self.channel(backend, run_dir)
+        if backend.ctl is not None:
+            reply = backend.request(job, "set", settings)
+            return Reply(reply.ok, channel, reply.text, reply.applied)
+        if run_dir is not None and channel == "mallard ctl":
             out = self.mallard.ctl_set(run_dir, settings)
             return Reply(out.returncode == 0, channel, (out.stdout + out.stderr).strip())
-        if channel == "SET file":
+        if run_dir is not None and channel == "SET file":
             write_set_file(run_dir, settings)
             return Reply(True, channel, "written; the run log answers within control_file_interval steps")
+        if run_dir is None:
+            return Reply(False, "", "this Mallard's ctl does not reach remote runs")
         return Reply(False, "", "no control socket here, and this Mallard has no SET file (PR #1334)")
+
+
+def live_values(events: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """The settings a run has applied while running, from its run log's `set` events (`t_stop=200000`), the
+    latest of each key last."""
+    out: dict[str, str] = {}
+    for e in events:
+        if e.get("kind") == "set":
+            key, sep, value = str(e.get("setting") or "").partition("=")
+            if sep:
+                out[key.strip()] = value.strip()
+    return out
 
 
 def set_replies(events: Sequence[Mapping[str, Any]], warnings: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:

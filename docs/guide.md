@@ -159,14 +159,21 @@ Run (bottom right of Case setup) opens the Run dialog.
 - The right column shows max cells per rank, ranks to fit, wall time, rank- or GPU-hours, memory per rank, and
   plots against rank count; click a point to set the ranks.
 
-Each run gets `runs/<input>-<N>/`, with a copy of the input that sets `run.control_file_interval` (for Stop and
-Checkpoint) and makes relative file paths absolute. A run outlives the GUI; the next session picks it up.
+Each run gets `runs/<input>-<N>/`, with a copy of the input that makes relative file paths absolute (and, for a
+Mallard whose `mallard ctl` does not reach its runs, sets `run.control_file_interval` for Stop and Checkpoint). A
+run outlives the GUI; the next session picks it up.
 
 ## Monitor a run
 
 Select a run on the Runs page.
 
-- **Stop** writes a `STOP` control file (a restart and the final output, then exit); **Checkpoint** a `CHECKPOINT`.
+- **Stop** (a restart and the final output, then exit) and **Checkpoint** (a restart now) go through `mallard ctl`,
+  run where the run's files are (this machine, the remote's login node, the Kubernetes helper pod), which finds
+  its way to the run. The run's answer shows under the header: the step and the restart file, or why not (the run
+  ended, no route reached it, no answer within 60 s). With a Mallard whose `ctl` has no routes, they write `STOP`
+  and `CHECKPOINT` control files instead.
+- **Control** changes the run's settable keys (`n_steps`, `t_stop`, output intervals) while it runs, through
+  `mallard ctl set`, on this machine or a remote; Mallard's reply says what changed.
 - **Continue** resumes a run that ended stopped, by signal or at its wall-time limit, in its own directory from
   its last restart (SHA-256 checked first); its run log, CSV files and snapshot series are appended to.
 - **Restart from** starts a new run of the case's current input from this run's last restart.

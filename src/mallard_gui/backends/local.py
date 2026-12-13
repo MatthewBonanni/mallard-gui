@@ -6,9 +6,10 @@ import json
 import os
 import signal
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
-from ..mallard import THREADS
+from ..mallard import THREADS, local_exec
 from .base import RUN_LOG, Backend, Job, JobState, RunSpec, check_request
 from .staging import run_input
 
@@ -31,7 +32,8 @@ class LocalBackend(Backend):
                 raise FileNotFoundError(f"{run_dir}: no input.toml to continue")
         else:
             run_dir.mkdir(parents=True, exist_ok=False)
-            (run_dir / "input.toml").write_text(run_input(spec.input_file, absolute_paths=True), encoding="utf-8")
+            text = run_input(spec.input_file, absolute_paths=True, control_files=self.ctl is None)
+            (run_dir / "input.toml").write_text(text, encoding="utf-8")
         cmd = [str(self.mallard), "-i", "input.toml", f"--kokkos-num-threads={spec.threads or self.threads}"]
         if spec.restart:
             cmd += ["--restart", spec.restart]
@@ -76,6 +78,12 @@ class LocalBackend(Backend):
 
     def control(self, job: Job, request: str) -> None:
         (Path(job.run_dir) / check_request(request)).touch()
+
+    def exec(self, argv: Sequence[str]) -> tuple[int, bytes, bytes]:
+        return local_exec(argv)
+
+    def mallard_command(self) -> list[str]:
+        return [str(self.mallard)]
 
     def cancel(self, job: Job) -> None:
         proc = self._procs.get(job.id)

@@ -28,6 +28,7 @@ from .conftest import FIXTURES
 from .runs import make_run
 
 FAKE_KUBECTL = str(FIXTURES / "fake-kubectl")
+FAKE_CTL = str(FIXTURES / "fake-mallard-ctl")
 
 
 @pytest.fixture
@@ -108,7 +109,7 @@ def test_job_manifest(tmp_path: Path, kube: Path) -> None:
 
 
 def test_submit_writes_input_and_job_and_applies(tmp_path: Path, kube: Path, cylinder_project: Path) -> None:
-    b = K8sBackend(k8s_remote(tmp_path))
+    b = K8sBackend(k8s_remote(tmp_path, mallard=str(tmp_path / "mallard-without-ctl")))
     run_dir = tmp_path / "vol" / "runs" / "input-1"
     job = b.submit(RunSpec("input-1", cylinder_project / "input.toml", str(run_dir)))
     assert job.backend == "k8s" and job.id.startswith("gui-test-input-1-")
@@ -120,7 +121,7 @@ def test_submit_writes_input_and_job_and_applies(tmp_path: Path, kube: Path, cyl
 
 
 def test_read_control_cancel_and_logs(tmp_path: Path, kube: Path) -> None:
-    b = K8sBackend(k8s_remote(tmp_path))
+    b = K8sBackend(k8s_remote(tmp_path, mallard=str(tmp_path / "mallard-without-ctl")))
     run = tmp_path / "vol" / "runs" / "r"
     run.mkdir(parents=True)
     (run / "mallard.jsonl").write_bytes(b'{"type":"start"}\n')
@@ -132,6 +133,19 @@ def test_read_control_cancel_and_logs(tmp_path: Path, kube: Path) -> None:
     b.cancel(job)
     assert "delete job gui-test-r-1234" in (tmp_path / "kube.log").read_text()
     assert "fake log" in b.logs(job)
+
+
+def test_pod_runs_are_controlled_by_kubectl_exec_from_here(tmp_path: Path, kube: Path) -> None:
+    """The helper pod's `mallard ctl` cannot reach the run's pod; the command it names runs here instead."""
+    b = K8sBackend(k8s_remote(tmp_path, mallard=FAKE_CTL))
+    run = tmp_path / "vol" / "runs" / "r"
+    run.mkdir(parents=True)
+    hint = ["kubectl", "exec", "-n", "ns", "gui-test-r-pod", "--", FAKE_CTL, "ctl", "--direct", str(run), "stop"]
+    unreachable = {"error": {"code": -32004, "message": "no route", "data": {"route_hint": {"argv": hint}}}}
+    (run / "ctl-reply.json").write_text(json.dumps(unreachable))
+    reply = b.stop(Job("gui-test-r-1234", str(run), "k8s"))
+    assert reply.ok and reply.restart == "restart_000012.restart" and not (run / "STOP").exists()
+    assert f"exec -n ns gui-test-r-pod -- {FAKE_CTL} ctl --direct {run} stop" in (tmp_path / "kube.log").read_text()
 
 
 @pytest.mark.parametrize(

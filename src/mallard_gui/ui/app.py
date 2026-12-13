@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import inspect
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from importlib import metadata, resources
 from pathlib import Path
 from typing import Any
@@ -24,9 +24,10 @@ from trame_common.obj.component import can_be_decorated
 from trame_server import Server
 
 from .. import loading
+from ..backends.ssh import RemoteError
 from ..checkinfo import diagnostic_text, suggestions
 from ..export import safe_name
-from ..mallard import Diagnostic, Mallard, MallardError, Superseded
+from ..mallard import ControlReply, Diagnostic, Mallard, MallardError, Superseded
 from ..pagelog import PageLog
 from ..project import RunRecord
 from ..runlog import RunState
@@ -1180,15 +1181,26 @@ class App:
             record = self.session.project.run(name)
             self._show_run(name, self.session.open_run(record))
 
-    def stop_run(self) -> None:
-        if self.state.run_sel in self.session.active:
-            self.session.stop_run(self.state.run_sel)
-            self.state.run = {**self.state.run, "requested": "stop requested: STOP file written"}
+    async def stop_run(self) -> None:
+        await self._control_run("stop", self.session.stop_run)
 
-    def checkpoint_run(self) -> None:
-        if self.state.run_sel in self.session.active:
-            self.session.checkpoint_run(self.state.run_sel)
-            self.state.run = {**self.state.run, "requested": "checkpoint requested: CHECKPOINT file written"}
+    async def checkpoint_run(self) -> None:
+        await self._control_run("checkpoint", self.session.checkpoint_run)
+
+    async def _control_run(self, action: str, send: Callable[[str], ControlReply]) -> None:
+        """Send the request and show Mallard's answer once the run has acted on it, or why it has not."""
+        name = self.state.run_sel
+        if name not in self.session.active:
+            return
+        self.state.run = {**self.state.run, "requested": f"{action} requested: waiting for the run", "refused": False}
+        try:
+            reply = await asyncio.to_thread(send, name)
+        except (OSError, RemoteError) as e:
+            reply = ControlReply(False, "error", str(e))
+        text = reply.text if reply.ok else f"{action} not done: {reply.text}"
+        with self.state:
+            if self.state.run.get("name") == name:
+                self.state.run = {**self.state.run, "requested": text, "refused": not reply.ok}
 
     def set_plot(self, index: int, source: str) -> None:
         choice = list(self.state.plot_choice)
@@ -1212,11 +1224,12 @@ class App:
             "progress": round(100 * st.progress, 1),
             "active": live,
             **self.session.continue_state(record, live),
-            "controls": self.session.run_controls(),
+            "controls": self.session.run_controls(name),
             "can_restart": not live and bool(record.last_restart.get("path")),
             "restart": str(record.last_restart.get("path", "")),
             "parts": st.starts,
             "requested": s.run.get("requested", "") if s.run.get("name") == name else "",
+            "refused": bool(s.run.get("refused")) if s.run.get("name") == name else False,
             "text": (
                 f"t {_fmt(last.get('t', 0))} · {100 * st.progress:.1f} % · "
                 f"{_fmt(1000 * (last.get('wall_per_step') or 0))} ms/step"
@@ -2121,7 +2134,6 @@ class App:
             with html.Div(classes="run-head", v_if="run_sel"):
                 html.Span("{{ run.name }}", classes="name")
                 html.Span("{{ run.status }}", classes=("['pill', run.status]",))
-                html.Span("{{ run.requested }}", classes="muted requested", title=("run.requested",))
                 html.Div(classes="grow")
                 with html.Button(
                     classes="btn",
@@ -2149,7 +2161,10 @@ class App:
                     classes="btn",
                     click=self.checkpoint_run,
                     disabled=("!run.active || !(run.controls || {}).checkpoint",),
-                    title="Write a CHECKPOINT control file",
+                    title=(
+                        "(run.controls || {}).via === 'mallard ctl' ? 'Write a restart file now; mallard ctl shows "
+                        "the run\\'s answer' : 'Write a CHECKPOINT control file'",
+                    ),
                 ):
                     html.Span(v_html="icons.bookmark")
                     html.Span("Checkpoint")
@@ -2157,10 +2172,19 @@ class App:
                     classes="btn danger",
                     click=self.stop_run,
                     disabled=("!run.active || !(run.controls || {}).stop",),
-                    title="Write a STOP control file: a restart and the final output, then exit",
+                    title=(
+                        "((run.controls || {}).via === 'mallard ctl' ? 'mallard ctl stop' : 'Write a STOP control "
+                        "file') + ': a restart and the final output, then exit'",
+                    ),
                 ):
                     html.Span(v_html="icons.stop")
                     html.Span("Stop")
+            html.Div(
+                "{{ run.requested }}",
+                classes=("['run-reply', 'mono', run.refused ? 'refused' : 'muted']",),
+                role="status",
+                v_if="run_sel && run.requested",
+            )
             with html.Div(classes="progress", v_if="run_sel"):
                 html.Div(style=("{width: (run.progress || 0) + '%'}",))
             html.Div("{{ run.text }}", classes="progress-text", v_if="run_sel")
