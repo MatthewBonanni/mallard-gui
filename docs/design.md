@@ -37,6 +37,7 @@ request gets the fallback.
 | Request or field | Used for | Fallback |
 |---|---|---|
 | `initialize` | live-settable keys (Control tab), control files (Stop, Checkpoint), socket commands, devices | `check --help`, `ctl --help` |
+| `version --format json` `control.routes`, where the run's files are | Stop, Checkpoint and Set through `mallard ctl --format json`, with the run's answer; the settable keys of a remote's Mallard | control files (`STOP`, `CHECKPOINT`, `SET`), and Set for local runs only |
 | `units.catalog` | units, prefixes, exact factors, each dimension's selector | the bundled table in `units.py` |
 | `case.boundary_values` | inflow arrows at every face, with the editor's unsaved text | the entry's own values; `u` expressions sampled here; estimates from the initial state |
 | `case.view` frames | where a boundary's u starts and which way it grows | start points parsed from the check's text |

@@ -427,7 +427,8 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
 .body.remotes td.path { white-space: normal; word-break: break-all; }
 .rm-path { font-size: 10px; }
 .rm-path > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.run-head .requested { font-size: 11px; min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-reply { padding: var(--m-space-2) var(--m-space-5); font-size: var(--m-small); overflow-wrap: anywhere; }
+.run-reply.refused { color: var(--m-danger); }
 
 /* Results viewer */
 .body.results { --left: var(--results-left, 250px); --right: var(--results-right, 360px); }

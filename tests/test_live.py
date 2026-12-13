@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
+from mallard_gui.backends.base import Job
 from mallard_gui.live import LiveControl, current_value, set_replies, settable_keys
 from mallard_gui.mallard import Capabilities, Completed, capabilities_from_help
 
@@ -38,22 +40,26 @@ class Ctl:
         return Completed(0, "set t_stop=200\n", "", 0.0)
 
 
-def test_the_socket_wins_and_a_set_file_is_the_fallback(tmp_path: Path) -> None:
+OLD_BUILD = SimpleNamespace(ctl=None)  # a backend whose Mallard's ctl has no routes
+JOB = Job("1", "/r", "local")
+
+
+def test_old_builds_use_the_socket_here_and_a_set_file_as_the_fallback(tmp_path: Path) -> None:
     ctl = Ctl()
     live = LiveControl(ctl, Capabilities(set_file=True))  # type: ignore[arg-type]
     allowed = settable_keys(PATTERNS, DATA)
-    reply = live.apply(tmp_path, {"t_stop": "200"}, allowed)
+    reply = live.apply(OLD_BUILD, JOB, tmp_path, {"t_stop": "200"}, allowed)  # type: ignore[arg-type]
     assert reply.channel == "SET file" and (tmp_path / "SET").read_text() == "t_stop = 200\n" and not ctl.sent
     (tmp_path / "mallard.sock").touch()
-    reply = live.apply(tmp_path, {"t_stop": "200"}, allowed)
+    reply = live.apply(OLD_BUILD, JOB, tmp_path, {"t_stop": "200"}, allowed)  # type: ignore[arg-type]
     assert reply.ok and reply.channel == "mallard ctl" and ctl.sent == [{"t_stop": "200"}]
 
 
 def test_unsettable_keys_and_missing_channels_are_refused_here(tmp_path: Path) -> None:
     live = LiveControl(Ctl(), Capabilities())  # type: ignore[arg-type]
     allowed = settable_keys(PATTERNS, DATA)
-    assert not live.apply(tmp_path, {"run.cfl": "2"}, allowed).ok
-    reply = live.apply(tmp_path, {"t_stop": "200"}, allowed)
+    assert not live.apply(OLD_BUILD, JOB, tmp_path, {"run.cfl": "2"}, allowed).ok  # type: ignore[arg-type]
+    reply = live.apply(OLD_BUILD, JOB, tmp_path, {"t_stop": "200"}, allowed)  # type: ignore[arg-type]
     assert not reply.ok and "SET file" in reply.text
 
 

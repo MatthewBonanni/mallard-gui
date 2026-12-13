@@ -16,9 +16,11 @@ from typing import TYPE_CHECKING, Any
 
 from trame.widgets import client, html
 
+from ..backends.base import Backend, Job
+from ..backends.ssh import RemoteError
 from ..checkinfo import GPU_TARGETS, suggestions, summarize, target_label, with_throughput
-from ..live import LiveControl, current_value, set_replies, settable_keys, setting_of
-from ..mallard import CheckReport
+from ..live import LiveControl, Reply, current_value, set_replies, settable_keys, setting_of
+from ..mallard import Capabilities, CheckReport, capabilities_from_initialize
 from ..palette import Item, items, search
 from ..session import RestartError
 from ..setup import regions as rg
@@ -67,6 +69,7 @@ class SetupTools:
         self._live_later: asyncio.TimerHandle | None = None
         self.caps = app.session.mallard.capabilities()
         self.live = LiveControl(app.session.mallard, self.caps)
+        self._live_inputs: dict[str, dict[str, Any]] = {}
         self._faces: dict[str, Faces] = {}
         self._shape: str | None = None
         self._located: list[tuple[str, Vec]] = []
@@ -640,24 +643,39 @@ class SetupTools:
     def refresh_live(self, name: str) -> None:
         s = self.state
         record = self.session.project.run(name)
-        run_dir = self.session.project.root / record.home.get("directory", f"runs/{name}")
         active = self.session.active.get(name)
-        if active is None or not active.state.active or record.home.get("remote", "local") != "local":
+        backend = self.session.run_backend(name)
+        local = record.home.get("remote", "local") == "local"
+        run_dir = self.session.project.root / record.home.get("directory", f"runs/{name}") if local else None
+        if active is None or not active.state.active or not self.live.channel(backend, run_dir):
             s.su_live = {"keys": [], "channel": "", "reply": "", "ok": True, "replies": [], "active": False}
             return
-        data = _read_toml(run_dir / "input.toml")
-        keys = settable_keys(self.caps.settable, data)
+        caps = self._live_caps(backend)
+        data = self._live_input(name, active.job, backend)
         st = active.follower.state
         s.su_live = {
             **s.su_live,
             "active": True,
-            "keys": [self._live_key(k, data) for k in keys],
-            "channel": self.live.channel(run_dir) or "none",
+            "keys": [self._live_key(caps, k, data) for k in settable_keys(caps.settable, data)],
+            "channel": self.live.channel(backend, run_dir),
             "replies": set_replies(st.events, st.warnings)[-12:],
         }
 
-    def _live_key(self, key: str, data: dict[str, Any]) -> dict[str, Any]:
-        info = setting_of(self.caps, key)
+    def _live_caps(self, backend: Backend) -> Capabilities:
+        """The settable keys of the run's own Mallard where it reports them, else this build's."""
+        return capabilities_from_initialize({"control": backend.ctl}, self.caps) if backend.ctl else self.caps
+
+    def _live_input(self, name: str, job: Job, backend: Backend) -> dict[str, Any]:
+        """The run's input as it read it, read once (from the remote, for a remote run)."""
+        if name not in self._live_inputs:
+            try:
+                self._live_inputs[name] = tomllib.loads(backend.read_file(job, "input.toml", 0).decode("utf-8"))
+            except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError):
+                return {}
+        return self._live_inputs[name]
+
+    def _live_key(self, caps: Capabilities, key: str, data: dict[str, Any]) -> dict[str, Any]:
+        info = setting_of(caps, key)
         units = info.get("units") or ""
         return {
             "key": key,
@@ -667,17 +685,28 @@ class SetupTools:
             "placeholder": "steps" if info.get("type") == "count" else (f"in {units}, or with a unit" if units else ""),
         }
 
-    def apply_live(self, key: str, value: str) -> None:
+    async def apply_live(self, key: str, value: str) -> None:
         name = self.state.run_sel
         record = self.session.project.run(name)
-        run_dir = self.session.project.root / record.home.get("directory", f"runs/{name}")
+        active = self.session.active.get(name)
+        if active is None:
+            return
+        local = record.home.get("remote", "local") == "local"
+        run_dir = self.session.project.root / record.home.get("directory", f"runs/{name}") if local else None
         allowed = [k["key"] for k in self.state.su_live.get("keys", [])]
-        reply = self.live.apply(run_dir, {key: value.strip()}, allowed)
-        self.state.su_live = {
-            **self.state.su_live,
-            "reply": f"{key} = {value} · {reply.channel or 'not sent'}: {reply.text}",
-            "ok": reply.ok,
-        }
+        backend = self.session.run_backend(name)
+        self.state.su_live = {**self.state.su_live, "reply": f"{key} = {value} · sending", "ok": True}
+        try:
+            settings = {key: value.strip()}
+            reply = await asyncio.to_thread(self.live.apply, backend, active.job, run_dir, settings, allowed)
+        except (OSError, RemoteError) as e:
+            reply = Reply(False, "", str(e))
+        with self.state:
+            self.state.su_live = {
+                **self.state.su_live,
+                "reply": f"{key} = {value} · {reply.channel or 'not sent'}: {reply.text}",
+                "ok": reply.ok,
+            }
 
     # Layout pieces
 
@@ -1069,8 +1098,7 @@ class SetupTools:
             empty_state(
                 "sliders",
                 "Live control",
-                "Settable keys (CFL, output intervals, the stop time) change here while a run on this machine is "
-                "running.",
+                "Settable keys (output intervals, the stop time) change here while a run is running.",
                 "!su_live.active",
                 compact=True,
             )
@@ -1141,13 +1169,6 @@ def target_here(memory: str, devices: dict[str, Any]) -> bool:
         if not gib or abs(float(g.get("memory") or 0) / 2**30 - int(gib)) <= 0.15 * int(gib):
             return True
     return False
-
-
-def _read_toml(path: Path) -> dict[str, Any]:
-    try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
 
 
 def _text(value: Any) -> str:

@@ -432,7 +432,7 @@ class K8sBackend(Backend):
         if mount not in run_dir.parents:
             raise ValueError(f"run directory {spec.run_dir}: not under the volume's mount {mount}")
         if not spec.resume:
-            input_text = run_input(spec.input_file, absolute_paths=False)
+            input_text = run_input(spec.input_file, absolute_paths=False, control_files=self.ctl is None)
             self.helper.write_file(str(run_dir / "input.toml"), input_text.encode())
         name = dns_name(self.settings["prefix"], spec.name, os.urandom(2).hex())
         manifest = self.job_manifest(spec, name)
@@ -476,6 +476,20 @@ class K8sBackend(Backend):
 
     def control(self, job: Job, request: str) -> None:
         self.helper.run(["touch", str(PurePosixPath(job.run_dir) / check_request(request))])
+
+    def exec(self, argv: Sequence[str]) -> tuple[int, bytes, bytes]:
+        r = self.helper.run(argv, check=False)
+        return r.returncode, r.stdout, r.stderr
+
+    def mallard_command(self) -> list[str]:
+        return [self.settings.get("mallard", "mallard")]
+
+    def run_hint(self, argv: Sequence[str]) -> tuple[int, bytes, bytes] | None:
+        """`kubectl exec` into the run's pod, which the helper pod cannot do: from here, with the remote's context."""
+        if not argv or argv[0] != "kubectl":
+            return None
+        r = self.conn.run(argv[1:], check=False)
+        return r.returncode, r.stdout, r.stderr
 
     def cancel(self, job: Job) -> None:
         self.conn.run(["delete", "job", job.id, "--ignore-not-found", "--wait=false", "--cascade=background"])

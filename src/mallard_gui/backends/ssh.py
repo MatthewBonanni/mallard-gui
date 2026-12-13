@@ -195,7 +195,7 @@ class SlurmBackend(Backend):
         # TODO: the transfer engine (M1 item 6) stages the files the input reads; until then the case's
         # mesh and data must already be on the remote at the input's paths.
         if not spec.resume:
-            input_text = run_input(spec.input_file, absolute_paths=False)
+            input_text = run_input(spec.input_file, absolute_paths=False, control_files=self.ctl is None)
             self.conn.write_file(str(run_dir / "input.toml"), input_text.encode())
         script = run_dir / self.job_script_name
         self.conn.write_file(str(script), self.job_script(spec, mallard, module).encode())
@@ -235,3 +235,11 @@ class SlurmBackend(Backend):
 
     def cancel(self, job: Job) -> None:
         self.conn.run(["scancel", job.id])
+
+    def exec(self, argv: Sequence[str]) -> tuple[int, bytes, bytes]:
+        r = self.conn.run(argv, check=False)
+        return r.returncode, r.stdout, r.stderr
+
+    def mallard_command(self) -> list[str]:
+        path, module = self.install
+        return ["sh", "-c", f'{module} >/dev/null 2>&1; exec "$0" "$@"', path] if module else [path]

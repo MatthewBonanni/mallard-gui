@@ -160,6 +160,7 @@ def test_the_run_parts_values_reach_the_launched_process_and_the_estimates_do_no
         return Proc()
 
     monkeypatch.setattr("mallard_gui.backends.local.subprocess.Popen", popen)
+    monkeypatch.setattr("mallard_gui.backends.local.local_exec", lambda argv: (2, b"", b""))  # no `ctl` routes
     app.setup.open_launch()
     app.setup.set_launch("ranks", "4")
     app.setup.set_launch("memory", "a100-80")

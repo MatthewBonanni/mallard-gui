@@ -139,8 +139,11 @@ class HealthPanel:
         if trigger is None:
             return
         self._acted.add(name)
-        self.app.session.stop_run(name)  # the STOP control file: a restart and the final output, then exit
-        text = f"stop requested after “{trigger.title}”: a restart and the final output, then exit"
+        # Without waiting for the step: a restart and the final output, then exit.
+        reply = self.app.session.stop_run(name, wait="accepted")
+        text = f"stop requested after “{trigger.title}”: " + (
+            "a restart and the final output, then exit" if reply.ok else f"not sent: {reply.text}"
+        )
         if name == self.state.run_sel:
             self.state.run = {**self.state.run, "requested": f"auto: {text}"}
         self.toast(f"{name}: auto-action", text, WARNING)

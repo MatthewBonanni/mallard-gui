@@ -1,0 +1,21 @@
+#!/bin/sh
+# A stand-in for a Mallard whose `mallard ctl` reaches runs from anywhere and answers as JSON.
+#   version --format json            capabilities with control.routes
+#   ctl [--direct] DIR ACTION ...    a line in $FAKE_CTL_LOG; DIR/ctl-reply.json (exit status 1) when it exists and
+#                                    --direct is not given, else a done reply naming a restart
+case "$1" in
+  version)
+    echo '{"schema":"mallard-capabilities","control":{"schema":"mallard-run-control","version":2,"commands":["status","checkpoint","stop","set"],"settings":[{"key":"t_stop","type":"time","units":"s","selector":null,"help":"stop time"},{"key":"probes.<name>.interval","type":"count","units":null,"selector":"name","help":"steps between samples"}],"files":["STOP","CHECKPOINT","SET"],"routes":[{"kind":"socket","programs":[],"available":true}]}}'
+    ;;
+  ctl)
+    echo "$*" >> "${FAKE_CTL_LOG:-/dev/null}"
+    shift
+    direct=""
+    if [ "$1" = "--direct" ]; then direct=1; shift; fi
+    dir=$1
+    action=$2
+    if [ -z "$direct" ] && [ -f "$dir/ctl-reply.json" ]; then cat "$dir/ctl-reply.json"; exit 1; fi
+    printf '{"schema":"mallard-run-control","version":2,"id":"x","run_id":"r","directory":"%s","route":"socket","status":"done","replies":[{"id":"x","status":"accepted","action":"%s","step":10,"t":1.0},{"id":"x","status":"done","action":"%s","step":12,"t":1.2,"message":"%s at step 12, t = 1.2: restart_000012.restart","result":{"restart":{"path":"restart_000012.restart"}}}]}\n' "$dir" "$action" "$action" "$action"
+    ;;
+  *) exit 2 ;;
+esac

@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from mallard_gui.mallard import ControlReply
 from mallard_gui.project import Project, RunRecord
 from mallard_gui.runlog import RunState
 from mallard_gui.ui.health_panel import HealthPanel, HealthSettings
@@ -18,8 +19,9 @@ class FakeSession:
         self.active: dict[str, Any] = {}
         self.stopped: list[str] = []
 
-    def stop_run(self, name: str) -> None:
-        self.stopped.append(name)
+    def stop_run(self, name: str, wait: str = "done") -> ControlReply:
+        self.stopped.append(f"{name}:{wait}")
+        return ControlReply(True, "accepted", "accepted at step 12")
 
 
 def panel(tmp_path: Path, channel: str = "web:granted") -> tuple[HealthPanel, FakeSession, list[dict[str, Any]]]:
@@ -55,7 +57,7 @@ def test_critical_alert_stops_the_run_once_when_set(tmp_path: Path) -> None:
     hp.observe("r-1", st, running=True)
     st.add(progress(12, cfl=1.5))  # another critical alert: no second stop
     hp.observe("r-1", st, running=True)
-    assert session.stopped == ["r-1"]
+    assert session.stopped == ["r-1:accepted"]  # the poll does not wait for the step
     assert "auto" in hp.state.run["requested"]
     assert any(n["body"].startswith("Stopping with a restart") for n in queued)
     assert queued[0]["icon"].endswith("favicon.png")

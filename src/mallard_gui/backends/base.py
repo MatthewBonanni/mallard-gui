@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import enum
+import functools
 from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+
+from ..mallard import CTL_TIMEOUT, ControlReply, ctl_args, ctl_control, ctl_reply
 
 CONTROL_FILES = ("STOP", "CHECKPOINT")
 RUN_LOG = "mallard.jsonl"
@@ -73,11 +78,51 @@ class Backend(ABC):
     def cancel(self, job: Job) -> None:
         """End the job at once, without the run's own stop (a restart is not written)."""
 
-    def stop(self, job: Job) -> None:
-        self.control(job, "STOP")
+    @abstractmethod
+    def exec(self, argv: Sequence[str]) -> tuple[int, bytes, bytes]:
+        """Run a command where the run directory is: this machine, the remote's login node, a helper pod."""
 
-    def checkpoint(self, job: Job) -> None:
-        self.control(job, "CHECKPOINT")
+    @abstractmethod
+    def mallard_command(self) -> list[str]:
+        """How `exec` runs this backend's `mallard`."""
+
+    def run_hint(self, argv: Sequence[str]) -> tuple[int, bytes, bytes] | None:
+        """Run the command `mallard ctl` names when its route's program is not where it ran; None: not here either."""
+        return None
+
+    @functools.cached_property
+    def ctl(self) -> dict[str, Any] | None:
+        """The `control` capabilities of this backend's Mallard when its `ctl` reaches runs and answers as JSON;
+        None for older builds, whose runs are controlled by control files."""
+        return ctl_control(self.exec, self.mallard_command())
+
+    def request(
+        self, job: Job, action: str, settings: Mapping[str, str] | None = None, wait: str = "done"
+    ) -> ControlReply:
+        """`mallard ctl RUN_DIR ACTION` where the run directory is, waiting for the run's answer."""
+        timeout = CTL_TIMEOUT if wait == "done" else 30.0
+        argv = [*self.mallard_command(), *ctl_args(job.run_dir, action, settings, timeout, wait)]
+        reply = ctl_reply(*self.exec(argv))
+        if reply.hint:
+            hinted = self.run_hint(reply.hint)
+            if hinted is not None:
+                return ctl_reply(*hinted)
+        return reply
+
+    def stop(self, job: Job, wait: str = "done") -> ControlReply:
+        """A restart and the final output, then the run ends."""
+        return self._request(job, "STOP", wait)
+
+    def checkpoint(self, job: Job, wait: str = "done") -> ControlReply:
+        return self._request(job, "CHECKPOINT", wait)
+
+    def _request(self, job: Job, request: str, wait: str) -> ControlReply:
+        if self.ctl is not None:
+            return self.request(job, request.lower(), wait=wait)
+        self.control(job, request)
+        return ControlReply(
+            True, "written", f"{request} file written: the run acts on it within control_file_interval steps"
+        )
 
 
 def check_request(request: str) -> str:
