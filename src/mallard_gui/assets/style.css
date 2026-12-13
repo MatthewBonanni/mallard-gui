@@ -1353,6 +1353,15 @@ html.pane-drag :is(canvas, iframe, .viewport) { pointer-events: none; }
 .feature-off { padding: 10px 12px 12px; border-bottom: 1px solid var(--m-divider); display: flex; flex-direction: column; gap: 8px; }
 .feature-off .fo-text { color: var(--m-text-muted); line-height: 1.45; }
 .feature-off .fo-actions { display: flex; gap: 6px; }
+.feature-off .fo-models { display: flex; flex-direction: column; gap: 6px; }
+.fo-model { display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--m-text);
+  background: var(--m-bg); border: 1px solid var(--m-border); border-radius: var(--m-radius); padding: var(--m-space-3) var(--m-space-4);
+  cursor: pointer; }
+.fo-model:hover { background: var(--m-hover); }
+.fo-model:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
+.fo-model .fm-title { font-weight: 600; }
+.fo-model .fm-desc { color: var(--m-text-muted); font-size: var(--m-small); line-height: 1.4; }
+.fo-model .fm-asks { color: var(--m-text-muted); font-family: var(--m-font-mono); font-size: var(--m-micro); }
 .case-tree .tval.fon::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
   background: var(--m-success); margin-right: 5px; vertical-align: 1px; }
 

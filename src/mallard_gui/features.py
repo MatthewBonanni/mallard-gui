@@ -16,7 +16,8 @@ class Feature:
     name: str
     blurb: str  # what turning it on does, in one sentence
     enabled_key: str = ""  # a key of the table that turns it off while the table stays
-    needs_mechanism: bool = False  # only for a reacting mixture: turning it on asks for the mechanism first
+    needs_mechanism: bool = False  # only for a reacting gas: turning it on asks which (a build without
+    # `mallard list models`: the mechanism of a mixture)
 
 
 FEATURES: dict[str, Feature] = {
@@ -25,7 +26,7 @@ FEATURES: dict[str, Feature] = {
         Feature(
             "chemistry",
             "Chemistry",
-            "Finite-rate chemistry of a reacting mixture, from the mechanism set in Physics.",
+            "The gas's reactions: a mechanism's finite-rate chemistry, or a flamelet table's.",
             enabled_key="enabled",
             needs_mechanism=True,
         ),

@@ -64,6 +64,28 @@ def test_chemistry_turns_on_after_its_mechanism_and_off_after_asking(app: App) -
     assert app.session.doc.get("chemistry.rtol") == 1e-8
 
 
+def test_chemistry_on_asks_which_reacting_model_before_any_file(app: App) -> None:
+    """With Mallard's listing, Chemistry's switch offers its reacting models; only the one picked asks for its file,
+    and a dialog closed unanswered leaves the input as it was."""
+    app.session.mallard.models_fixture = "gas_models.json"  # type: ignore[attr-defined]
+    app.session.check()
+    feature = group(app, "section:chemistry", "chemistry")["feature"]
+    assert [m["name"] for m in feature["choose"]] == ["finite_rate", "flamelet"]
+    assert [m["missing"] for m in feature["choose"]] == [["physics.mechanism"], ["physics.table"]]
+    assert feature["mechanism"] is False
+    before = app.session.doc.text
+    app.inspector.gas_model("flamelet")
+    assert app.state.path_request["title"] == "Flamelet table (FPV): choose physics.table"
+    assert app.session.doc.text == before  # nothing until the table is given
+    root = app.session.input_path.parent
+    (root / "h2o2.yaml").write_text("")
+    app.inspector.gas_model("finite_rate")
+    app.paths.reply(app.state.path_request["seq"], str(root / "h2o2.yaml"))
+    doc = app.session.doc
+    assert doc.get("physics.gas") == "mixture" and doc.get("physics.mechanism") == "h2o2.yaml"
+    assert doc.get("chemistry.enabled") is True
+
+
 def test_the_enabled_key_is_the_switch(app: App) -> None:
     app.session.doc.set("chemistry", {"enabled": False, "rtol": 1e-7})
     app.session.doc.commit()
