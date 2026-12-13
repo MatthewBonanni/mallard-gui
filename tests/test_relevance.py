@@ -21,7 +21,7 @@ def test_a_point_probe_shows_its_keys_and_not_those_of_other_geometries(cylinder
     """It once listed boundary, boundary_type, end, start, copies, moment_center, n_points and pivot too."""
     shown = probe(cylinder_project, {"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]})
     assert {"name", "type", "point", "fields", "interval"} <= set(shown)
-    hidden = {"boundary", "boundary_type", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
+    hidden = {"boundary", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
     hidden |= {"angles", "center", "radius"}
     assert not hidden & set(shown), hidden & set(shown)
 
@@ -99,3 +99,52 @@ def test_an_array_of_tables_named_like_a_list_of_names_stays_one(cylinder_projec
     s = session(cylinder_project)
     assert not s.lists_names("initialize.regions") and not s.lists_names("regions")
     assert s.lists_names("periodic.zones") and s.lists_names('boundaries[name = "farfield"].walls')
+
+
+class StatedCatalog(ExtraCatalog):
+    """A build whose general catalog says what keys name and when they are read (Mallard #1843): the captured
+    catalog with the `references`, `for_types` and `with` of Mallard's (fixtures/general_keys_1843.json)."""
+
+    def __init__(self, changes: dict[str, dict[str, object]] | None = None) -> None:
+        general = fixture_json("general_keys.json")["keys"]
+        stated = fixture_json("general_keys_1843.json")
+        extra = {k: {**general[k], **fields, **(changes or {}).get(k, {})} for k, fields in stated.items()}
+        super().__init__(extra)
+
+
+def stated_probe(project: Path, entry: dict[str, object]) -> dict[str, dict[str, object]]:
+    s = session(project, StatedCatalog())
+    assert s.states_applicability()
+    new = s.add_entry("probes", values=entry)
+    s.case_catalog = None
+    return rows(s, f"el:{new}", new)
+
+
+def test_a_point_probe_shows_the_keys_mallard_says_it_reads(cylinder_project: Path) -> None:
+    shown = stated_probe(cylinder_project, {"name": "p", "type": "point", "point": [2.0, 0.0], "fields": ["P"]})
+    assert {"name", "type", "point", "fields", "interval"} <= set(shown)
+    hidden = {"boundary", "region", "start", "end", "copies", "moment_center", "n_points", "pivot"}
+    assert not hidden & set(shown), hidden & set(shown)
+
+
+def test_keys_read_with_another_key_show_once_it_is_set(cylinder_project: Path) -> None:
+    line = {"name": "l", "type": "line", "start": [2.0, 0.0], "end": [3.0, 0.0], "n_points": 4}
+    assert "pivot" not in stated_probe(cylinder_project, line)
+    assert "pivot" in stated_probe(cylinder_project, {**line, "rotate": 30.0})
+    region = stated_probe(cylinder_project, {"name": "r", "region": "cylinder", "fields": ["P"]})
+    assert {"copies", "region"} <= set(region)
+    assert "moment_center" not in region
+
+
+def test_a_stated_catalog_replaces_the_name_and_description_fallbacks(cylinder_project: Path) -> None:
+    """Where Mallard says nothing restricts a key, nothing the GUI guessed does: APPLIES_FALLBACK hid copies
+    from every probe without a region, and the name `fields` made any such key a field list."""
+    unrestricted = StatedCatalog({"probes.copies": {"for_types": [], "with": []}, "probes.fields": {"references": ""}})
+    s = session(cylinder_project, unrestricted)
+    new = s.add_entry("probes", values={"name": "p", "type": "point", "point": [2.0, 0.0]})
+    s.case_catalog = None
+    assert "copies" in rows(s, f"el:{new}", new)
+    assert s.field_catalog(f"{new}.fields") is None
+    stated = StatedCatalog().list_keys()[0]
+    assert stated is not None and stated["probes.fields"].references == "fields"
+    assert session(cylinder_project, StatedCatalog()).field_catalog(f"{new}.fields") is not None
