@@ -192,7 +192,21 @@
     const v = viewOf(key, cfg);
     toolbar(host, key, cfg, v);
     svg.setAttribute("aria-label", `${cfg.ylabel || ""} over ${cfg.xlabel || ""}`);
-    const legendRows = (cfg.series || []).length > 1 ? 1 : 0;
+    // The legend flows over rows above the plot, measured as drawn, so no entry is cut off or covers the data
+    const legend = [];
+    if ((cfg.series || []).length > 1) {
+      let lx = M.left, row = 0;
+      (cfg.series || []).forEach((s, i) => {
+        if (s.nolegend) return;
+        const t = el("text", { class: "m-legend" }, svg);
+        t.textContent = s.label;
+        const w = 15 + (t.getComputedTextLength() || 6.2 * s.label.length);
+        if (lx > M.left && lx + w > W - M.right) { lx = M.left; row++; }
+        legend.push({ s, i, t, x: lx, y: M.top + 14 * row });
+        lx += w + 10;
+      });
+    }
+    const legendRows = legend.length ? 1 + (legend[legend.length - 1].y - M.top) / 14 : 0;
     const top = M.top + legendRows * 14 + 16;
     const pw = W - M.left - M.right, ph = H - top - M.bottom;
     const sx = (x) => M.left + ((x - v.x0) / (v.x1 - v.x0)) * pw;
@@ -261,16 +275,11 @@
       cfg.xlabel || "";
     el("text", { class: "m-axis", transform: `translate(12 ${top + ph / 2}) rotate(-90)`, "text-anchor": "middle" }, svg)
       .textContent = cfg.ylabel || "";
-    if (legendRows) {
-      let x = M.left;
-      (cfg.series || []).forEach((s, i) => {
-        if (s.nolegend) return;
-        const color = s.color || COLORS[i % COLORS.length];
-        el("line", { x1: x, y1: M.top + 4, x2: x + 12, y2: M.top + 4, stroke: color, "stroke-width": 2, "stroke-dasharray": s.dash ? "4 3" : "none" }, svg);
-        const t = el("text", { class: "m-legend", x: x + 15, y: M.top + 8 }, svg);
-        t.textContent = s.label;
-        x += 15 + 6.2 * s.label.length + 10;
-      });
+    for (const { s, i, t, x, y } of legend) {
+      const color = s.color || COLORS[i % COLORS.length];
+      el("line", { x1: x, y1: y + 4, x2: x + 12, y2: y + 4, stroke: color, "stroke-width": 2, "stroke-dasharray": s.dash ? "4 3" : "none" }, svg);
+      t.setAttribute("x", x + 15);
+      t.setAttribute("y", y + 8);
     }
     host.__cross = el("g", { class: "m-chart-cross", visibility: "hidden" }, svg);
     host.__box = el("rect", { class: "m-chart-box", visibility: "hidden" }, svg);

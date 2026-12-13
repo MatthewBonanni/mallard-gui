@@ -79,14 +79,14 @@ def series_csv(c: CsvSeries) -> str:
     w = csv.writer(out, lineterminator="\n")
     if c.profile:
         w.writerow(c.columns)
-        out.write("# units: " + ",".join(c.unit(col) or "1" for col in c.columns) + "\n")
+        out.write("# units: " + ",".join(c.units.get(col) or "1" for col in c.columns) + "\n")
         for row in c.rows:
             w.writerow([_num(v) for v in row])
         return out.getvalue()
     names = c.variables
     points = c.points()
     w.writerow(["t", "point", *names])
-    out.write("# units: " + ",".join([c.unit("t") or "1", "1", *(c.unit(n) or "1" for n in names)]) + "\n")
+    out.write("# units: " + ",".join([c.units.get("t") or "1", "1", *(c.units.get(n) or "1" for n in names)]) + "\n")
     for p in points:
         first = next(((n, p) for n in names if (n, p) in c.series), None)
         if first is None:

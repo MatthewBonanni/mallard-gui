@@ -126,3 +126,16 @@ def test_a_pages_own_quantity_splits_into_number_and_unit_box_and_back() -> None
     assert entry_convert("1", "in", "cm", (1, 0, 0, 0, 0, 0)) == "2.54 cm"
     assert entry_convert("27", "degC", "K", KELVIN) == "300.15"
     assert entry_convert("", "m/s", "km/h", VELOCITY) == ""
+
+
+def test_derived_si_units_show_by_their_names() -> None:
+    from mallard_gui.units import named
+
+    assert [named(u) for u in ("kg m-1 s-2", "kg m^-1 s^-2", "kg m s-2", "kg m2 s-2", "kg m2 s-3")] == [
+        "Pa",
+        "Pa",
+        "N",
+        "J",
+        "W",
+    ]
+    assert [named(u) for u in ("kg m-3", "kPa", "m s-1", "1/s", "degC")] == ["kg m-3", "kPa", "m s-1", "1/s", "degC"]

@@ -343,12 +343,14 @@ span:has(> svg[aria-hidden]) { display: inline-flex; align-items: center; justif
   padding: var(--m-space-4); background: var(--m-canvas); border-top: 1px solid var(--m-border); flex: none; }
 .stat { padding: var(--m-space-3) var(--m-space-5) var(--m-space-4); background: var(--m-bg); min-width: 0;
   border: 1px solid var(--m-border); border-radius: var(--m-radius-lg); }
+/* Nothing in a tile is cut off: values are formatted to fit (fmt.compact), a long name wraps, and a unit that
+   does not fit beside its value goes below it */
 .stat .k { font-family: var(--m-font-mono); font-size: var(--m-micro); letter-spacing: .02em; color: var(--m-text-muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 1px; }
-.stat .v { font-family: var(--m-font-mono); font-size: 17px; font-weight: 500; display: flex; justify-content: space-between;
-  align-items: baseline; letter-spacing: -0.01em; }
-.stat .v small { font-size: var(--m-micro); color: var(--m-text-muted); flex: none; padding-left: 4px; font-weight: 400; }
-.stat .v > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  overflow-wrap: anywhere; margin-bottom: 1px; }
+.stat .v { font-family: var(--m-font-mono); font-size: 17px; font-weight: 500; display: flex; flex-wrap: wrap;
+  justify-content: space-between; align-items: baseline; column-gap: 4px; letter-spacing: -0.01em; }
+.stat .v small { font-size: var(--m-micro); color: var(--m-text-muted); flex: none; margin-left: auto; font-weight: 400; }
+.stat .v > span { white-space: nowrap; }
 .runs-plots .plot-head select { margin-left: 0; order: -1; flex: 0 1 auto; min-width: 0; font-weight: 600; }
 .runs-plots .plot-head > .grow { flex: 1; }
 .plots { display: grid; grid-template-columns: 1fr 1fr; flex: none; gap: 1px; background: var(--m-divider); }

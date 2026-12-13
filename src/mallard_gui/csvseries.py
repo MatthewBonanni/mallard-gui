@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .history import History
+from .units import named
 
 # Columns that place a value rather than measure it.
 # Sample geometry, not signals: lowercase before Mallard #1467, uppercase after (`s` and coordinates stay).
@@ -41,8 +42,9 @@ class CsvSeries:
         return [c for c in self.columns if c not in GEOMETRY]
 
     def unit(self, column: str) -> str:
+        """The column's unit as the GUI shows it (Pa, not kg m-1 s-2); `units` keeps the file's own."""
         u = self.units.get(column, "")
-        return "" if u == "1" else u
+        return "" if u == "1" else named(u)
 
     def add_line(self, line: str, offset: int = -1) -> None:
         """`offset`: the line's byte offset in the file, kept so a zoom can read that range again."""

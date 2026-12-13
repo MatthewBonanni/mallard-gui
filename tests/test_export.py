@@ -201,3 +201,11 @@ def test_real_pvpython_takes_the_view_state(tmp_path: Path) -> None:
     first = re.search(r'name="RGBPoints".*?index="1" value="([^"]+)"', lut.group(0), re.S)
     assert space and space.group(1) == "2"  # Lab
     assert first and float(first.group(1)) == pytest.approx(0.0564)  # Fast's first color, as the GUI draws it
+
+
+def test_series_csv_writes_the_files_units_and_the_gui_names_them() -> None:
+    c = CsvSeries("./solut/probe_wake.csv")
+    for line in ("step,t,point,x,y,p", "# units: 1,s,1,m,m,kg m-1 s-2", "1,0.1,0,0,0,10"):
+        c.add_line(line)
+    assert c.unit("p") == "Pa"
+    assert series_csv(c).splitlines()[1] == "# units: s,1,kg m-1 s-2"

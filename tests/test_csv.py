@@ -145,4 +145,4 @@ def test_plots_default_to_the_csv_files(tmp_path: Path) -> None:
     profile = profile_spec(f.state.csv["./solut/probe_wall.csv"])
     assert profile.xlabel == "s (m)" and "CP" in [c.label for c in profile.curves]
     series = signals_of(f.state, "csv:./solut/probe_wake.csv")
-    assert {(s.label, s.unit) for s in series} >= {("U_Y [1]", "m s-1"), ("P [0]", "kg m-1 s-2")}
+    assert {(s.label, s.unit) for s in series} >= {("U_Y [1]", "m s-1"), ("P [0]", "Pa")}

@@ -91,11 +91,15 @@ def signals_of(st: RunState, source: str) -> list[Signal]:
     ]
 
 
-def _named(labels: list[str], units: list[str]) -> tuple[list[str], str]:
-    """Curve labels and the y unit: one unit on the axis, else each curve names its own."""
+def _named(labels: list[str], units: list[str]) -> tuple[list[str], str | None]:
+    """Curve labels and the y unit: one unit on the axis, else each curve names its own and the axis none (None)."""
     if len(set(units)) > 1:
-        return [f"{n} ({u or 'nd'})" for n, u in zip(labels, units, strict=True)], ""
+        return [f"{n} ({u or 'nd'})" for n, u in zip(labels, units, strict=True)], None
     return labels, units[0] if units else ""
+
+
+def _axis_unit(unit: str | None) -> str:
+    return "" if unit is None else unit or "nd"
 
 
 def _finite(x: list[float], y: list[float]) -> tuple[list[float], list[float]]:
@@ -109,7 +113,7 @@ def profile_spec(c: CsvSeries) -> PlotSpec:
     x = "s" if "s" in c.columns else "x"
     labels, unit = _named(names, [c.unit(n) for n in names])
     curves = [Curve(lab, c.column(x), c.column(n)) for lab, n in zip(labels, names, strict=True)]
-    ylabel = axis_label(curves[0].label if len(curves) == 1 else "value", unit or "nd") if curves else ""
+    ylabel = axis_label(curves[0].label if len(curves) == 1 else "value", _axis_unit(unit)) if curves else ""
     return PlotSpec(curves, axis_label(x, c.unit(x) or "nd"), ylabel)
 
 
@@ -207,7 +211,7 @@ class MonitorPlots:
             return
         labels, unit = _named([g.label for g in sigs], [g.unit for g in sigs])
         curves = [Curve(lab, *_finite(*self._curve(g, self._ranges[i]))) for lab, g in zip(labels, sigs, strict=True)]
-        ylabel = axis_label(curves[0].label if len(curves) == 1 else "value", unit or "nd")
+        ylabel = axis_label(curves[0].label if len(curves) == 1 else "value", _axis_unit(unit))
         spec = PlotSpec(curves, xlabel, ylabel, title)
         logy = any("resid" in g.label.lower() for g in sigs)
         self.state[KEYS[i]] = self._cfg(spec, view, xname="t", live=self._live, logy=logy)

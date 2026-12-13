@@ -32,9 +32,10 @@ def test_units_nondimensional_are_blank() -> None:
             "type": "start",
             "schema": "mallard-run-log",
             "version": 2,
-            "units": {"dt": "s", "t": "1", "probes": {"p": "Pa"}},
+            "units": {"dt": "s", "t": "1", "probes": {"p": "Pa"}, "monitors": {"min_p": "kg m-1 s-2"}},
         }
     )
+    assert st.unit("monitors", "min_p") == "Pa"
     assert st.unit("run", "dt") == "s"
     assert st.unit("run", "t") == ""
     assert st.unit("probes", "p") == "Pa"
