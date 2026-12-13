@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from ..input_doc import format_path, parse_path
 from ..mallard import coordinate_points
 from . import regions as rg
-from .geometry import Handle, Preview, Vec, apply_handle, preview
+from .geometry import Handle, Preview, Vec, apply_handle, evaluator, preview
 from .inflow import Faces, Inflow, Values, boundary_values, inflow
 
 if TYPE_CHECKING:
@@ -56,6 +56,7 @@ class SetupEditor:
         self.session = session
         self._working: dict[str, Any] = {}  # the table of a shape whose handle is being dragged
         self._values: tuple[Any, dict[str, Values]] = (None, {})  # boundary values read, for the result they are of
+        self._evaluate = evaluator(lambda *a: self.session.mallard.eval_expression(*a))
 
     @property
     def doc(self) -> Any:
@@ -92,7 +93,7 @@ class SetupEditor:
         out = []
         for s in self.shapes():
             value = self._working.get(s.node, s.value)
-            out.append((s.node, s.kind, preview(value, self.dim, named, bounds, root)))
+            out.append((s.node, s.kind, preview(value, self.dim, named, bounds, root, self._evaluate)))
         return out
 
     # Handles
@@ -106,7 +107,7 @@ class SetupEditor:
         table.update(apply_handle(table, handle, position, self.dim))
         self._working[shape.node] = table
         named = self.doc.data.get("regions") or {}
-        return preview(table, self.dim, named, bounds, self.session.input_path.parent)
+        return preview(table, self.dim, named, bounds, self.session.input_path.parent, self._evaluate)
 
     def block_of(self, node: str) -> str | None:
         """The case-view block that draws a shape's cells as Mallard found them: a named region's name, else
