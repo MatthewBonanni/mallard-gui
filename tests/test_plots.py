@@ -110,3 +110,10 @@ def test_marked_curves_are_points_not_lines() -> None:
         [Curve("run", [0, 1], [0, 1]), Curve("ref", [0, 0.5, 1], [0, 0.4, 1])], "t", "y", markers=[False, True]
     )
     assert svg.count("<polyline") == 1 and svg.count("<circle") == 3
+
+
+def test_log_axes_tick_decades_and_mark_the_peak() -> None:
+    f = [10 ** (k / 10) for k in range(-10, 21)]
+    svg = line_plot([Curve("P", f, [1 / v for v in f])], "f (Hz)", "PSD", logx=True, logy=True, mark_x=1.0)
+    assert ">0.1<" in svg and ">100<" in svg and 'class="m-mark"' in svg
+    assert line_plot([Curve("P", [0, -1], [0, 1])], "f", "PSD", logx=True).count("no data yet") == 1

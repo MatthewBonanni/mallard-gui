@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
 """Stands in for `mallard post extract` in the browser tests: writes the probe file Mallard would (a line's
-points, or a boundary probe's faces with their arc length) and prints the JSON report."""
+points, or a boundary probe's faces with their arc length) and prints the JSON report. `version` and `post
+signal` are the real Mallard's ($REAL_MALLARD), whose numbers the tests check; without one, this is a Mallard
+older than `post signal`."""
 import json
 import math
 import os
 import sys
 
 args = sys.argv[1:]
+real = os.environ.get("REAL_MALLARD")
+if args[:1] == ["version"] or args[:2] == ["post", "signal"]:
+    if real:
+        os.execv(real, [real, *args])
+    if args[:1] == ["version"]:
+        print(json.dumps({"schema": "mallard-capabilities", "version": 1, "interfaces": {}}))
+        sys.exit(0)
+    sys.exit("error E-USAGE: mallard post: unknown command signal")
 if args[:2] != ["post", "extract"]:
     sys.exit(f"fake mallard: {' '.join(args)}")
 out = args[args.index("-o") + 1]

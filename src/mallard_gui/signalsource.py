@@ -15,6 +15,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import IO
 
+import numpy as np
+
 from .csvseries import CsvSeries, label
 from .data.locations import Location
 from .history import History
@@ -267,3 +269,19 @@ def export_csv(
 
 def _header(s: Signal) -> str:
     return f"{s.group}.{s.label}".replace(",", " ").replace(" ", "_")
+
+
+def running_mean(t: list[float], y: list[float], width: float) -> tuple[list[float], list[float]]:
+    """The centered running mean over `width` time units, each sample weighted equally: a smoothing of the
+    Histories plot, not an analysis."""
+    tt, yy = np.asarray(t, dtype=float), np.asarray(y, dtype=float)
+    ok = np.isfinite(tt) & np.isfinite(yy)
+    tt, yy = tt[ok], yy[ok]
+    if not tt.size or width <= 0:
+        return [float(v) for v in tt], [float(v) for v in yy]
+    order = np.argsort(tt, kind="stable")
+    tt, yy = tt[order], yy[order]
+    cs = np.concatenate(([0.0], np.cumsum(yy)))
+    lo = np.searchsorted(tt, tt - width / 2, side="left")
+    hi = np.searchsorted(tt, tt + width / 2, side="right")
+    return [float(v) for v in tt], [float(v) for v in (cs[hi] - cs[lo]) / (hi - lo)]

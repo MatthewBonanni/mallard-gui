@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import math
+import tempfile
 import time
 import tomllib
 from collections import deque
@@ -24,7 +25,7 @@ from trame.widgets import vtk as vtkw
 from ..export import PlotSpec, caption_frame, safe_name
 from ..plots import Curve, axis_label, line_plot, nice_ticks
 from ..postjobs import PostJob, average_args, diff_args, extract_args, plane_region
-from ..spectra import welch
+from ..signal_analysis import Analysis, Request, SignalError, table
 from ..view.scene import PLANE_PRESETS, PRESETS
 from ..viewer.batch import BatchImages
 from ..viewer.client import RemoteViewer, StdioViewer, Viewer, ViewerUnavailable
@@ -123,6 +124,7 @@ class ResultsPage:
         self._rtt = 0.0
         self._links: deque[float] = deque(maxlen=7)  # round trips less render time: the link's latency
         self._probe_series: tuple[list[float], list[float], str, dict[str, Any]] | None = None
+        self._spectrum_gen = 0
         self._calls = asyncio.Lock()
         self.geo = GeometryScene()
         self._geo_camera = False  # the viewer's camera moved here (a preset, Fit): the browser's view takes it
@@ -1182,6 +1184,59 @@ class ResultsPage:
             self.app.exports.remember("line", PlotSpec(curves, along, self._field_label(info), "line"))
             s.v_line_text = f"{field} along ({', '.join(map(number, p0))}) to ({', '.join(map(number, p1))})"
 
+    def _probe_spectrum(self, t: list[float], values: list[float], field: str, info: dict[str, Any]) -> None:
+        """The probe's spectrum by `mallard post signal` (this machine's) on its samples written as a table."""
+        s = self.state
+        analyzer = self.app.session.signal_analyzer()
+        self._spectrum_gen += 1
+        gen = self._spectrum_gen
+
+        def work() -> Analysis | SignalError:
+            with tempfile.TemporaryDirectory(prefix="mallard-gui-probe-") as tmp:
+                path = Path(tmp) / "probe.csv"
+                path.write_text(table(t, values, "value", "", ""), encoding="utf-8")
+                try:
+                    return analyzer.analyze(Request(str(path), "value"))
+                except SignalError as e:
+                    return SignalError(str(e).replace(f"{path}: ", "").replace(str(path), "the probe"))
+
+        def show(a: Analysis | SignalError) -> None:
+            f_label = axis_label("f", self._unit("Hz"))
+            sp = a.spectrum if isinstance(a, Analysis) else None
+            if sp is None:
+                why = str(a) if isinstance(a, SignalError) else "the snapshots are not equally spaced in time"
+                s.v_probe_plot = line_plot([], f_label, "PSD")
+                s.v_geo_note = ""
+                s.v_probe_text = f"spectrum: {why}"
+                return
+            units = next((f.get("units", "") for f in info.get("fields", []) if f["name"] == field), "")
+            per_hz = "" if self._nondimensional else "Hz⁻¹"
+            ylabel = axis_label(
+                f"PSD of {field}", (f"({units})² {per_hz}".strip() if units else per_hz) or self._unit("")
+            )
+            f, psd = sp.positive()
+            s.v_probe_plot = line_plot([Curve(field, f, psd)], f_label, ylabel, logx=True, logy=True, mark_x=sp.peak_f)
+            hz = " Hz" if not self._nondimensional else ""
+            peak = f"peak {number(sp.peak_f)}{hz} · " if sp.peak_f else ""
+            s.v_probe_text = f"{field} spectrum · {peak}{sp.segments} Welch segments of {sp.segment_samples} samples"
+            self.app.exports.remember("probe", PlotSpec([Curve(field, f, psd)], f_label, ylabel, "probe-spectrum"))
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            show(work())
+            return
+
+        async def run() -> None:
+            got = await asyncio.to_thread(work)
+            if gen == self._spectrum_gen and s.v_probe_kind == "spectrum":
+                with s:
+                    show(got)
+
+        task = loop.create_task(run())
+        self.app._tasks.add(task)
+        task.add_done_callback(self.app._tasks.discard)
+
     def set_probe_kind(self, kind: str) -> None:
         self.state.v_probe_kind = kind
         self._draw_probe()
@@ -1193,33 +1248,7 @@ class ResultsPage:
             return
         t, values, field, info = self._probe_series
         if s.v_probe_kind == "spectrum":
-            try:
-                sp = welch(t, values)
-            except ValueError as e:
-                s.v_probe_plot = line_plot([], axis_label("f", self._unit("Hz")), "PSD")
-                s.v_geo_note = ""
-                s.v_probe_text = f"spectrum: {e}"
-                return
-            units = next((f.get("units", "") for f in info.get("fields", []) if f["name"] == field), "")
-            per_hz = "" if self._nondimensional else "Hz⁻¹"
-            ylabel = axis_label(
-                f"PSD of {field}", (f"({units})² {per_hz}".strip() if units else per_hz) or self._unit("")
-            )
-            s.v_probe_plot = line_plot(
-                [Curve(field, sp.f, sp.psd)],
-                axis_label("f", self._unit("Hz")),
-                ylabel,
-                logx=True,
-                logy=True,
-                mark_x=sp.peak_f,
-            )
-            hz, sec = (" Hz", " s") if not self._nondimensional else ("", "")
-            peak = f"peak {number(sp.peak_f)}{hz} · " if sp.peak_f else ""
-            s.v_probe_text = f"{field} spectrum · {peak}{sp.segments} Welch segments, Δt {number(sp.dt)}{sec}"
-            self.app.exports.remember(
-                "probe",
-                PlotSpec([Curve(field, sp.f, sp.psd)], axis_label("f", self._unit("Hz")), ylabel, "probe-spectrum"),
-            )
+            self._probe_spectrum(list(t), list(values), field, info)
         else:
             spec = PlotSpec([Curve(field, t, values)], self._t_label(), self._field_label(info), "probe")
             s.v_probe_plot = line_plot(spec.curves, spec.xlabel, spec.ylabel)

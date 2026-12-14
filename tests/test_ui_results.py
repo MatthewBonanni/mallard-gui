@@ -64,8 +64,8 @@ def test_probe_spectrum_and_saved_view(page: object, root: Path) -> None:  # noq
     pg.evaluate("delete trame.state.flush")  # type: ignore[attr-defined]
     pg.wait_for_selector(".results-plots .m-plot polyline", timeout=20_000)  # type: ignore[attr-defined]
     pg.get_by_role("button", name="spectrum").click()  # type: ignore[attr-defined]
-    # three snapshots: too few for a spectrum, and it says so
-    pg.wait_for_selector("text=/spectrum: 3 samples/")  # type: ignore[attr-defined]
+    # the spectrum is `mallard post signal`'s: this world's Mallard predates it, and the page says so
+    pg.wait_for_selector("text=/spectrum: Signal analysis needs Mallard ≥ 0.12.0/")  # type: ignore[attr-defined]
     pg.get_by_role("button", name="time", exact=True).click()  # type: ignore[attr-defined]
     pg.fill("input[aria-label='view name']", "mid box")  # type: ignore[attr-defined]
     pg.get_by_role("button", name="Save", exact=True).click()  # type: ignore[attr-defined]
